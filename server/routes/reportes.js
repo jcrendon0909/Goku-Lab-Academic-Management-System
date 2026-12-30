@@ -354,10 +354,8 @@ router.get("/rentabilidad-global", async (req, res) => {
       Abono.find({ fechaAbono: { $gte: inicio, $lt: fin } }).lean(),
       CursoVerano.find({ fechaInicio: { $gte: inicio, $lt: fin } }).lean(),
       Gasto.find({
-        $or: [
-          { fecha: { $gte: inicio, $lt: fin } },
-          { anio, mes: mesLabel },
-        ],
+        // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
+        fecha: { $gte: inicio, $lt: fin },
         activo: { $ne: false },
         categoria: { $ne: "Profesores" },
       }).lean(),
@@ -457,12 +455,10 @@ router.get("/utilidad-mensual", async (req, res) => {
           ? InscripcionVerano.find({ idCursoVerano: { $in: idsCursos } }).lean()
           : Promise.resolve([]),
         Gasto.find({
-          $or: [
-            { fecha: { $gte: inicio, $lt: fin } },
-            { anio, mes: mesLabel },
-          ],
-          activo: { $ne: false },
-          categoria: { $ne: "Profesores" },
+          // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
+        fecha: { $gte: inicio, $lt: fin },
+        activo: { $ne: false },
+        categoria: { $ne: "Profesores" },
         }).lean(),
         // No usar createdAt: la captura tardía no cambia el mes del pago.
         PagoProfesor.find({
