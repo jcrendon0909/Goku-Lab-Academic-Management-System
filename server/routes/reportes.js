@@ -26,6 +26,19 @@ const getRangoFechasMexico = (anio, mes) => ({
 
 const redondear = (valor) => Math.round((valor || 0) * 100) / 100;
 
+// Conserva la proyección de mensualidades regulares del reporte existente.
+// El fin del periodo es exclusivo para mantener consistencia con los filtros contables.
+const calcularProyeccionMes = (inscripciones, fechaInicioMes, fechaFinMes) => {
+  return inscripciones.reduce((sum, inscripcion) => {
+    const inicioPago = new Date(inscripcion.fechaInicioPago);
+    if (inicioPago >= fechaFinMes) return sum;
+    if (inscripcion.fechaBaja && new Date(inscripcion.fechaBaja) < fechaInicioMes) return sum;
+    if (inscripcion.fechaFin && new Date(inscripcion.fechaFin) < fechaInicioMes) return sum;
+    if (inscripcion.estatus === "Baja") return sum;
+    return sum + (inscripcion.montoMensualidad || 0);
+  }, 0);
+};
+
 // ============================================================
 // GET /pagos - Reporte de cobranza
 // ============================================================
@@ -356,7 +369,7 @@ router.get("/rentabilidad-global", async (req, res) => {
     const { inicio, fin } = getRangoFechasMexico(anio, mes);
     const mesLabel = MESES_LABEL[mes - 1];
 
-    const [abonos, inscripcionesVerano, gastos, pagosProfesores, profesores] = await Promise.all([
+    const [abonos, inscripcionesVerano, gastos, pagosProfesores, profesores, todasInscripciones] = await Promise.all([
       Abono.find({ fechaAbono: { $gte: inicio, $lt: fin } }).lean(),
       // createdAt es la fecha efectiva de recepción del pago de verano.
       InscripcionVerano.find({ createdAt: { $gte: inicio, $lt: fin } }).lean(),
@@ -372,11 +385,14 @@ router.get("/rentabilidad-global", async (req, res) => {
         activo: { $ne: false },
       }).lean(),
       Profesor.find().lean(),
+      Inscripcion.find().lean(),
     ]);
 
     const ingresosRegulares = abonos.reduce((sum, abono) => sum + (abono.montoAbono || 0), 0);
     const ingresosVerano = inscripcionesVerano.reduce((sum, inscripcion) => sum + (inscripcion.montoPago || 0), 0);
     const totalIngresos = ingresosRegulares + ingresosVerano;
+    const ingresosProyectadosRegulares = calcularProyeccionMes(todasInscripciones, inicio, fin);
+    const totalIngresosProyectados = ingresosProyectadosRegulares + ingresosVerano;
 
     const gastosPorCategoria = new Map();
     for (const gasto of gastos) {
@@ -401,6 +417,7 @@ router.get("/rentabilidad-global", async (req, res) => {
       .reduce((sum, profesor) => sum + profesor.costo, 0);
     const totalEgresos = totalGastos + totalNomina;
     const utilidad = totalIngresos - totalEgresos;
+    const utilidadProyectada = totalIngresosProyectados - totalEgresos;
     const porcentajeUtilidad = totalIngresos > 0 ? (utilidad / totalIngresos) * 100 : 0;
 
     const fuentesIngreso = [
@@ -415,9 +432,14 @@ router.get("/rentabilidad-global", async (req, res) => {
 
     res.json({
       periodo: { anio, mes, mesLabel, label: `${mesLabel} ${anio}` },
-      ingresos: { fuentes: fuentesIngreso, total: redondear(totalIngresos) },
+      ingresos: {
+        fuentes: fuentesIngreso,
+        total: redondear(totalIngresos),
+        proyectado: redondear(totalIngresosProyectados),
+      },
       egresos: { fuentes: fuentesEgreso, total: redondear(totalEgresos) },
       utilidad: redondear(utilidad),
+      utilidadProyectada: redondear(utilidadProyectada),
       porcentajeUtilidad: redondear(porcentajeUtilidad),
       desgloseGastos: Array.from(gastosPorCategoria.entries())
         .map(([categoria, monto]) => ({ categoria, monto: redondear(monto) })),
@@ -439,6 +461,7 @@ router.get("/utilidad-mensual", async (req, res) => {
   try {
     const anio = Number.parseInt(req.query.anio, 10) || new Date().getFullYear();
     const meses = [];
+    const todasInscripciones = await Inscripcion.find().lean();
 
     for (let mes = 1; mes <= 12; mes++) {
       const { inicio, fin } = getRangoFechasMexico(anio, mes);
@@ -461,8 +484,13 @@ router.get("/utilidad-mensual", async (req, res) => {
         }).lean(),
       ]);
 
+      const ingresosVerano = inscripcionesVerano.reduce(
+        (sum, inscripcion) => sum + (inscripcion.montoPago || 0), 0
+      );
       const ingresos = abonos.reduce((sum, abono) => sum + (abono.montoAbono || 0), 0)
-        + inscripcionesVerano.reduce((sum, inscripcion) => sum + (inscripcion.montoPago || 0), 0);
+        + ingresosVerano;
+      const ingresosProyectados = calcularProyeccionMes(todasInscripciones, inicio, fin)
+        + ingresosVerano;
       const gastosMonto = gastos.reduce((sum, gasto) => sum + (gasto.monto || 0), 0);
       const costoProfesores = pagosProfesores.reduce((sum, pago) => sum + (pago.montoCalculado || 0), 0);
       const egresos = gastosMonto + costoProfesores;
@@ -474,10 +502,12 @@ router.get("/utilidad-mensual", async (req, res) => {
         mesLabel,
         label: `${mesLabel} ${anio}`,
         ingresos: redondear(ingresos),
+        ingresosProyectados: redondear(ingresosProyectados),
         gastos: redondear(gastosMonto),
         costoProfesores: redondear(costoProfesores),
         egresos: redondear(egresos),
         utilidad: redondear(utilidad),
+        utilidadProyectada: redondear(ingresosProyectados - egresos),
         porcentajeUtilidad: redondear(porcentajeUtilidad),
       });
     }
