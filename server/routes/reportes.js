@@ -7,8 +7,24 @@ import Alumno from "../models/Alumno.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Gasto from "../models/Gasto.js";
 import PagoProfesor from "../models/PagoProfesor.js";
+import InscripcionVerano from "../models/InscripcionVerano.js";
+import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
+import CursoVerano from "../models/CursoVerano.js";
 
 const router = express.Router();
+
+const MESES_LABEL = [
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+];
+
+// Los rangos se calculan en hora de Ciudad de México (UTC-6) y usan fin exclusivo.
+const getRangoFechasMexico = (anio, mes) => ({
+  inicio: new Date(Date.UTC(anio, mes - 1, 1, 6, 0, 0, 0)),
+  fin: new Date(Date.UTC(anio, mes, 1, 6, 0, 0, 0)),
+});
+
+const redondear = (valor) => Math.round((valor || 0) * 100) / 100;
 
 // ============================================================
 // GET /pagos - Reporte de cobranza
@@ -83,8 +99,10 @@ router.get("/rentabilidad-profesores", async (req, res) => {
     const mesNum = parseInt(mes);
     const anioNum = parseInt(anio);
 
-    const fechaInicio = new Date(anioNum, mesNum - 1, 1);
-    const fechaFin = new Date(anioNum, mesNum, 1);
+    if (mesNum < 1 || mesNum > 12 || !Number.isFinite(anioNum)) {
+      return res.status(400).json({ error: "Mes o año inválido" });
+    }
+    const { inicio: fechaInicio, fin: fechaFin } = getRangoFechasMexico(anioNum, mesNum);
 
     const filtroAbonos = {
       fechaAbono: { $gte: fechaInicio, $lt: fechaFin },
@@ -185,6 +203,73 @@ router.get("/rentabilidad-profesores", async (req, res) => {
       costosPorProfesor[profesorId].pagos.push(pago);
     }
 
+    // 3. INGRESOS DE CURSOS DE VERANO.
+    // Las asignaciones solo distribuyen ingresos entre profesores por horas impartidas;
+    // nunca generan costos. Los costos provienen exclusivamente de pagos registrados.
+    const cursosVeranoMes = await CursoVerano.find({
+      fechaInicio: { $gte: fechaInicio, $lt: fechaFin },
+    }).lean();
+
+    if (cursosVeranoMes.length > 0) {
+      const profesoresCatalogo = await Profesor.find().lean();
+      const nombresProfesores = new Map(
+        profesoresCatalogo.map((profesor) => [profesor.idProfesor, profesor.nombre])
+      );
+
+      for (const curso of cursosVeranoMes) {
+        const [inscripcionesVerano, asignacionesVerano] = await Promise.all([
+          InscripcionVerano.find({ idCursoVerano: curso.idCursoVerano }).lean(),
+          AsignacionProfesorVerano.find({ idCursoVerano: curso.idCursoVerano }).lean(),
+        ]);
+
+        const ingresoCurso = inscripcionesVerano.reduce(
+          (sum, inscripcion) => sum + (inscripcion.montoPago || 0),
+          0
+        );
+        const horasTotales = asignacionesVerano.reduce((sum, asignacion) => {
+          const dias = Array.isArray(asignacion.dias) ? asignacion.dias.length : 0;
+          return sum + dias * (asignacion.horasPorDia || 0) * (asignacion.semanas || 1);
+        }, 0);
+
+        if (ingresoCurso <= 0 || horasTotales <= 0) continue;
+
+        for (const asignacion of asignacionesVerano) {
+          const dias = Array.isArray(asignacion.dias) ? asignacion.dias.length : 0;
+          const horasProfesor = dias * (asignacion.horasPorDia || 0) * (asignacion.semanas || 1);
+          if (horasProfesor <= 0) continue;
+
+          const profesorId = asignacion.idProfesor || "sin-profesor";
+          if (!ingresosPorProfesor[profesorId]) {
+            ingresosPorProfesor[profesorId] = {
+              idProfesor: profesorId,
+              nombre: nombresProfesores.get(profesorId) || "Sin profesor",
+              ingresos: 0,
+              grupos: {},
+            };
+          }
+
+          const profesor = ingresosPorProfesor[profesorId];
+          const ingresoAsignado = (horasProfesor / horasTotales) * ingresoCurso;
+          profesor.ingresos += ingresoAsignado;
+
+          if (!profesor.grupos[curso.idCursoVerano]) {
+            profesor.grupos[curso.idCursoVerano] = {
+              idGrupo: curso.idCursoVerano,
+              nombreCurso: curso.nombre || "Curso de verano",
+              ingresosGrupo: 0,
+              alumnos: new Set(),
+            };
+          }
+
+          const grupo = profesor.grupos[curso.idCursoVerano];
+          grupo.ingresosGrupo += ingresoAsignado;
+          for (const inscripcion of inscripcionesVerano) {
+            if (inscripcion.idAlumno) grupo.alumnos.add(inscripcion.idAlumno);
+          }
+        }
+      }
+    }
+
     const todosLosProfesores = new Set([
       ...Object.keys(ingresosPorProfesor),
       ...Object.keys(costosPorProfesor),
@@ -244,6 +329,172 @@ router.get("/rentabilidad-profesores", async (req, res) => {
     res.json(profesoresFiltrados);
   } catch (error) {
     console.error("❌ Error en GET /reportes/rentabilidad-profesores:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+
+// ============================================================
+// GET /rentabilidad-global
+// ============================================================
+router.get("/rentabilidad-global", async (req, res) => {
+  try {
+    const hoy = new Date();
+    const mes = Number.parseInt(req.query.mes, 10) || (hoy.getMonth() + 1);
+    const anio = Number.parseInt(req.query.anio, 10) || hoy.getFullYear();
+
+    if (mes < 1 || mes > 12) {
+      return res.status(400).json({ error: "Mes inválido" });
+    }
+
+    const { inicio, fin } = getRangoFechasMexico(anio, mes);
+    const mesLabel = MESES_LABEL[mes - 1];
+
+    const [abonos, cursosVerano, gastos, pagosProfesores, profesores] = await Promise.all([
+      Abono.find({ fechaAbono: { $gte: inicio, $lt: fin } }).lean(),
+      CursoVerano.find({ fechaInicio: { $gte: inicio, $lt: fin } }).lean(),
+      Gasto.find({
+        $or: [
+          { fecha: { $gte: inicio, $lt: fin } },
+          { anio, mes: mesLabel },
+        ],
+        activo: { $ne: false },
+        categoria: { $ne: "Profesores" },
+      }).lean(),
+      // La fecha contable es la fecha efectiva del pago. createdAt solo indica captura.
+      PagoProfesor.find({
+        fecha: { $gte: inicio, $lt: fin },
+        activo: { $ne: false },
+      }).lean(),
+      Profesor.find().lean(),
+    ]);
+
+    const idsCursos = cursosVerano.map((curso) => curso.idCursoVerano);
+    const inscripcionesVerano = idsCursos.length
+      ? await InscripcionVerano.find({ idCursoVerano: { $in: idsCursos } }).lean()
+      : [];
+
+    const ingresosRegulares = abonos.reduce((sum, abono) => sum + (abono.montoAbono || 0), 0);
+    const ingresosVerano = inscripcionesVerano.reduce((sum, inscripcion) => sum + (inscripcion.montoPago || 0), 0);
+    const totalIngresos = ingresosRegulares + ingresosVerano;
+
+    const gastosPorCategoria = new Map();
+    for (const gasto of gastos) {
+      const categoria = gasto.categoria || "Otros";
+      gastosPorCategoria.set(categoria, (gastosPorCategoria.get(categoria) || 0) + (gasto.monto || 0));
+    }
+    const totalGastos = gastos.reduce((sum, gasto) => sum + (gasto.monto || 0), 0);
+
+    const nombresProfesores = new Map(
+      profesores.map((profesor) => [profesor.idProfesor, profesor.nombre])
+    );
+    const nominaPorProfesor = new Map();
+    for (const pago of pagosProfesores) {
+      const idProfesor = pago.idProfesor || "sin-profesor";
+      const nombre = nombresProfesores.get(idProfesor) || pago.nombreProfesor || "Sin nombre";
+      const actual = nominaPorProfesor.get(idProfesor) || { idProfesor, nombre, costo: 0 };
+      actual.costo += pago.montoCalculado || 0;
+      nominaPorProfesor.set(idProfesor, actual);
+    }
+
+    const totalNomina = Array.from(nominaPorProfesor.values())
+      .reduce((sum, profesor) => sum + profesor.costo, 0);
+    const totalEgresos = totalGastos + totalNomina;
+    const utilidad = totalIngresos - totalEgresos;
+    const porcentajeUtilidad = totalIngresos > 0 ? (utilidad / totalIngresos) * 100 : 0;
+
+    const fuentesIngreso = [
+      { id: "regular", label: "Mensualidades Cobradas", monto: ingresosRegulares },
+      { id: "extras", label: "Cursos Extras / Eventos", monto: ingresosVerano },
+    ].filter((fuente) => fuente.monto > 0);
+
+    const fuentesEgreso = [
+      { id: "gastos-totales", label: "Gastos Operativos", monto: totalGastos },
+      { id: "nomina-total", label: "Nómina (Profesores)", monto: totalNomina },
+    ].filter((fuente) => fuente.monto > 0);
+
+    res.json({
+      periodo: { anio, mes, mesLabel, label: `${mesLabel} ${anio}` },
+      ingresos: { fuentes: fuentesIngreso, total: redondear(totalIngresos) },
+      egresos: { fuentes: fuentesEgreso, total: redondear(totalEgresos) },
+      utilidad: redondear(utilidad),
+      porcentajeUtilidad: redondear(porcentajeUtilidad),
+      desgloseGastos: Array.from(gastosPorCategoria.entries())
+        .map(([categoria, monto]) => ({ categoria, monto: redondear(monto) })),
+      desgloseProfesores: Array.from(nominaPorProfesor.values())
+        .map((profesor) => ({ ...profesor, costo: redondear(profesor.costo) }))
+        .sort((a, b) => b.costo - a.costo),
+      variacionVsMesAnterior: { monto: 0, porcentaje: null },
+    });
+  } catch (error) {
+    console.error("❌ Error en GET /reportes/rentabilidad-global:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// ============================================================
+// GET /utilidad-mensual
+// ============================================================
+router.get("/utilidad-mensual", async (req, res) => {
+  try {
+    const anio = Number.parseInt(req.query.anio, 10) || new Date().getFullYear();
+    const cursosAnio = await CursoVerano.find({ año: anio }).lean();
+    const meses = [];
+
+    for (let mes = 1; mes <= 12; mes++) {
+      const { inicio, fin } = getRangoFechasMexico(anio, mes);
+      const mesLabel = MESES_LABEL[mes - 1];
+
+      const cursosVerano = cursosAnio.filter((curso) => {
+        const fechaInicio = new Date(curso.fechaInicio);
+        return fechaInicio >= inicio && fechaInicio < fin;
+      });
+      const idsCursos = cursosVerano.map((curso) => curso.idCursoVerano);
+
+      const [abonos, inscripcionesVerano, gastos, pagosProfesores] = await Promise.all([
+        Abono.find({ fechaAbono: { $gte: inicio, $lt: fin } }).lean(),
+        idsCursos.length
+          ? InscripcionVerano.find({ idCursoVerano: { $in: idsCursos } }).lean()
+          : Promise.resolve([]),
+        Gasto.find({
+          $or: [
+            { fecha: { $gte: inicio, $lt: fin } },
+            { anio, mes: mesLabel },
+          ],
+          activo: { $ne: false },
+          categoria: { $ne: "Profesores" },
+        }).lean(),
+        // No usar createdAt: la captura tardía no cambia el mes del pago.
+        PagoProfesor.find({
+          fecha: { $gte: inicio, $lt: fin },
+          activo: { $ne: false },
+        }).lean(),
+      ]);
+
+      const ingresos = abonos.reduce((sum, abono) => sum + (abono.montoAbono || 0), 0)
+        + inscripcionesVerano.reduce((sum, inscripcion) => sum + (inscripcion.montoPago || 0), 0);
+      const gastosMonto = gastos.reduce((sum, gasto) => sum + (gasto.monto || 0), 0);
+      const costoProfesores = pagosProfesores.reduce((sum, pago) => sum + (pago.montoCalculado || 0), 0);
+      const egresos = gastosMonto + costoProfesores;
+      const utilidad = ingresos - egresos;
+      const porcentajeUtilidad = ingresos > 0 ? (utilidad / ingresos) * 100 : 0;
+
+      meses.push({
+        mesNum: mes,
+        mesLabel,
+        label: `${mesLabel} ${anio}`,
+        ingresos: redondear(ingresos),
+        gastos: redondear(gastosMonto),
+        costoProfesores: redondear(costoProfesores),
+        egresos: redondear(egresos),
+        utilidad: redondear(utilidad),
+        porcentajeUtilidad: redondear(porcentajeUtilidad),
+      });
+    }
+
+    res.json({ anio, meses });
+  } catch (error) {
+    console.error("❌ Error en GET /reportes/utilidad-mensual:", error);
     res.status(500).json({ error: error.message });
   }
 });
