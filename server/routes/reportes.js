@@ -168,7 +168,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
 
     const filtroPagosProf = {
       fecha: { $gte: fechaInicio, $lt: fechaFin },
-      activo: true,
+      activo: { $ne: false },
     };
 
     const pagosProfesores = await PagoProfesor.aggregate([
