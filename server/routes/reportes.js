@@ -204,68 +204,74 @@ router.get("/rentabilidad-profesores", async (req, res) => {
     }
 
     // 3. INGRESOS DE CURSOS DE VERANO.
-    // Las asignaciones solo distribuyen ingresos entre profesores por horas impartidas;
-    // nunca generan costos. Los costos provienen exclusivamente de pagos registrados.
-    const cursosVeranoMes = await CursoVerano.find({
-      fechaInicio: { $gte: fechaInicio, $lt: fechaFin },
+    // createdAt es la fecha efectiva de recepción del pago, confirmada por GōkuLab.
+    // Las asignaciones solo distribuyen ingresos; nunca generan costos.
+    const inscripcionesVeranoMes = await InscripcionVerano.find({
+      createdAt: { $gte: fechaInicio, $lt: fechaFin },
     }).lean();
 
-    if (cursosVeranoMes.length > 0) {
-      const profesoresCatalogo = await Profesor.find().lean();
-      const nombresProfesores = new Map(
-        profesoresCatalogo.map((profesor) => [profesor.idProfesor, profesor.nombre])
+    const idsCursosVeranoMes = [...new Set(
+      inscripcionesVeranoMes.map((inscripcion) => inscripcion.idCursoVerano).filter(Boolean)
+    )];
+    const [cursosVeranoMes, profesoresCatalogo] = await Promise.all([
+      idsCursosVeranoMes.length
+        ? CursoVerano.find({ idCursoVerano: { $in: idsCursosVeranoMes } }).lean()
+        : Promise.resolve([]),
+      Profesor.find().lean(),
+    ]);
+    const cursosVeranoPorId = new Map(
+      cursosVeranoMes.map((curso) => [curso.idCursoVerano, curso])
+    );
+    const inscripcionesPorCurso = new Map();
+    for (const inscripcion of inscripcionesVeranoMes) {
+      const lista = inscripcionesPorCurso.get(inscripcion.idCursoVerano) || [];
+      lista.push(inscripcion);
+      inscripcionesPorCurso.set(inscripcion.idCursoVerano, lista);
+    }
+    const nombresProfesores = new Map(
+      profesoresCatalogo.map((profesor) => [profesor.idProfesor, profesor.nombre])
+    );
+
+    for (const [idCursoVerano, inscripcionesCurso] of inscripcionesPorCurso.entries()) {
+      const curso = cursosVeranoPorId.get(idCursoVerano);
+      const asignacionesVerano = await AsignacionProfesorVerano.find({ idCursoVerano }).lean();
+      const ingresoCurso = inscripcionesCurso.reduce(
+        (sum, inscripcion) => sum + (inscripcion.montoPago || 0), 0
       );
+      const horasTotales = asignacionesVerano.reduce((sum, asignacion) => {
+        const dias = Array.isArray(asignacion.dias) ? asignacion.dias.length : 0;
+        return sum + dias * (asignacion.horasPorDia || 0) * (asignacion.semanas || 1);
+      }, 0);
+      if (ingresoCurso <= 0 || horasTotales <= 0) continue;
 
-      for (const curso of cursosVeranoMes) {
-        const [inscripcionesVerano, asignacionesVerano] = await Promise.all([
-          InscripcionVerano.find({ idCursoVerano: curso.idCursoVerano }).lean(),
-          AsignacionProfesorVerano.find({ idCursoVerano: curso.idCursoVerano }).lean(),
-        ]);
-
-        const ingresoCurso = inscripcionesVerano.reduce(
-          (sum, inscripcion) => sum + (inscripcion.montoPago || 0),
-          0
-        );
-        const horasTotales = asignacionesVerano.reduce((sum, asignacion) => {
-          const dias = Array.isArray(asignacion.dias) ? asignacion.dias.length : 0;
-          return sum + dias * (asignacion.horasPorDia || 0) * (asignacion.semanas || 1);
-        }, 0);
-
-        if (ingresoCurso <= 0 || horasTotales <= 0) continue;
-
-        for (const asignacion of asignacionesVerano) {
-          const dias = Array.isArray(asignacion.dias) ? asignacion.dias.length : 0;
-          const horasProfesor = dias * (asignacion.horasPorDia || 0) * (asignacion.semanas || 1);
-          if (horasProfesor <= 0) continue;
-
-          const profesorId = asignacion.idProfesor || "sin-profesor";
-          if (!ingresosPorProfesor[profesorId]) {
-            ingresosPorProfesor[profesorId] = {
-              idProfesor: profesorId,
-              nombre: nombresProfesores.get(profesorId) || "Sin profesor",
-              ingresos: 0,
-              grupos: {},
-            };
-          }
-
-          const profesor = ingresosPorProfesor[profesorId];
-          const ingresoAsignado = (horasProfesor / horasTotales) * ingresoCurso;
-          profesor.ingresos += ingresoAsignado;
-
-          if (!profesor.grupos[curso.idCursoVerano]) {
-            profesor.grupos[curso.idCursoVerano] = {
-              idGrupo: curso.idCursoVerano,
-              nombreCurso: curso.nombre || "Curso de verano",
-              ingresosGrupo: 0,
-              alumnos: new Set(),
-            };
-          }
-
-          const grupo = profesor.grupos[curso.idCursoVerano];
-          grupo.ingresosGrupo += ingresoAsignado;
-          for (const inscripcion of inscripcionesVerano) {
-            if (inscripcion.idAlumno) grupo.alumnos.add(inscripcion.idAlumno);
-          }
+      for (const asignacion of asignacionesVerano) {
+        const dias = Array.isArray(asignacion.dias) ? asignacion.dias.length : 0;
+        const horasProfesor = dias * (asignacion.horasPorDia || 0) * (asignacion.semanas || 1);
+        if (horasProfesor <= 0) continue;
+        const profesorId = asignacion.idProfesor || "sin-profesor";
+        if (!ingresosPorProfesor[profesorId]) {
+          ingresosPorProfesor[profesorId] = {
+            idProfesor: profesorId,
+            nombre: nombresProfesores.get(profesorId) || "Sin profesor",
+            ingresos: 0,
+            grupos: {},
+          };
+        }
+        const profesor = ingresosPorProfesor[profesorId];
+        const ingresoAsignado = (horasProfesor / horasTotales) * ingresoCurso;
+        profesor.ingresos += ingresoAsignado;
+        if (!profesor.grupos[idCursoVerano]) {
+          profesor.grupos[idCursoVerano] = {
+            idGrupo: idCursoVerano,
+            nombreCurso: curso?.nombre || "Curso de verano",
+            ingresosGrupo: 0,
+            alumnos: new Set(),
+          };
+        }
+        const grupo = profesor.grupos[idCursoVerano];
+        grupo.ingresosGrupo += ingresoAsignado;
+        for (const inscripcion of inscripcionesCurso) {
+          if (inscripcion.idAlumno) grupo.alumnos.add(inscripcion.idAlumno);
         }
       }
     }
@@ -350,9 +356,10 @@ router.get("/rentabilidad-global", async (req, res) => {
     const { inicio, fin } = getRangoFechasMexico(anio, mes);
     const mesLabel = MESES_LABEL[mes - 1];
 
-    const [abonos, cursosVerano, gastos, pagosProfesores, profesores] = await Promise.all([
+    const [abonos, inscripcionesVerano, gastos, pagosProfesores, profesores] = await Promise.all([
       Abono.find({ fechaAbono: { $gte: inicio, $lt: fin } }).lean(),
-      CursoVerano.find({ fechaInicio: { $gte: inicio, $lt: fin } }).lean(),
+      // createdAt es la fecha efectiva de recepción del pago de verano.
+      InscripcionVerano.find({ createdAt: { $gte: inicio, $lt: fin } }).lean(),
       Gasto.find({
         // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
         fecha: { $gte: inicio, $lt: fin },
@@ -366,11 +373,6 @@ router.get("/rentabilidad-global", async (req, res) => {
       }).lean(),
       Profesor.find().lean(),
     ]);
-
-    const idsCursos = cursosVerano.map((curso) => curso.idCursoVerano);
-    const inscripcionesVerano = idsCursos.length
-      ? await InscripcionVerano.find({ idCursoVerano: { $in: idsCursos } }).lean()
-      : [];
 
     const ingresosRegulares = abonos.reduce((sum, abono) => sum + (abono.montoAbono || 0), 0);
     const ingresosVerano = inscripcionesVerano.reduce((sum, inscripcion) => sum + (inscripcion.montoPago || 0), 0);
@@ -436,24 +438,16 @@ router.get("/rentabilidad-global", async (req, res) => {
 router.get("/utilidad-mensual", async (req, res) => {
   try {
     const anio = Number.parseInt(req.query.anio, 10) || new Date().getFullYear();
-    const cursosAnio = await CursoVerano.find({ año: anio }).lean();
     const meses = [];
 
     for (let mes = 1; mes <= 12; mes++) {
       const { inicio, fin } = getRangoFechasMexico(anio, mes);
       const mesLabel = MESES_LABEL[mes - 1];
 
-      const cursosVerano = cursosAnio.filter((curso) => {
-        const fechaInicio = new Date(curso.fechaInicio);
-        return fechaInicio >= inicio && fechaInicio < fin;
-      });
-      const idsCursos = cursosVerano.map((curso) => curso.idCursoVerano);
-
       const [abonos, inscripcionesVerano, gastos, pagosProfesores] = await Promise.all([
         Abono.find({ fechaAbono: { $gte: inicio, $lt: fin } }).lean(),
-        idsCursos.length
-          ? InscripcionVerano.find({ idCursoVerano: { $in: idsCursos } }).lean()
-          : Promise.resolve([]),
+        // createdAt es la fecha efectiva de recepción del pago de verano.
+        InscripcionVerano.find({ createdAt: { $gte: inicio, $lt: fin } }).lean(),
         Gasto.find({
           // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
         fecha: { $gte: inicio, $lt: fin },
