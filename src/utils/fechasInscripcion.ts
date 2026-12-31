@@ -1,4 +1,4 @@
-/** Utilidades de fechas para inscripciones y pagos (hora local) */
+/** Utilidades de fechas civiles para inscripciones y pagos. */
 
 export function toDateInputValue(value?: Date | string | null): string {
   if (!value) return "";
@@ -33,10 +33,13 @@ export function mesCobroAFechaInicio(yyyyMm: string): string {
 }
 
 export function indiceMesDesdeInput(valor: string): number | null {
-  const fecha = valor.length === 7 ? mesCobroAFechaInicio(valor) : valor;
-  const d = new Date(fecha.includes("T") ? fecha : `${fecha}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.getFullYear() * 12 + d.getMonth();
+  const fecha = valor.length === 7 ? valor : String(valor).slice(0, 7);
+  const match = fecha.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return null;
+  const anio = Number(match[1]);
+  const mes = Number(match[2]);
+  if (mes < 1 || mes > 12) return null;
+  return anio * 12 + mes - 1;
 }
 
 export function validarFechasInscripcion(
@@ -66,7 +69,12 @@ export function validarFechasInscripcion(
 
 export function etiquetaMes(yyyyMm: string): string {
   const fecha = mesCobroAFechaInicio(yyyyMm);
-  const d = new Date(`${fecha}T12:00:00`);
+  if (!fecha) return yyyyMm;
+  const d = new Date(`${fecha}T12:00:00.000Z`);
   if (Number.isNaN(d.getTime())) return yyyyMm;
-  return d.toLocaleDateString("es-MX", { month: "long", year: "numeric" });
+  return new Intl.DateTimeFormat("es-MX", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(d);
 }

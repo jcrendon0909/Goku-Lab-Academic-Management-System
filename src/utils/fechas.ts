@@ -5,10 +5,12 @@
  */
 export function extraerFechaString(fechaRaw: string | Date | undefined | null): string {
   if (!fechaRaw) return "";
-  const str = String(fechaRaw);
-  if (str.includes('T')) {
-    return str.split('T')[0];
+  if (fechaRaw instanceof Date) {
+    if (Number.isNaN(fechaRaw.getTime())) return "";
+    return fechaRaw.toISOString().slice(0, 10);
   }
+  const str = String(fechaRaw);
+  if (str.includes('T')) return str.split('T')[0];
   return str;
 }
 
