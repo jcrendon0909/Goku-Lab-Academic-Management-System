@@ -3,9 +3,17 @@ import Pago from "../models/Pago.js";
 import Alumno from "../models/Alumno.js";
 import Gasto from "../models/Gasto.js";
 import { fechaHoyCalendarioMexico, parseFechaCalendario, rangoMesCalendario } from "../utils/fechasCalendario.js";
-import { mesAnioDesdeFecha } from "../utils/periodos.js";
+import { mesAnioDesdeFecha, MESES_LABEL } from "../utils/periodos.js";
 
 const router = express.Router();
+
+const normalizarMesNumero = (valor) => {
+    if (!valor) return null;
+    const numerico = Number(valor);
+    if (Number.isInteger(numerico) && numerico >= 1 && numerico <= 12) return numerico;
+    const indice = MESES_LABEL.findIndex((mes) => mes.toLowerCase() === String(valor).trim().toLowerCase());
+    return indice >= 0 ? indice + 1 : null;
+};
 
 // --- 1. Resumen General: Ingresos, Gastos, Utilidad ---
 router.get("/resumen", async (req, res) => {
@@ -14,8 +22,9 @@ router.get("/resumen", async (req, res) => {
 
         // Gastos se filtran por la fecha civil persistida, no por campos legacy derivados.
         const anioNum = Number(anio);
-        const rangoGastos = mes
-            ? rangoMesCalendario(anioNum, Number(mes))
+        const mesNumero = normalizarMesNumero(mes);
+        const rangoGastos = mesNumero
+            ? rangoMesCalendario(anioNum, mesNumero)
             : {
                 inicio: new Date(Date.UTC(anioNum, 0, 1)),
                 fin: new Date(Date.UTC(anioNum + 1, 0, 1)),
@@ -170,8 +179,8 @@ router.get("/gastos", async (req, res) => {
     try {
         const { mes, anio, categoria } = req.query;
         const filtro = { activo: { $ne: false } };
-        if (mes && anio) {
-            const rango = rangoMesCalendario(Number(anio), Number(mes));
+        if (mes && anio && normalizarMesNumero(mes)) {
+            const rango = rangoMesCalendario(Number(anio), normalizarMesNumero(mes));
             filtro.fecha = { $gte: rango.inicio, $lt: rango.fin };
         } else if (anio) {
             filtro.fecha = {
