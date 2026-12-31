@@ -115,11 +115,11 @@ export function ProfesoresPage() {
   };
 
   const eliminarProfesor = async (idProfesor: string) => {
-    if (!confirm('¿Eliminar este profesor permanentemente? Esta acción no se puede deshacer.')) return;
+    if (!confirm('¿Desactivar este profesor? Se conservarán sus grupos, sesiones y registros históricos.')) return;
     try {
       const res = await apiFetch(`/profesores/${idProfesor}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Error al eliminar');
-      toast.success('✅ Profesor eliminado');
+      if (!res.ok) throw new Error('Error al desactivar');
+      toast.success('✅ Profesor desactivado');
       cargarProfesores();
       cargarUsuarios();
     } catch (error: any) {
@@ -462,7 +462,7 @@ export function ProfesoresPage() {
                                     <button
                                       onClick={() => eliminarProfesor(prof.idProfesor)}
                                       className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition-all hover:scale-110"
-                                      title="Eliminar profesor"
+                                      title="Desactivar profesor"
                                     >
                                       🗑️
                                     </button>
