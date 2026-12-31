@@ -158,9 +158,21 @@ router.patch("/:id", async (req, res) => {
         profesor.salarioMensual = salarioMensual;
       }
     }
-    if (estatus !== undefined) profesor.estatus = estatus;
+    if (estatus !== undefined) {
+      if (!["Activo", "Inactivo"].includes(estatus)) {
+        return res.status(400).json({ error: "Estatus inválido." });
+      }
+      profesor.estatus = estatus;
+    }
 
     await profesor.save();
+    if (estatus !== undefined) {
+      const usuarioVinculado = await Usuario.findOne({ idProfesor: id });
+      if (usuarioVinculado) {
+        usuarioVinculado.activo = estatus === "Activo";
+        await usuarioVinculado.save();
+      }
+    }
 
     res.json({
       ok: true,
