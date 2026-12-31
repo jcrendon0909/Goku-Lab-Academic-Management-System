@@ -194,7 +194,7 @@ router.get("/:id/inscripciones", async (req, res) => {
     const inscripciones = await InscripcionVerano.find({ idCursoVerano: id }).lean();
     const ids = inscripciones.map((ins) => ins._id);
     const pagos = ids.length
-      ? await PagoExperience.find({ inscripcionId: { $in: ids }, activo: { $ne: false } }).sort({ fechaPago: 1, createdAt: 1 }).lean()
+      ? await PagoExperience.find({ inscripcionId: { $in: ids } }).sort({ fechaPago: 1, createdAt: 1 }).lean()
       : [];
     const pagosPorInscripcion = new Map();
     for (const pago of pagos) {
@@ -206,7 +206,7 @@ router.get("/:id/inscripciones", async (req, res) => {
     res.json(inscripciones.map((ins) => {
       const movimientos = pagosPorInscripcion.get(String(ins._id)) || [];
       const totalPagado = ins.usaHistorialPagos
-        ? movimientos.reduce((sum, pago) => sum + (pago.montoPago || 0), 0)
+        ? movimientos.filter((pago) => pago.activo !== false).reduce((sum, pago) => sum + (pago.montoPago || 0), 0)
         : (ins.montoPago || 0);
       return {
         ...ins,
@@ -271,6 +271,7 @@ router.post("/:id/inscripciones", async (req, res) => {
       await nuevaInscripcion.save();
       res.status(201).json({ ...nuevaInscripcion.toObject(), pagos: [pagoInicial], totalPagado: pagoInicial.montoPago });
     } catch (errorPago) {
+      await PagoExperience.deleteMany({ inscripcionId: nuevaInscripcion._id });
       await InscripcionVerano.deleteOne({ _id: nuevaInscripcion._id });
       throw errorPago;
     }
@@ -354,17 +355,28 @@ router.post("/inscripciones/:inscripcionId/pagos", async (req, res) => {
       await inscripcion.save();
     }
 
-    const pago = await PagoExperience.create({
-      inscripcionId: inscripcion._id,
-      idCursoVerano: inscripcion.idCursoVerano,
-      idAlumno: inscripcion.idAlumno,
-      nombreAlumno: inscripcion.nombreAlumno,
-      montoPago: monto,
-      fechaPago: fecha,
-      metodoPago: String(metodoPago || "Efectivo").trim(),
-      referencia: String(referencia || "").trim(),
-      notas: String(notas || "").trim(),
-    });
+    let pago;
+    try {
+      pago = await PagoExperience.create({
+        inscripcionId: inscripcion._id,
+        idCursoVerano: inscripcion.idCursoVerano,
+        idAlumno: inscripcion.idAlumno,
+        nombreAlumno: inscripcion.nombreAlumno,
+        montoPago: monto,
+        fechaPago: fecha,
+        metodoPago: String(metodoPago || "Efectivo").trim(),
+        referencia: String(referencia || "").trim(),
+        notas: String(notas || "").trim(),
+      });
+    } catch (errorPago) {
+      if (reemplazarHistorico === true && inscripcion.usaHistorialPagos) {
+        inscripcion.usaHistorialPagos = false;
+        inscripcion.montoPagoHistoricoSnapshot = undefined;
+        inscripcion.fechaPagoHistoricoSnapshot = undefined;
+        await inscripcion.save();
+      }
+      throw errorPago;
+    }
     res.status(201).json(pago);
   } catch (error) {
     console.error("❌ POST pago Experience:", error);
@@ -377,6 +389,13 @@ router.put("/inscripciones/:inscripcionId/pagos/:pagoId", async (req, res) => {
     const { inscripcionId, pagoId } = req.params;
     const pago = await PagoExperience.findOne({ _id: pagoId, inscripcionId, activo: { $ne: false } });
     if (!pago) return res.status(404).json({ error: "Movimiento de pago no encontrado" });
+    const datosAnteriores = {
+      montoPago: pago.montoPago,
+      fechaPago: pago.fechaPago,
+      metodoPago: pago.metodoPago,
+      referencia: pago.referencia,
+      notas: pago.notas,
+    };
     if (req.body.montoPago !== undefined) {
       const monto = Number(req.body.montoPago);
       if (!Number.isFinite(monto) || monto <= 0) return res.status(400).json({ error: "El importe debe ser mayor que cero" });
@@ -390,6 +409,7 @@ router.put("/inscripciones/:inscripcionId/pagos/:pagoId", async (req, res) => {
     for (const campo of ["metodoPago", "referencia", "notas"]) {
       if (req.body[campo] !== undefined) pago[campo] = String(req.body[campo] || "").trim();
     }
+    pago.historialCambios.push({ accion: "edicion", datosAnteriores, datosNuevos: { montoPago: pago.montoPago, fechaPago: pago.fechaPago, metodoPago: pago.metodoPago, referencia: pago.referencia, notas: pago.notas } });
     await pago.save();
     res.json(pago);
   } catch (error) {
@@ -403,6 +423,7 @@ router.delete("/inscripciones/:inscripcionId/pagos/:pagoId", async (req, res) =>
     const { inscripcionId, pagoId } = req.params;
     const pago = await PagoExperience.findOne({ _id: pagoId, inscripcionId, activo: { $ne: false } });
     if (!pago) return res.status(404).json({ error: "Movimiento de pago no encontrado" });
+    pago.historialCambios.push({ accion: "anulacion", datosAnteriores: { activo: pago.activo, montoPago: pago.montoPago, fechaPago: pago.fechaPago }, datosNuevos: { activo: false }, motivo: String(req.body?.motivo || "Anulado desde GōkuLab Experiences") });
     pago.activo = false;
     pago.eliminadoEn = new Date();
     pago.motivoEliminacion = String(req.body?.motivo || "Anulado desde GōkuLab Experiences");
