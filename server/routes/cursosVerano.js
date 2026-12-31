@@ -2,6 +2,7 @@ import express from "express";
 import CursoVerano from "../models/CursoVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
+import PagoExperience from "../models/PagoExperience.js";
 import { parseFechaCalendario } from "../utils/fechasCalendario.js";
 import Profesor from "../models/Profesor.js";
 import Counter from "../models/Counter.js";
@@ -191,7 +192,29 @@ router.get("/:id/inscripciones", async (req, res) => {
   try {
     const { id } = req.params;
     const inscripciones = await InscripcionVerano.find({ idCursoVerano: id }).lean();
-    res.json(inscripciones);
+    const ids = inscripciones.map((ins) => ins._id);
+    const pagos = ids.length
+      ? await PagoExperience.find({ inscripcionId: { $in: ids }, activo: { $ne: false } }).sort({ fechaPago: 1, createdAt: 1 }).lean()
+      : [];
+    const pagosPorInscripcion = new Map();
+    for (const pago of pagos) {
+      const key = String(pago.inscripcionId);
+      const lista = pagosPorInscripcion.get(key) || [];
+      lista.push(pago);
+      pagosPorInscripcion.set(key, lista);
+    }
+    res.json(inscripciones.map((ins) => {
+      const movimientos = pagosPorInscripcion.get(String(ins._id)) || [];
+      const totalPagado = ins.usaHistorialPagos
+        ? movimientos.reduce((sum, pago) => sum + (pago.montoPago || 0), 0)
+        : (ins.montoPago || 0);
+      return {
+        ...ins,
+        pagos: movimientos,
+        totalPagado,
+        saldoPendiente: Number.isFinite(ins.montoTotal) ? Math.max(0, ins.montoTotal - totalPagado) : null,
+      };
+    }));
   } catch (error) {
     console.error("❌ GET /cursosVerano/:id/inscripciones:", error);
     res.status(500).json({ error: error.message });
@@ -232,7 +255,24 @@ router.post("/:id/inscripciones", async (req, res) => {
     });
 
     await nuevaInscripcion.save();
-    res.status(201).json(nuevaInscripcion);
+    try {
+      const pagoInicial = await PagoExperience.create({
+        inscripcionId: nuevaInscripcion._id,
+        idCursoVerano: id,
+        idAlumno,
+        nombreAlumno: nombreAlumno.trim(),
+        montoPago: parseFloat(montoPago),
+        fechaPago: fechaPagoObj,
+        metodoPago: "Efectivo",
+        notas: "Pago inicial registrado al crear la inscripción",
+      });
+      nuevaInscripcion.usaHistorialPagos = true;
+      await nuevaInscripcion.save();
+      res.status(201).json({ ...nuevaInscripcion.toObject(), pagos: [pagoInicial], totalPagado: pagoInicial.montoPago });
+    } catch (errorPago) {
+      await InscripcionVerano.deleteOne({ _id: nuevaInscripcion._id });
+      throw errorPago;
+    }
   } catch (error) {
     console.error("❌ POST /cursosVerano/:id/inscripciones:", error);
     res.status(500).json({ error: error.message });
@@ -242,7 +282,7 @@ router.post("/:id/inscripciones", async (req, res) => {
 router.put("/inscripciones/:inscripcionId", async (req, res) => {
   try {
     const { inscripcionId } = req.params;
-    const { nombreAlumno, montoPago, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body;
+    const { nombreAlumno, montoPago, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas, montoTotal } = req.body;
 
     const inscripcion = await InscripcionVerano.findById(inscripcionId);
     if (!inscripcion) {
@@ -250,7 +290,15 @@ router.put("/inscripciones/:inscripcionId", async (req, res) => {
     }
 
     if (nombreAlumno !== undefined) inscripcion.nombreAlumno = nombreAlumno.trim();
+    if (montoPago !== undefined && inscripcion.usaHistorialPagos) {
+      return res.status(400).json({ error: "Esta inscripción usa historial de pagos. Edita los movimientos, no el monto histórico." });
+    }
     if (montoPago !== undefined) inscripcion.montoPago = parseFloat(montoPago);
+    if (montoTotal !== undefined) {
+      const total = montoTotal === null || montoTotal === "" ? undefined : Number(montoTotal);
+      if (total !== undefined && (!Number.isFinite(total) || total < 0)) return res.status(400).json({ error: "Monto total inválido" });
+      inscripcion.montoTotal = total;
+    }
     if (semanasPagadas !== undefined) inscripcion.semanasPagadas = parseInt(semanasPagadas);
     if (fechaPago !== undefined) {
       const parsed = parseFechaCalendario(fechaPago);
@@ -280,9 +328,96 @@ router.put("/inscripciones/:inscripcionId", async (req, res) => {
   }
 });
 
+// ============================================================
+// HISTORIAL DE PAGOS DE EXPERIENCES
+// ============================================================
+router.post("/inscripciones/:inscripcionId/pagos", async (req, res) => {
+  try {
+    const { inscripcionId } = req.params;
+    const { montoPago, fechaPago, metodoPago, referencia, notas, reemplazarHistorico } = req.body;
+    const monto = Number(montoPago);
+    const fecha = parseFechaCalendario(fechaPago);
+    if (!Number.isFinite(monto) || monto <= 0) return res.status(400).json({ error: "El importe debe ser mayor que cero" });
+    if (!fecha) return res.status(400).json({ error: "La fecha efectiva de cobro es obligatoria" });
+
+    const inscripcion = await InscripcionVerano.findById(inscripcionId);
+    if (!inscripcion) return res.status(404).json({ error: "Inscripción no encontrada" });
+
+    if (!inscripcion.usaHistorialPagos) {
+      if (reemplazarHistorico !== true) {
+        return res.status(409).json({ error: "Confirma la conversión del cobro histórico antes de registrar pagos separados" });
+      }
+      inscripcion.montoPagoHistoricoSnapshot = inscripcion.montoPago;
+      inscripcion.fechaPagoHistoricoSnapshot = inscripcion.fechaPago;
+      inscripcion.usaHistorialPagos = true;
+      await inscripcion.save();
+    }
+
+    const pago = await PagoExperience.create({
+      inscripcionId: inscripcion._id,
+      idCursoVerano: inscripcion.idCursoVerano,
+      idAlumno: inscripcion.idAlumno,
+      nombreAlumno: inscripcion.nombreAlumno,
+      montoPago: monto,
+      fechaPago: fecha,
+      metodoPago: String(metodoPago || "Efectivo").trim(),
+      referencia: String(referencia || "").trim(),
+      notas: String(notas || "").trim(),
+    });
+    res.status(201).json(pago);
+  } catch (error) {
+    console.error("❌ POST pago Experience:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.put("/inscripciones/:inscripcionId/pagos/:pagoId", async (req, res) => {
+  try {
+    const { inscripcionId, pagoId } = req.params;
+    const pago = await PagoExperience.findOne({ _id: pagoId, inscripcionId, activo: { $ne: false } });
+    if (!pago) return res.status(404).json({ error: "Movimiento de pago no encontrado" });
+    if (req.body.montoPago !== undefined) {
+      const monto = Number(req.body.montoPago);
+      if (!Number.isFinite(monto) || monto <= 0) return res.status(400).json({ error: "El importe debe ser mayor que cero" });
+      pago.montoPago = monto;
+    }
+    if (req.body.fechaPago !== undefined) {
+      const fecha = parseFechaCalendario(req.body.fechaPago);
+      if (!fecha) return res.status(400).json({ error: "Fecha efectiva inválida" });
+      pago.fechaPago = fecha;
+    }
+    for (const campo of ["metodoPago", "referencia", "notas"]) {
+      if (req.body[campo] !== undefined) pago[campo] = String(req.body[campo] || "").trim();
+    }
+    await pago.save();
+    res.json(pago);
+  } catch (error) {
+    console.error("❌ PUT pago Experience:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.delete("/inscripciones/:inscripcionId/pagos/:pagoId", async (req, res) => {
+  try {
+    const { inscripcionId, pagoId } = req.params;
+    const pago = await PagoExperience.findOne({ _id: pagoId, inscripcionId, activo: { $ne: false } });
+    if (!pago) return res.status(404).json({ error: "Movimiento de pago no encontrado" });
+    pago.activo = false;
+    pago.eliminadoEn = new Date();
+    pago.motivoEliminacion = String(req.body?.motivo || "Anulado desde GōkuLab Experiences");
+    await pago.save();
+    res.json({ ok: true, mensaje: "Movimiento anulado; se conserva en el historial de auditoría" });
+  } catch (error) {
+    console.error("❌ DELETE pago Experience:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 router.delete("/inscripciones/:inscripcionId", async (req, res) => {
   try {
     const { inscripcionId } = req.params;
+    const tienePagos = await PagoExperience.exists({ inscripcionId });
+    if (tienePagos) return res.status(400).json({ error: "No se puede eliminar una inscripción con historial de pagos. Conserva el registro para proteger la auditoría contable." });
     const inscripcion = await InscripcionVerano.findByIdAndDelete(inscripcionId);
     if (!inscripcion) {
       return res.status(404).json({ error: "Inscripción no encontrada" });
@@ -314,11 +449,20 @@ router.get("/:id/rentabilidad", async (req, res) => {
     });
 
     const asignaciones = await AsignacionProfesorVerano.find({ idCursoVerano: id });
-    const inscripciones = await InscripcionVerano.find({ idCursoVerano: id });
+    const inscripciones = await InscripcionVerano.find({ idCursoVerano: id }).lean();
+    const idsInscripciones = inscripciones.map((ins) => ins._id);
+    const pagosExperience = idsInscripciones.length
+      ? await PagoExperience.find({ inscripcionId: { $in: idsInscripciones }, activo: { $ne: false } }).lean()
+      : [];
+    const pagosPorInscripcion = new Map();
+    for (const pago of pagosExperience) {
+      const key = String(pago.inscripcionId);
+      pagosPorInscripcion.set(key, (pagosPorInscripcion.get(key) || 0) + (pago.montoPago || 0));
+    }
 
     // Esta vista es operativa: la nómina real se registra exclusivamente en Pago Profesores.
     // No estimamos costos a partir de la asignación para evitar presentarlos como egresos contables.
-    const ingresos = inscripciones.reduce((sum, ins) => sum + (ins.montoPago || 0), 0);
+    const ingresos = inscripciones.reduce((sum, ins) => sum + (ins.usaHistorialPagos ? (pagosPorInscripcion.get(String(ins._id)) || 0) : (ins.montoPago || 0)), 0);
     const resumenAsignaciones = asignaciones.map(asig => {
       const dias = Array.isArray(asig.dias) ? asig.dias : [];
       return {
@@ -342,7 +486,7 @@ router.get("/:id/rentabilidad", async (req, res) => {
         inscripciones: inscripciones.map(ins => ({
           id: ins._id,
           alumno: ins.nombreAlumno || ins.idAlumno || 'Sin nombre',
-          monto: ins.montoPago,
+          monto: ins.usaHistorialPagos ? (pagosPorInscripcion.get(String(ins._id)) || 0) : ins.montoPago,
           semanas: ins.semanasPagadas,
           fechaInicio: ins.fechaInicio,
           fechaFin: ins.fechaFin
