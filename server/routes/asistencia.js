@@ -6,7 +6,7 @@ import Grupo from '../models/Grupo.js';
 import Inscripcion from '../models/Inscripcion.js';
 import Reagendacion from '../models/Reagendacion.js';
 import ClaseCancelada from '../models/ClaseCancelada.js';
-import { fechaHoyCalendarioMexico, horaMexico, fechaCalendarioMexico } from '../utils/fechasCalendario.js';
+import { fechaHoyCalendarioMexico, horaMexico, fechaCalendarioMexico, rangoDiaMexico } from '../utils/fechasCalendario.js';
 
 const router = express.Router();
 
@@ -239,9 +239,10 @@ router.get('/profesor/:idProfesor', async (req, res) => {
 
     // 3. Reagendaciones que este profesor debe atender ese día
     // FIX BUG: antes buscaba por idProfesor (campo inexistente), ahora idProfesorNuevo
+    const rangoReagendaciones = rangoDiaMexico(new Date(`${fecha}T12:00:00.000Z`));
     const reagendaciones = await Reagendacion.find({
       idProfesorNuevo: idProfesor,
-      fechaHoraNueva: { $gte: inicio, $lte: fin },
+      fechaHoraNueva: { $gte: rangoReagendaciones.inicio, $lt: rangoReagendaciones.fin },
       estatus: 'reagendado',
     }).lean();
 
