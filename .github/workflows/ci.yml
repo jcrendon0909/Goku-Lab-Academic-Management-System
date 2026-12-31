@@ -92,6 +92,8 @@ jobs:
           node --check server/routes/asistencia.js
           node --check server/utils/pagosHelper.js
           node --check server/utils/pagos.js
+          node -e "const { Client } = require('whatsapp-web.js'); if (typeof Client !== 'function') throw new Error('WhatsApp Client export unavailable');"
+          node -e "const nodemailer = require('nodemailer'); if (typeof nodemailer.createTransport !== 'function') throw new Error('Nodemailer transport unavailable');"
           node --check server/models/Inscripcion.js
           node --check server/middleware/auth.js
           node --check server/models/Abono.js
