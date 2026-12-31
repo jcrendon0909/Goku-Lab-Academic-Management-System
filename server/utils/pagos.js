@@ -366,7 +366,11 @@ export async function validarPagoAlCorrienteParaBaja({
     };
   }
 
-  const montoRequerido = Number(pago.montoPago || 0);
+  const descuentoAplicado = Math.min(
+    Math.max(Number(pago.descuentoAplicado) || 0, 0),
+    100
+  );
+  const montoRequerido = Number(pago.montoPago || 0) * (1 - descuentoAplicado / 100);
   const abonos = await Abono.find({ pagoId: pago.pagoId, activo: { $ne: false } }).lean();
   const totalPagado = abonos.reduce(
     (total, abono) => total + Number(abono.montoAbono || 0),
