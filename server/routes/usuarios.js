@@ -67,6 +67,18 @@ router.patch("/:id", async (req, res) => {
   try {
     const { id } = req.params;
     const { rol, nombreCompleto, idProfesor } = req.body;
+    const usuarioActual = await Usuario.findById(id);
+    if (!usuarioActual) return res.status(404).json({ error: "Usuario no encontrado" });
+
+    if (rol && usuarioActual.rol === "admin" && rol !== "admin") {
+      const adminsActivos = await Usuario.countDocuments({
+        rol: "admin",
+        activo: { $ne: false },
+      });
+      if (adminsActivos <= 1) {
+        return res.status(409).json({ error: "No puedes cambiar el rol de la última cuenta administradora activa." });
+      }
+    }
 
     if (rol && !["admin", "profesor", "recepcion"].includes(rol)) {
       return res.status(400).json({ error: "Rol inválido." });
