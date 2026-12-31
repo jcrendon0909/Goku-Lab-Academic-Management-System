@@ -4,25 +4,46 @@ import Alumno from "../models/Alumno.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Pago from "../models/Pago.js";
 import Abono from "../models/Abono.js";
+import Grupo from "../models/Grupo.js";
 import { generarId } from "../utils/generarId.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
+function escaparRegex(valor) {
+  return String(valor).replace(/[.*+?^${}()|[\]\\]/g, "\\const router = express.Router();");
+}
+
+async function gruposPermitidosProfesor(req) {
+  if (String(req.user?.rol || "").toLowerCase() === "admin") return null;
+  const idProfesor = String(req.user?.idProfesor || "");
+  if (!idProfesor) return [];
+  const grupos = await Grupo.find({ idProfesor, Estatus: "Activo" }).select("IdGrupo").lean();
+  return grupos.map((grupo) => grupo.IdGrupo).filter(Boolean);
+}
+
 // GET / - Obtener todos los alumnos (con conteo de cursos activos y búsqueda)
 router.get("/", async (req, res) => {
   try {
     const { q } = req.query;
-    
+    const gruposPermitidos = await gruposPermitidosProfesor(req);
     let filtro = {};
     if (q) {
-      filtro = {
-        $or: [
-          { idAlumno: { $regex: q, $options: 'i' } },
-          { nombreAlumno: { $regex: q, $options: 'i' } },
-          { telefono: { $regex: q, $options: 'i' } }
-        ]
-      };
+      const busqueda = escaparRegex(q);
+      filtro.$or = [
+        { idAlumno: { $regex: busqueda, $options: "i" } },
+        { nombreAlumno: { $regex: busqueda, $options: "i" } },
+        { telefono: { $regex: busqueda, $options: "i" } },
+      ];
+    }
+    if (gruposPermitidos !== null) {
+      const alumnosPermitidos = gruposPermitidos.length
+        ? await Inscripcion.distinct("idAlumno", {
+            grupoId: { $in: gruposPermitidos },
+            estatus: "Activa",
+          })
+        : [];
+      filtro.idAlumno = { $in: alumnosPermitidos };
     }
 
     const alumnos = await Alumno.aggregate([
@@ -32,11 +53,12 @@ router.get("/", async (req, res) => {
           from: "inscripciones",
           let: { idAlumno: "$idAlumno" },
           pipeline: [
-            { 
-              $match: { 
-                $expr: { $eq: ["$idAlumno", "$$idAlumno"] },
-                estatus: "Activa"
-              } 
+            {
+              $match: {
+                $expr: { $eq: ["$idAlumno", "$idAlumno"] },
+                estatus: "Activa",
+                ...(gruposPermitidos !== null ? { grupoId: { $in: gruposPermitidos } } : {}),
+              }
             },
             { $count: "total" }
           ],
@@ -92,6 +114,19 @@ router.post("/", requireRole("admin"), async (req, res) => {
 router.get("/:idAlumno", async (req, res) => {
   try {
     const { idAlumno } = req.params;
+    const gruposPermitidos = await gruposPermitidosProfesor(req);
+    if (gruposPermitidos !== null) {
+      const pertenece = gruposPermitidos.length
+        ? await Inscripcion.exists({
+            idAlumno,
+            grupoId: { $in: gruposPermitidos },
+            estatus: "Activa",
+          })
+        : false;
+      if (!pertenece) {
+        return res.status(403).json({ error: "No tienes permisos para consultar este alumno." });
+      }
+    }
     const alumno = await Alumno.findOne({ idAlumno }).lean();
     if (!alumno) return res.status(404).json({ error: "Alumno no encontrado" });
     res.json(alumno);
