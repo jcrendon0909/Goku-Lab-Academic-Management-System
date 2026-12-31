@@ -17,7 +17,7 @@ router.use(requireRole("admin"));
 // ============================================================
 export async function sincronizarPagosDesdeInscripciones() {
   const inscripciones = await Inscripcion.find({
-    estatus: { $ne: "Baja" },
+    estatus: { $in: ["Activa", "activa", "ACTIVA"] },
     montoMensualidad: { $gt: 0 },
   }).lean();
 
