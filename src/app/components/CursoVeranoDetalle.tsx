@@ -170,10 +170,16 @@ export function CursoVeranoDetalle() {
 
   const guardarInscripcion = async () => {
     try {
+      const inscripcionActual = inscripciones.find((item) => item._id === inscripcionEditando);
+      const payload: any = { ...formularioInscripcion };
+      if (inscripcionActual?.usaHistorialPagos) {
+        delete payload.montoPago;
+        delete payload.fechaPago;
+      }
       const res = await apiFetch(`/cursos-verano/inscripciones/${inscripcionEditando}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formularioInscripcion)
+        body: JSON.stringify(payload)
       });
       if (!res.ok) throw new Error('Error al actualizar');
       toast.success('Inscripción actualizada');
