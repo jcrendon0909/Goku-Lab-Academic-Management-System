@@ -162,6 +162,15 @@ router.patch("/:id", async (req, res) => {
       if (!["Activo", "Inactivo"].includes(estatus)) {
         return res.status(400).json({ error: "Estatus inválido." });
       }
+      if (estatus === "Inactivo") {
+        const gruposActivos = await Grupo.countDocuments({ idProfesor: id, Estatus: "Activo" });
+        if (gruposActivos > 0) {
+          return res.status(409).json({
+            error: "Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.",
+            gruposActivos,
+          });
+        }
+      }
       profesor.estatus = estatus;
     }
 
@@ -195,6 +204,15 @@ router.patch("/:id/estatus", async (req, res) => {
 
     if (!estatus || !["Activo", "Inactivo"].includes(estatus)) {
       return res.status(400).json({ error: "Estatus inválido" });
+    }
+    if (estatus === "Inactivo") {
+      const gruposActivos = await Grupo.countDocuments({ idProfesor: id, Estatus: "Activo" });
+      if (gruposActivos > 0) {
+        return res.status(409).json({
+          error: "Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.",
+          gruposActivos,
+        });
+      }
     }
 
     const profesor = await Profesor.findOne({ idProfesor: id });
@@ -231,6 +249,13 @@ router.delete("/:id", requireRole("admin"), async (req, res) => {
     const profesor = await Profesor.findOne({ idProfesor: id });
     if (!profesor) {
       return res.status(404).json({ error: "Profesor no encontrado" });
+    }
+    const gruposActivos = await Grupo.countDocuments({ idProfesor: id, Estatus: "Activo" });
+    if (gruposActivos > 0) {
+      return res.status(409).json({
+        error: "Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.",
+        gruposActivos,
+      });
     }
 
     profesor.estatus = "Inactivo";
