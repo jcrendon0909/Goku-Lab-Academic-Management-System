@@ -1,7 +1,7 @@
 import express from "express";
 import Gasto from "../models/Gasto.js";
 import { MESES_LABEL, mesAnioDesdeFecha } from "../utils/periodos.js";
-import { parseFechaCalendario, rangoMesCalendario } from "../utils/fechasCalendario.js";
+import { parseFechaCalendario, rangoMesCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -48,7 +48,7 @@ router.get("/", async (req, res) => {
 router.post("/", async (req, res) => {
   try {
     const { fecha, mes, anio, ...resto } = req.body; // ignoramos mes/anio del cliente
-    const fechaObj = fecha ? parseFechaCalendario(fecha) : parseFechaCalendario(new Date());
+    const fechaObj = parseFechaCalendario(fecha || fechaHoyCalendarioMexico());
     if (!fechaObj || isNaN(fechaObj.getTime())) {
       return res.status(400).json({ error: "Fecha inválida" });
     }

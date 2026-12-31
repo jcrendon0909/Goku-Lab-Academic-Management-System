@@ -1,8 +1,10 @@
+import { parseFechaCalendario, parseFechaHoraMexico, horaMexico, diaSemanaMexico } from "./fechasCalendario.js";
+
 /**
- * Parseador centralizado para fechas ISO 8601 y múltiples formatos
- * Garantiza consistencia en toda la aplicación
- * 
- * Todos los resultados son Date objects UTC-naive (se interpretan como UTC-6 en frontend)
+ * Parseador de fechas del sistema:
+ * - YYYY-MM-DD: fecha civil, guardada a medianoche UTC.
+ * - Fecha/hora sin offset: hora civil de Ciudad de México, convertida a UTC.
+ * - ISO con Z u offset: instante absoluto conservado.
  */
 
 /**
@@ -15,60 +17,29 @@
  */
 export function parseFechaFlexible(valor) {
   if (!valor) return null;
-
   const str = String(valor).trim();
   if (!str) return null;
 
-  // Intentar parsear directamente (ISO 8601, SQL, etc)
-  const d = new Date(str);
-  if (!isNaN(d.getTime())) {
-    return d;
+  const mes = str.match(/^(\\d{4})-(\\d{2})$/);
+  if (mes) return parseFechaCalendario(`${mes[1]}-${mes[2]}-01`);
+
+  const soloDia = str.match(/^\\d{4}-\\d{2}-\\d{2}$/);
+  if (soloDia) return parseFechaCalendario(str);
+
+  // Los ISO con zona horaria explícita representan instantes absolutos.
+  if (/(Z|[+-]\\d{2}:?\\d{2})$/i.test(str)) {
+    const fecha = new Date(str);
+    return Number.isNaN(fecha.getTime()) ? null : fecha;
   }
 
-  // Formato YYYY-MM (input type="month" — primer mes de cobro)
-  const matchMes = str.match(/^(\d{4})-(\d{2})$/);
-  if (matchMes) {
-    const [, y, mo] = matchMes;
-    return new Date(Number(y), Number(mo) - 1, 1, 0, 0, 0, 0);
+  // Los datetime sin offset son horas civiles de Ciudad de México.
+  if (/^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/.test(str)) {
+    return parseFechaHoraMexico(str);
   }
 
-  // Formato YYYY-MM-DD (input type="date")
-  const matchFecha = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (matchFecha) {
-    const [, y, mo, d] = matchFecha;
-    return new Date(Number(y), Number(mo) - 1, Number(d), 0, 0, 0, 0);
-  }
-
-  // Formato YYYY-MM-DD HH:mm o YYYY-MM-DD HH:mm:ss
-  const matchFechaHora = str.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?/);
-  if (matchFechaHora) {
-    const [, y, mo, d, h, mi, s] = matchFechaHora;
-    return new Date(
-      Date.UTC(
-        Number(y),
-        Number(mo) - 1,
-        Number(d),
-        Number(h),
-        Number(mi),
-        Number(s) || 0
-      )
-    );
-  }
-
-  // Formato Tue May 15 2024 14:00 (JavaScript Date.toString())
-  const matchRaro = str.match(
-    /([A-Za-z]{3}\s[A-Za-z]{3}\s\d{1,2}\s\d{4}).*?(\d{1,2}):(\d{2})/
-  );
-  if (matchRaro) {
-    const [, fechaTexto, h, mi] = matchRaro;
-    const base = new Date(fechaTexto);
-    if (!isNaN(base.getTime())) {
-      base.setHours(Number(h), Number(mi), 0, 0);
-      return base;
-    }
-  }
-
-  return null;
+  // Fallback para formatos JavaScript Date string u otros ISO reconocibles.
+  const fecha = new Date(str);
+  return Number.isNaN(fecha.getTime()) ? null : fecha;
 }
 
 /**
@@ -110,9 +81,7 @@ export function extraerHora(fecha) {
   const d = fecha instanceof Date ? fecha : new Date(fecha);
   if (isNaN(d.getTime())) return "";
   
-  const horas = String(d.getUTCHours()).padStart(2, "0");
-  const minutos = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${horas}:${minutos}`;
+  return horaMexico(d);
 }
 
 /**
@@ -123,6 +92,11 @@ export function extraerDia(fecha) {
   const d = fecha instanceof Date ? fecha : new Date(fecha);
   if (isNaN(d.getTime())) return "";
   
-  const dias = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-  return dias[d.getUTCDay()];
+  const texto = String(fecha).trim();
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(texto)) {
+    const calendario = parseFechaCalendario(texto);
+    const dias = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+    return dias[calendario.getUTCDay()];
+  }
+  return diaSemanaMexico(d);
 }
