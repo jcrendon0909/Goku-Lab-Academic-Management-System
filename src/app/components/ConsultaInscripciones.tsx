@@ -41,7 +41,7 @@ export function ConsultaInscripciones() {
     comentarios: '',
   });
 
-  // Eliminar
+  // Registrar baja lógica
   const [eliminando, setEliminando] = useState<Inscripcion | null>(null);
 
   const [guardando, setGuardando] = useState(false);
@@ -138,7 +138,7 @@ export function ConsultaInscripciones() {
       setEliminando(null);
       cargarInscripciones();
     } catch (error: any) {
-      toast.error(error.message || 'Error al eliminar');
+      toast.error(error.message || 'Error al registrar la baja');
     } finally {
       setGuardando(false);
     }
