@@ -21,66 +21,106 @@ export async function sincronizarPagosDesdeInscripciones() {
     montoMensualidad: { $gt: 0 },
   }).lean();
 
-  if (!inscripciones.length) return;
+  if (!inscripciones.length) return { inscripciones: 0, cargosNuevos: 0 };
 
-  const grupos = await Grupo.find().lean();
+  const [grupos, fechaHoy] = await Promise.all([
+    Grupo.find().lean(),
+    Promise.resolve(parseFechaCalendario(fechaHoyCalendarioMexico())),
+  ]);
   const gruposMap = new Map();
-  for (const g of grupos) {
-    const id = String(g.IdGrupo || g.idGrupo || "").trim();
-    if (id) gruposMap.set(id.toUpperCase(), g);
+  for (const grupo of grupos) {
+    const id = String(grupo.IdGrupo || grupo.idGrupo || "").trim();
+    if (id) gruposMap.set(id.toUpperCase(), grupo);
   }
 
+  // Horizonte rodante: desde el inicio de cada inscripción hasta el mes actual + 12.
+  // Los cargos existentes nunca se reescriben; los nuevos nacen Pendientes.
+  const limiteSuperior = new Date(Date.UTC(
+    fechaHoy.getUTCFullYear(),
+    fechaHoy.getUTCMonth() + 12,
+    1
+  ));
   const bulkOps = [];
 
-  for (const ins of inscripciones) {
-    const idAlumno = String(ins.idAlumno || "").trim();
-    const grupoId = String(ins.grupoId || ins.GrupoId || "").trim();
+  for (const inscripcion of inscripciones) {
+    const idAlumno = String(inscripcion.idAlumno || "").trim();
+    const grupoId = String(inscripcion.grupoId || inscripcion.GrupoId || "").trim();
     if (!idAlumno || !grupoId) continue;
 
-    const fechaInicio = parseFechaCalendario(ins.fechaInicioPago || ins.fechaInscripcion || fechaHoyCalendarioMexico());
-    if (!fechaInicio) continue;
-    const mesStr = `${fechaInicio.getUTCFullYear()}-${String(
-      fechaInicio.getUTCMonth() + 1
-    ).padStart(2, "0")}`;
-    const pagoId = crearPagoId(idAlumno, grupoId, mesStr);
+    const fechaBase = parseFechaCalendario(
+      inscripcion.fechaInicioPago || inscripcion.fechaInscripcion || fechaHoyCalendarioMexico()
+    );
+    if (!fechaBase) continue;
 
     const grupo = gruposMap.get(grupoId.toUpperCase());
-    const montoBase = Number(ins.montoMensualidad);
+    const monto = Number(inscripcion.montoMensualidad) > 0
+      ? Number(inscripcion.montoMensualidad)
+      : Number(grupo?.precioMensualidad || 0);
+    if (!(monto > 0)) continue;
 
-    const pagoExistente = await Pago.findOne({ pagoId }).lean();
-    if (pagoExistente) continue;
+    const diaPago = Math.min(Math.max(Number(inscripcion.diaPago) || 5, 1), 31);
+    let cursor = new Date(Date.UTC(
+      fechaBase.getUTCFullYear(),
+      fechaBase.getUTCMonth(),
+      1
+    ));
 
-    bulkOps.push({
-      updateOne: {
-        filter: { pagoId },
-        update: {
-          $setOnInsert: {
-            pagoId,
-            idAlumno,
-            nombreAlumno: ins.nombreAlumno || idAlumno,
-            grupoId,
-            nombreCurso: grupo?.nombreCurso || "Curso",
-            diaPago: Number(ins.diaPago) || 1,
-            fechaInicioPago: fechaInicio,
-            activo: true,
-            fechaBaja: null,
-            estatus: "Pendiente",
-            montoPago: montoBase,
-            descuentoAplicado: 0,
-            tipoPago: "normal",
-            periodo: "Mes",
+    while (cursor <= limiteSuperior) {
+      const anio = cursor.getUTCFullYear();
+      const mes = cursor.getUTCMonth();
+      const ultimoDia = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+      const diaReal = Math.min(diaPago, ultimoDia);
+      const vencimiento = new Date(Date.UTC(anio, mes, diaReal));
+      const mesStr = String(mes + 1).padStart(2, "0");
+      const pagoId = crearPagoId(idAlumno, grupoId, anio + "-" + mesStr);
+
+      bulkOps.push({
+        updateOne: {
+          filter: { pagoId },
+          update: {
+            $setOnInsert: {
+              pagoId,
+              idAlumno,
+              nombreAlumno: inscripcion.nombreAlumno || idAlumno,
+              grupoId,
+              nombreCurso: grupo?.nombreCurso || "Curso",
+              diaPago,
+              fechaInicioPago: vencimiento,
+              activo: true,
+              fechaBaja: null,
+              estatus: "Pendiente",
+              montoPago: monto,
+              fechaPago: null,
+              descuentoAplicado: 0,
+              tipoPago: "normal",
+              periodo: "Mes",
+              notas: "Generado automáticamente para inscripción activa",
+            },
           },
+          upsert: true,
         },
-        upsert: true,
-      },
-    });
+      });
+
+      cursor = new Date(Date.UTC(anio, mes + 1, 1));
+    }
   }
 
-  if (bulkOps.length > 0) {
-    const result = await Pago.bulkWrite(bulkOps);
+  if (!bulkOps.length) return { inscripciones: inscripciones.length, cargosNuevos: 0 };
+
+  try {
+    const resultado = await Pago.bulkWrite(bulkOps, { ordered: false });
+    const cargosNuevos = resultado.upsertedCount || 0;
     console.log(
-      `✅ Sincronización: ${result.modifiedCount} mod, ${result.upsertedCount} nuevos`
+      "✅ Sincronización mensual: " + cargosNuevos +
+      " cargos nuevos; " + inscripciones.length + " inscripciones activas revisadas."
     );
+    return { inscripciones: inscripciones.length, cargosNuevos };
+  } catch (error) {
+    const errores = error.writeErrors || [];
+    const soloDuplicados = errores.length > 0 && errores.every((item) => item.code === 11000);
+    if (!soloDuplicados && error.code !== 11000) throw error;
+    console.warn("⚠️ Sincronización concurrente: algunos cargos ya existían; se conservan.");
+    return { inscripciones: inscripciones.length, cargosNuevos: 0, duplicadosConcurrentes: errores.length };
   }
 }
 
