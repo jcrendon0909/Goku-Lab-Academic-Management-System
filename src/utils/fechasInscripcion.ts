@@ -2,19 +2,27 @@
 
 export function toDateInputValue(value?: Date | string | null): string {
   if (!value) return "";
+  const raw = String(value);
+  const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
   const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
+  if (!dateOnly && Number.isNaN(d.getTime())) return "";
+  const y = dateOnly ? Number(dateOnly[1]) : d.getUTCFullYear();
+  const month = dateOnly ? Number(dateOnly[2]) : d.getUTCMonth() + 1;
+  const dayNumber = dateOnly ? Number(dateOnly[3]) : d.getUTCDate();
+  const m = String(month).padStart(2, "0");
+  const day = String(dayNumber).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
 
 export function toMonthInputValue(value?: Date | string | null): string {
   if (!value) return "";
+  const raw = String(value);
+  const dateOnly = raw.match(/^(\d{4})-(\d{2})/);
   const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  if (!dateOnly && Number.isNaN(d.getTime())) return "";
+  const year = dateOnly ? Number(dateOnly[1]) : d.getUTCFullYear();
+  const month = dateOnly ? Number(dateOnly[2]) : d.getUTCMonth() + 1;
+  return `${year}-${String(month).padStart(2, "0")}`;
 }
 
 /** Convierte YYYY-MM del input month a YYYY-MM-DD (día 1) para el API */

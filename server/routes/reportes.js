@@ -10,6 +10,7 @@ import PagoProfesor from "../models/PagoProfesor.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import CursoVerano from "../models/CursoVerano.js";
+import { rangoMesCalendario } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -367,6 +368,7 @@ router.get("/rentabilidad-global", async (req, res) => {
     }
 
     const { inicio, fin } = getRangoFechasMexico(anio, mes);
+    const rangoGastos = rangoMesCalendario(anio, mes);
     const mesLabel = MESES_LABEL[mes - 1];
 
     const [abonos, inscripcionesVerano, gastos, pagosProfesores, profesores, todasInscripciones] = await Promise.all([
@@ -375,7 +377,7 @@ router.get("/rentabilidad-global", async (req, res) => {
       InscripcionVerano.find({ createdAt: { $gte: inicio, $lt: fin } }).lean(),
       Gasto.find({
         // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
-        fecha: { $gte: inicio, $lt: fin },
+        fecha: { $gte: rangoGastos.inicio, $lt: rangoGastos.fin },
         activo: { $ne: false },
         categoria: { $ne: "Profesores" },
       }).lean(),
@@ -465,6 +467,7 @@ router.get("/utilidad-mensual", async (req, res) => {
 
     for (let mes = 1; mes <= 12; mes++) {
       const { inicio, fin } = getRangoFechasMexico(anio, mes);
+      const rangoGastos = rangoMesCalendario(anio, mes);
       const mesLabel = MESES_LABEL[mes - 1];
 
       const [abonos, inscripcionesVerano, gastos, pagosProfesores] = await Promise.all([
@@ -473,7 +476,7 @@ router.get("/utilidad-mensual", async (req, res) => {
         InscripcionVerano.find({ createdAt: { $gte: inicio, $lt: fin } }).lean(),
         Gasto.find({
           // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
-        fecha: { $gte: inicio, $lt: fin },
+        fecha: { $gte: rangoGastos.inicio, $lt: rangoGastos.fin },
         activo: { $ne: false },
         categoria: { $ne: "Profesores" },
         }).lean(),

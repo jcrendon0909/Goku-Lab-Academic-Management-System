@@ -10,8 +10,8 @@ export const MESES_LABEL = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ag
  * @param {number} mes 1..12
  */
 export function rangoMes(anio, mes) {
-  const fechaInicio = new Date(anio, mes - 1, 1, 0, 0, 0, 0);
-  const fechaFin = new Date(anio, mes, 1, 0, 0, 0, 0); // exclusivo
+  const fechaInicio = new Date(Date.UTC(anio, mes - 1, 1, 0, 0, 0, 0));
+  const fechaFin = new Date(Date.UTC(anio, mes, 1, 0, 0, 0, 0)); // exclusivo
   const mesLabel = MESES_LABEL[mes - 1];
   return {
     fechaInicio,
@@ -28,8 +28,8 @@ export function rangoMes(anio, mes) {
 export function mesAnioDesdeFecha(fecha) {
   const d = fecha instanceof Date ? fecha : new Date(fecha);
   return {
-    mes: MESES_LABEL[d.getMonth()],
-    anio: d.getFullYear(),
+    mes: MESES_LABEL[d.getUTCMonth()],
+    anio: d.getUTCFullYear(),
   };
 }
 

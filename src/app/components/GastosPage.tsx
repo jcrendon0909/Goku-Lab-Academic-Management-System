@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getGastos, crearGasto, actualizarGasto, eliminarGasto } from '../../services/api';
+import { fechaHoyMexico, formatearFechaDisplay } from '../../utils/fechas';
 
 // Mapeo de categorías a colores
 const CATEGORIA_COLORS: Record<string, string> = {
@@ -52,8 +53,10 @@ export function GastosPage() {
   const [error, setError] = useState<string | null>(null);
   
   // Filtros
-  const [mesFiltro, setMesFiltro] = useState(MESES[new Date().getMonth()]);
-  const [anioFiltro, setAnioFiltro] = useState(new Date().getFullYear());
+  const hoyCalendario = fechaHoyMexico();
+  const mesHoy = Number(hoyCalendario.slice(5, 7));
+  const [mesFiltro, setMesFiltro] = useState(MESES[mesHoy - 1]);
+  const [anioFiltro, setAnioFiltro] = useState(Number(hoyCalendario.slice(0, 4)));
   const [categoriaFiltro, setCategoriaFiltro] = useState('');
   
   // Modal
@@ -66,7 +69,7 @@ export function GastosPage() {
     categoria: '',
     concepto: '',
     monto: 0,
-    fecha: new Date().toISOString().split('T')[0],
+    fecha: fechaHoyMexico(),
     mes: MESES[new Date().getMonth()],
     anio: new Date().getFullYear(),
     comprobante: '',
@@ -107,7 +110,7 @@ export function GastosPage() {
       categoria: '',
       concepto: '',
       monto: 0,
-      fecha: new Date().toISOString().split('T')[0],
+      fecha: fechaHoyMexico(),
       mes: mesFiltro,
       anio: anioFiltro,
       comprobante: '',
@@ -122,7 +125,7 @@ export function GastosPage() {
       categoria: gasto.categoria,
       concepto: gasto.concepto,
       monto: gasto.monto,
-      fecha: new Date(gasto.fecha).toISOString().split('T')[0],
+      fecha: String(gasto.fecha).slice(0, 10),
       mes: gasto.mes,
       anio: gasto.anio,
       comprobante: gasto.comprobante || '',
@@ -306,7 +309,7 @@ export function GastosPage() {
                       </td>
                       <td className="px-4 py-3 font-medium text-gray-700">{gasto.concepto}</td>
                       <td className="px-4 py-3 font-bold text-[#26AAA3]">{formatearMoneda(gasto.monto)}</td>
-                      <td className="px-4 py-3 text-gray-600">{new Date(gasto.fecha).toLocaleDateString('es-MX')}</td>
+                      <td className="px-4 py-3 text-gray-600">{formatearFechaDisplay(gasto.fecha)}</td>
                       <td className="px-4 py-3 text-gray-600">{gasto.mes}</td>
                       <td className="px-4 py-3 text-gray-600">{gasto.anio}</td>
                       <td className="px-4 py-3 text-right">
@@ -408,9 +411,9 @@ export function GastosPage() {
                   type="date"
                   value={formData.fecha}
                   onChange={(e) => {
-                    const fecha = new Date(e.target.value);
-                    const mes = MESES[fecha.getMonth()];
-                    const anio = fecha.getFullYear();
+                    const [anioTexto, mesTexto] = e.target.value.split('-');
+                    const mes = MESES[Number(mesTexto) - 1];
+                    const anio = Number(anioTexto);
                     setFormData({
                       ...formData,
                       fecha: e.target.value,

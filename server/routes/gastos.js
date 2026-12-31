@@ -1,6 +1,7 @@
 import express from "express";
 import Gasto from "../models/Gasto.js";
 import { MESES_LABEL, mesAnioDesdeFecha } from "../utils/periodos.js";
+import { parseFechaCalendario, rangoMesCalendario } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -25,10 +26,7 @@ router.get("/", async (req, res) => {
       if (mesIndex < 0 || !Number.isInteger(anioNum)) {
         return res.status(400).json({ error: "Mes o año inválido" });
       }
-      filtro.fecha = {
-        $gte: new Date(Date.UTC(anioNum, mesIndex, 1, 6, 0, 0, 0)),
-        $lt: new Date(Date.UTC(anioNum, mesIndex + 1, 1, 6, 0, 0, 0)),
-      };
+      filtro.fecha = rangoMesCalendario(anioNum, mesIndex + 1);
     } else {
       if (mes) filtro.mes = mes;
       if (anio) filtro.anio = Number.parseInt(anio, 10);
@@ -50,8 +48,8 @@ router.get("/", async (req, res) => {
 router.post("/", async (req, res) => {
   try {
     const { fecha, mes, anio, ...resto } = req.body; // ignoramos mes/anio del cliente
-    const fechaObj = fecha ? new Date(fecha) : new Date();
-    if (isNaN(fechaObj.getTime())) {
+    const fechaObj = fecha ? parseFechaCalendario(fecha) : parseFechaCalendario(new Date());
+    if (!fechaObj || isNaN(fechaObj.getTime())) {
       return res.status(400).json({ error: "Fecha inválida" });
     }
     const derivado = mesAnioDesdeFecha(fechaObj);
@@ -82,8 +80,8 @@ router.put("/:id", async (req, res) => {
 
     const update = { ...resto };
     if (fecha) {
-      const fechaObj = new Date(fecha);
-      if (isNaN(fechaObj.getTime())) {
+      const fechaObj = parseFechaCalendario(fecha);
+      if (!fechaObj || isNaN(fechaObj.getTime())) {
         return res.status(400).json({ error: "Fecha inválida" });
       }
       const derivado = mesAnioDesdeFecha(fechaObj);
