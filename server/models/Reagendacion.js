@@ -47,6 +47,9 @@ const reagendacionSchema = new mongoose.Schema(
       enum: ["reagendado", "cancelado"],
       default: "reagendado",
     },
+    fechaCancelacion: { type: Date, default: null },
+    usuarioCancelacion: { type: String, default: "" },
+    motivoCancelacion: { type: String, default: "" },
 
     // ===== NUEVOS: vínculo con SesionClase =====
     // Sesión original de la que sale el alumno (para marcar 'reagendado' allí)
