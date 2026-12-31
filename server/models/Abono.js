@@ -19,7 +19,7 @@ const abonoSchema = new mongoose.Schema(
     esDescuento: { type: Boolean, default: false },
     aplicaSaldoAFavor: { type: Boolean, default: false },
     mesesCubiertos: { type: Number, default: 1 },
-    descuentoPorcentaje: { type: Number, default: 0 },
+    descuentoPorcentaje: { type: Number, default: 0, min: 0, max: 100 },
     activo: { type: Boolean, default: true, index: true },
     fechaAnulacion: { type: Date, default: null },
     usuarioAnulacion: { type: String, default: "" },
