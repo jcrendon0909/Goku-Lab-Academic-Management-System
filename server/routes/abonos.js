@@ -133,6 +133,7 @@ router.post("/", async (req, res) => {
       !pagoId ||
       montoAbono === undefined ||
       montoAbono === null ||
+      !Number.isFinite(Number(montoAbono)) ||
       Number(montoAbono) < 0 ||
       !idAlumno ||
       !grupoId
@@ -145,7 +146,15 @@ router.post("/", async (req, res) => {
     const fechaAbono = parseFechaAbono(fechaAbonoRaw);
     if (!fechaAbono) return res.status(400).json({ error: "Fecha inválida" });
     const montoTotal = Number(montoAbono);
-    const meses = Math.max(1, Number(mesesCubiertos) || 1);
+    const descuentoNumerico = Number(descuentoPorcentaje) || 0;
+    if (esDescuento && (!Number.isFinite(descuentoNumerico) || descuentoNumerico < 0 || descuentoNumerico > 100)) {
+      return res.status(400).json({ error: "El descuento debe estar entre 0 y 100 por ciento." });
+    }
+    const mesesSolicitados = Number(mesesCubiertos);
+    if (!Number.isInteger(mesesSolicitados) || mesesSolicitados < 1 || mesesSolicitados > 24) {
+      return res.status(400).json({ error: "Los meses cubiertos deben ser un entero entre 1 y 24." });
+    }
+    const meses = mesesSolicitados;
 
     const pagoBase = await getOCrearPagoBase({
       pagoId,
@@ -173,29 +182,30 @@ router.post("/", async (req, res) => {
         montoAbono: 0,
         metodoAbono: metodoAbono || "Efectivo",
         fechaAbono,
-        notas: "Abono de $0 (mes sin pago)",
+        notas: "Mes sin pago (condonación del 100%)",
+        esDescuento: true,
+        descuentoPorcentaje: 100,
       });
       await nuevoAbono.save();
 
-      const pagoObjetivo = await Pago.findOne({ pagoId });
-      if (pagoObjetivo) {
-        pagoObjetivo.estatus = "Pagado";
-        pagoObjetivo.fechaPago = fechaAbono;
-        pagoObjetivo.notas = "Mes sin pago (abonado en $0)";
-        await pagoObjetivo.save();
-      }
-
+      const recalculo = await recalcularPagoDesdeAbonos(pagoId);
       cache.flushAll();
       return res.status(201).json({
-        message: "Abono de $0 registrado. Mes marcado como Pagado.",
+        message: "Mes sin pago registrado como condonación del 100%.",
         abono: nuevoAbono,
+        recalculo,
       });
     }
 
     // CASO NORMAL: 1 mes
     if (meses === 1) {
       const pagoMes = await Pago.findOne({ pagoId });
-      const montoMensual = Number(pagoMes?.montoPago || montoTotal);
+      if (!pagoMes) {
+        return res.status(404).json({ error: "No se encontró el cargo mensual para registrar el abono." });
+      }
+      if (pagoMes.tipoPago === "adelantado") {
+        return res.status(409).json({ error: "Este cargo forma parte de un anticipo; requiere conciliación específica." });
+      }
 
       const nuevoAbono = new Abono({
         abonoId: await generarId("abono"),
@@ -209,25 +219,11 @@ router.post("/", async (req, res) => {
         numeroDeabono: "1",
         notas: `Abono para ${pagoId}`,
         esDescuento,
-        descuentoPorcentaje: esDescuento ? descuentoPorcentaje : 0,
+        descuentoPorcentaje: esDescuento ? descuentoNumerico : 0,
       });
       await nuevoAbono.save();
 
-      if (pagoMes) {
-        // Un pago con descuento se considera saldado
-        const cubreConDescuento =
-          esDescuento && descuentoPorcentaje > 0 && montoTotal > 0;
-        const pagoCompleto = cubreConDescuento || montoTotal >= montoMensual;
-
-        pagoMes.estatus = pagoCompleto ? "Pagado" : "Parcial";
-        if (pagoCompleto) {
-          pagoMes.fechaPago = fechaAbono;
-        }
-        if (esDescuento && descuentoPorcentaje > 0) {
-          pagoMes.descuentoAplicado = descuentoPorcentaje;
-        }
-        await pagoMes.save();
-      }
+      const recalculo = await recalcularPagoDesdeAbonos(pagoId);
 
       // ============================================================
       // CAMBIO DE TARIFA FUTURA
@@ -327,6 +323,7 @@ router.post("/", async (req, res) => {
       return res.status(201).json({
         message: "Abono registrado",
         abonos: [nuevoAbono],
+        recalculo,
         pagosFuturosActualizados,
         pagosConAbonosPendientesRevision,
       });
