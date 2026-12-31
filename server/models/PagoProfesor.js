@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { fechaHoyCalendarioMexicoDate } from '../utils/fechasCalendario.js';
 
 const pagoProfesorSchema = new mongoose.Schema(
   {
@@ -9,7 +10,7 @@ const pagoProfesorSchema = new mongoose.Schema(
     salarioMensual: { type: Number, default: 0 },
 
     // Datos del pago
-    fecha: { type: Date, default: Date.now },
+    fecha: { type: Date, default: fechaHoyCalendarioMexicoDate },
     horasTrabajadas: { type: Number, default: 0 },
     montoCalculado: { type: Number, required: true },
     metodoPago: { type: String, default: 'Efectivo' },

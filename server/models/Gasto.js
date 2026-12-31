@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { fechaHoyCalendarioMexicoDate } from "../utils/fechasCalendario.js";
 import { MESES_LABEL } from "../utils/periodos.js";
 
 const gastoSchema = new mongoose.Schema(
@@ -33,7 +34,7 @@ const gastoSchema = new mongoose.Schema(
     },
     concepto: { type: String, required: true },
     monto: { type: Number, required: true, min: 0 },
-    fecha: { type: Date, required: true, default: Date.now },
+    fecha: { type: Date, required: true, default: fechaHoyCalendarioMexicoDate },
 
     // ⚠️ `mes` y `anio` se derivan SIEMPRE de `fecha` en el backend (ver routes/gastos.js).
     // Se mantienen en el schema por compatibilidad con datos existentes y por el índice compuesto.
@@ -45,7 +46,7 @@ const gastoSchema = new mongoose.Schema(
     anio: {
       type: Number,
       required: true,
-      default: () => new Date().getFullYear(),
+      default: () => fechaHoyCalendarioMexicoDate().getUTCFullYear(),
       index: true,
     },
 

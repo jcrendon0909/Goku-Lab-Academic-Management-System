@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { fechaHoyCalendarioMexicoDate } from "../utils/fechasCalendario.js";
 
 const abonoSchema = new mongoose.Schema(
   {
@@ -9,7 +10,7 @@ const abonoSchema = new mongoose.Schema(
     nombreAlumno: { type: String, required: true },
     montoAbono: { type: Number, required: true, min: 0 },
     metodoAbono: { type: String, default: "Efectivo" },
-    fechaAbono: { type: Date, default: Date.now },
+    fechaAbono: { type: Date, default: fechaHoyCalendarioMexicoDate },
     numeroDeabono: { type: String, default: "" },
     comprobante: { type: String, default: "" },
     notas: { type: String, default: "" },

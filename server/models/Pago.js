@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { fechaHoyCalendarioMexicoDate } from '../utils/fechasCalendario.js';
 
 const pagoSchema = new mongoose.Schema(
     {
@@ -10,7 +11,7 @@ const pagoSchema = new mongoose.Schema(
         nombreCurso: { type: String, required: true },
         diaPago: { type: Number, required: true, min: 1, max: 31 },
         montoPago: { type: Number, required: true },
-        fechaInicioPago: { type: Date, default: Date.now },
+        fechaInicioPago: { type: Date, default: fechaHoyCalendarioMexicoDate },
         activo: { type: Boolean, default: true, index: true },
         fechaBaja: { type: Date, default: null },
 
@@ -18,7 +19,7 @@ const pagoSchema = new mongoose.Schema(
         periodo: { type: String, default: "Mes" },
         anio: { type: Number },
 
-        fechaPago: { type: Date, default: Date.now },
+        fechaPago: { type: Date, default: fechaHoyCalendarioMexicoDate },
         metodoPago: { type: String, default: 'Efectivo' },
         estatus: { type: String, enum: ['Pagado', 'Pendiente', 'Parcial', 'Cancelado'], default: 'Pagado' },
         notas: { type: String, default: '' },

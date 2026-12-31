@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { fechaHoyCalendarioMexicoDate } from "../utils/fechasCalendario.js";
 
 const grupoSchema = new mongoose.Schema({
   IdGrupo: { type: String, required: true, unique: true, index: true },
@@ -18,7 +19,7 @@ const grupoSchema = new mongoose.Schema({
   comentario: { type: String, default: "" },
   CapacidadMaxima: { type: Number, default: 8 },
   Estatus: { type: String, enum: ["Activo", "Inactivo"], default: "Activo" },
-  fechaCreacion: { type: Date, default: Date.now },
+  fechaCreacion: { type: Date, default: fechaHoyCalendarioMexicoDate },
 }, { timestamps: true });
 
 grupoSchema.index({ IdGrupo: 1, idProfesor: 1 });

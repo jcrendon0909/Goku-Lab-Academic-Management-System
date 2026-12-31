@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { fechaHoyCalendarioMexicoDate } from "../utils/fechasCalendario.js";
 
 const inscripcionSchema = new mongoose.Schema(
   {
@@ -10,7 +11,7 @@ const inscripcionSchema = new mongoose.Schema(
     diaPago: { type: Number, required: true, min: 1, max: 31 },
     fechaInicioPago: { type: Date, required: true },
     comentarios: { type: String, default: "" },
-    fechaInscripcion: { type: Date, default: Date.now },
+    fechaInscripcion: { type: Date, default: fechaHoyCalendarioMexicoDate },
     estatus: {
       type: String,
       enum: ["Activa", "Inactiva", "Baja", "Finalizada"],

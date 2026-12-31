@@ -7,6 +7,7 @@ import Profesor from "../models/Profesor.js";
 import Curso from "../models/Curso.js";
 import { generarId } from "../utils/generarId.js";
 import { parseFechaFlexible } from "../utils/parseFechas.js";
+import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import {
   crearOActualizarPagoDeInscripcion,
   normalizarDatosPago,
@@ -42,9 +43,10 @@ const esInscripcionActiva = (ins) => {
 const inscripcionCuentaParaCalendario = (ins) => {
   if (!esInscripcionActiva(ins)) return false;
   const fechaInscripcion = ins.fechaInscripcion
-    ? new Date(ins.fechaInscripcion)
+    ? parseFechaCalendario(ins.fechaInscripcion)
     : null;
-  if (fechaInscripcion && fechaInscripcion.getTime() > Date.now()) {
+  const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+  if (fechaInscripcion && fechaInscripcion > hoy) {
     return false;
   }
   return true;
@@ -117,7 +119,7 @@ router.post("/", async (req, res) => {
       comentario: String(comentario ?? comentarioGrupo ?? "").trim(),
       CapacidadMaxima: Number(capacidadMaxima) || 8,
       Estatus: Estatus || estatus || "Activo",
-      fechaCreacion: fechaCreacion ? new Date(fechaCreacion) : new Date(),
+      fechaCreacion: parseFechaCalendario(fechaCreacion || fechaHoyCalendarioMexico()),
     });
 
     const guardado = await nuevoGrupo.save();

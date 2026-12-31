@@ -161,3 +161,8 @@ export function formatearFechaHoraMexico(valor) {
     timeStyle: "short",
   }).format(fecha);
 }
+
+/** Date object para defaults Mongoose de campos que representan días civiles. */
+export function fechaHoyCalendarioMexicoDate() {
+  return parseFechaCalendario(fechaHoyCalendarioMexico());
+}
