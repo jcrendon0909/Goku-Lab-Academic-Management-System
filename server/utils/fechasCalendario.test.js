@@ -60,5 +60,5 @@ test("los rangos mensuales respetan cambios históricos de horario", () => {
 });
 
 test("la fecha actual se expresa en formato calendario ISO", () => {
-  assert.match(fechaHoyCalendarioMexico(), /^\\d{4}-\\d{2}-\\d{2}$/);
+  assert.match(fechaHoyCalendarioMexico(), /^\d{4}-\d{2}-\d{2}$/);
 });
