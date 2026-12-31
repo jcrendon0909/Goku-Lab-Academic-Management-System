@@ -44,7 +44,7 @@ const parseFechaFlexible = (valor) => {
     };
     const mes = meses[mesTexto];
     if (mes && anioTexto && diaTexto) {
-      return parseFechaHoraMexico(`${anioTexto}-${mes}-${diaTexto.padStart(2, "0")}T${horaTexto}`);
+      return parseFechaHoraMexico(`${anioTexto}-${mes}-${diaTexto.padStart(2, "0")}T${matchRaro[2]}`);
     }
   }
 
@@ -100,13 +100,28 @@ const calcularHoraFin = (horaInicio, duracion) => {
 
 router.get("/", async (req, res) => {
   try {
-    const gruposRaw = await Grupo.find().lean();
+    const esAdmin = String(req.user?.rol || "").toLowerCase() === "admin";
+    const idProfesorUsuario = String(req.user?.idProfesor || "").trim();
+    if (!esAdmin && !idProfesorUsuario) {
+      return res.status(403).json({ error: "La cuenta de profesor no tiene un profesor vinculado." });
+    }
+
+    const todosLosGrupos = await Grupo.find().lean();
+    const gruposRaw = esAdmin
+      ? todosLosGrupos
+      : todosLosGrupos.filter((grupo) =>
+          String(grupo.idProfesor || grupo.IdProfesor || grupo.profesorId || "").trim() === idProfesorUsuario
+        );
     const inscripcionesRaw = await Inscripcion.find().lean();
-    const reagendacionesRaw = (await Reagendacion.find().lean()).filter(
-      (r) =>
-        String(r.tipoReagendacion || "temporal").trim().toLowerCase() !==
-        "permanente"
-    );
+    const reagendacionesTodas = await Reagendacion.find({ estatus: "reagendado" }).lean();
+    const reagendacionesRaw = reagendacionesTodas.filter((r) => {
+      if (String(r.tipoReagendacion || "temporal").trim().toLowerCase() === "permanente") {
+        return false;
+      }
+      return esAdmin ||
+        String(r.idProfesorOriginal || "") === idProfesorUsuario ||
+        String(r.idProfesorNuevo || "") === idProfesorUsuario;
+    });
     const clasesCanceladasRaw = await ClaseCancelada.find({ estatus: "activa" }).lean();
     const profesoresRaw = await Profesor.find().lean();
     const cursosRaw = await Curso.find().lean();
@@ -150,14 +165,14 @@ router.get("/", async (req, res) => {
       }
     }
 
-    for (const grupo of gruposRaw) {
+    for (const grupo of todosLosGrupos) {
       const key = normalizar(grupo.IdGrupo || grupo.idGrupo || grupo.GrupoId);
       if (key && !gruposMap.has(key)) {
         gruposMap.set(key, grupo);
       }
     }
 
-    const grupos = Array.from(gruposMap.values());
+    const grupos = gruposRaw;
 
     const resolverProfesor = ({ idProfesor, nombreProfesor }) => {
       const profesorPorId = profesoresMap.get(normalizar(idProfesor || ""));
