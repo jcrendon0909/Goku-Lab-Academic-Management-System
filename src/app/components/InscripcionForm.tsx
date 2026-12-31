@@ -59,7 +59,7 @@ const InscripcionForm: React.FC<InscripcionFormProps> = ({ onClose, onSuccess, a
       nombreAlumno: alumnoInicial?.nombreAlumno || '',
       telefono: alumnoInicial?.telefono || '',
       email: alumnoInicial?.email || '',
-      fechaNacimiento: alumnoInicial?.fechaNacimiento || '',
+      fechaNacimiento: alumnoInicial?.fechaNacimiento ? String(alumnoInicial.fechaNacimiento).slice(0, 10) : '',
       tutor: alumnoInicial?.tutor || '',
       descuento: alumnoInicial?.descuento || 0,
       notasInternas: alumnoInicial?.notasInternas || '',

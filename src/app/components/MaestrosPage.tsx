@@ -108,7 +108,7 @@ export function MaestrosPage() {
   const iniciarEdicion = (profesor: Profesor) => {
     setEditando(profesor.idProfesor);
     setEditNombre(profesor.nombre);
-    setEditFechaNacimiento(profesor.fechaNacimiento || "");
+    setEditFechaNacimiento(profesor.fechaNacimiento ? String(profesor.fechaNacimiento).slice(0, 10) : "");
     setEditTipoPago(profesor.tipoPago || "por_hora");
     setEditSalarioPorHora(profesor.salarioPorHora || 0);
     setEditSalarioMensual(profesor.salarioMensual || 0);
