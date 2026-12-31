@@ -31,93 +31,165 @@ router.get("/test", (req, res) => {
 });
 
 // ============================================================
-// MOVER ALUMNO A OTRO GRUPO
-// ============================================================
+// MOVER ALUMNO A OTRO GRUPO — conserva la inscripción y los movimientos del grupo origen.
 router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
   try {
     const { idAlumno } = req.params;
-    const { nuevoGrupoId, grupoActualId } = req.body;
-
-    if (!nuevoGrupoId || !grupoActualId) {
-      return res
-        .status(400)
-        .json({ error: "Faltan datos: nuevoGrupoId y grupoActualId" });
+    const { nuevoGrupoId, grupoActualId } = req.body || {};
+    if (!nuevoGrupoId || !grupoActualId || nuevoGrupoId.trim() === grupoActualId.trim()) {
+      return res.status(400).json({
+        error: "Indica un grupo origen y un grupo destino diferentes.",
+      });
     }
 
-    const inscripcion = await Inscripcion.findOne({
-      idAlumno: idAlumno.trim(),
-      grupoId: grupoActualId.trim(),
-      estatus: { $in: ["Activa", "activa", "ACTIVA"] },
-    });
-    if (!inscripcion) {
-      return res
-        .status(404)
-        .json({ error: "Inscripción activa no encontrada" });
+    const fechaEfectiva = parseFechaCalendario(
+      req.body?.fechaEfectiva || fechaHoyCalendarioMexico()
+    );
+    if (!fechaEfectiva) {
+      return res.status(400).json({ error: "La fecha efectiva del cambio es inválida." });
     }
 
-    const nuevoGrupo = await Grupo.findOne({
-      IdGrupo: nuevoGrupoId.trim(),
-    }).lean();
-    if (!nuevoGrupo) {
-      return res.status(404).json({ error: "Grupo destino no encontrado" });
-    }
+    let resultado;
+    await session.withTransaction(async () => {
+      const inscripcionOrigen = await Inscripcion.findOne({
+        idAlumno: idAlumno.trim(),
+        grupoId: grupoActualId.trim(),
+        estatus: { $in: ["Activa", "activa", "ACTIVA"] },
+      }).session(session);
+      if (!inscripcionOrigen) throw new Error("Inscripción activa del grupo origen no encontrada.");
 
-    const duplicado = await Inscripcion.findOne({
-      idAlumno: idAlumno.trim(),
-      grupoId: nuevoGrupoId.trim(),
-      estatus: { $in: ["Activa", "activa", "ACTIVA"] },
-    });
-    if (duplicado) {
-      await Inscripcion.updateOne(
-        { _id: duplicado._id },
+      const grupoDestino = await Grupo.findOne({
+        IdGrupo: nuevoGrupoId.trim(),
+      }).session(session).lean();
+      if (!grupoDestino) throw new Error("Grupo destino no encontrado.");
+
+      const existenteDestino = await Inscripcion.findOne({
+        idAlumno: idAlumno.trim(),
+        grupoId: nuevoGrupoId.trim(),
+      }).session(session);
+      if (existenteDestino) {
+        throw new Error(
+          "Ya existe un historial de inscripción de este alumno en el grupo destino. " +
+          "Debe revisarse y reactivarse de forma controlada para evitar duplicar periodos."
+        );
+      }
+
+      const ocupados = await Inscripcion.countDocuments({
+        grupoId: nuevoGrupoId.trim(),
+        estatus: { $in: ["Activa", "activa", "ACTIVA"] },
+      }).session(session);
+      const capacidad = Number(grupoDestino.CapacidadMaxima) || 20;
+      if (ocupados >= capacidad) throw new Error("El grupo destino está lleno.");
+
+      const usuario = req.user?.usuario || "admin";
+      const fechaRegistro = new Date();
+
+      inscripcionOrigen.estatus = "Baja";
+      inscripcionOrigen.fechaBaja = fechaEfectiva;
+      inscripcionOrigen.motivoBaja = "Cambio de grupo a " + nuevoGrupoId.trim();
+      inscripcionOrigen.historialModificaciones = inscripcionOrigen.historialModificaciones || [];
+      inscripcionOrigen.historialModificaciones.push({
+        fecha: fechaRegistro,
+        usuario,
+        cambios: {
+          grupoId: { de: grupoActualId.trim(), a: nuevoGrupoId.trim(), fechaEfectiva },
+          estatus: { de: "Activa", a: "Baja" },
+        },
+      });
+      await inscripcionOrigen.save({ session });
+
+      const nuevaInscripcion = new Inscripcion({
+        idAlumno: inscripcionOrigen.idAlumno,
+        nombreAlumno: inscripcionOrigen.nombreAlumno,
+        grupoId: nuevoGrupoId.trim(),
+        modalidad: inscripcionOrigen.modalidad,
+        montoMensualidad: inscripcionOrigen.montoMensualidad,
+        diaPago: inscripcionOrigen.diaPago,
+        fechaInicioPago: fechaEfectiva,
+        comentarios: inscripcionOrigen.comentarios || "",
+        fechaInscripcion: fechaEfectiva,
+        estatus: "Activa",
+        historialModificaciones: [{
+          fecha: fechaRegistro,
+          usuario,
+          cambios: {
+            altaPorCambioDeGrupo: {
+              de: grupoActualId.trim(),
+              a: nuevoGrupoId.trim(),
+              fechaEfectiva,
+              mensualidadHeredada: inscripcionOrigen.montoMensualidad,
+            },
+          },
+        }],
+      });
+      await nuevaInscripcion.save({ session });
+
+      const pagosConAbonos = await Abono.distinct("pagoId", {
+        idAlumno: idAlumno.trim(),
+        grupoId: grupoActualId.trim(),
+      }).session(session);
+      const pagosCancelados = await Pago.updateMany(
+        {
+          idAlumno: idAlumno.trim(),
+          grupoId: grupoActualId.trim(),
+          activo: true,
+          estatus: "Pendiente",
+          fechaInicioPago: { $gt: fechaEfectiva },
+          pagoId: { $nin: pagosConAbonos },
+        },
         {
           $set: {
-            estatus: "Baja",
-            fechaBaja: new Date(),
-            motivoBaja: `Fusionado desde ${grupoActualId}`,
+            activo: false,
+            estatus: "Cancelado",
+            fechaBaja: fechaRegistro,
+            notas: "Cargo futuro cancelado por cambio de grupo efectivo " +
+              fechaEfectiva.toISOString().slice(0, 10),
           },
-        }
+        },
+        { session }
       );
-    }
 
-    const ocupados = await Inscripcion.countDocuments({
-      grupoId: nuevoGrupoId.trim(),
-      estatus: { $in: ["Activa", "activa", "ACTIVA"] },
+      const pagosConAbonosPendientesRevision = await Pago.countDocuments({
+        idAlumno: idAlumno.trim(),
+        grupoId: grupoActualId.trim(),
+        activo: true,
+        fechaInicioPago: { $gt: fechaEfectiva },
+        pagoId: { $in: pagosConAbonos },
+      }).session(session);
+
+      resultado = {
+        idAlumno: idAlumno.trim(),
+        grupoAnterior: grupoActualId.trim(),
+        grupoNuevo: nuevoGrupoId.trim(),
+        fechaEfectiva: fechaEfectiva.toISOString(),
+        pagosFuturosCancelados: pagosCancelados.modifiedCount,
+        pagosConAbonosPendientesRevision,
+        inscripcionNuevaId: String(nuevaInscripcion._id),
+      };
     });
-    const capacidad = nuevoGrupo.CapacidadMaxima || 20;
-    if (ocupados >= capacidad) {
-      return res.status(409).json({ error: "El grupo destino está lleno" });
-    }
 
-    await Inscripcion.updateOne(
-      { _id: inscripcion._id },
-      { $set: { grupoId: nuevoGrupoId.trim() } }
+    await generarPagosHistoricos(
+      await Inscripcion.findById(resultado.inscripcionNuevaId),
+      false,
+      12
     );
-
-    await Pago.updateMany(
-      { idAlumno: idAlumno.trim(), grupoId: grupoActualId.trim() },
-      { $set: { grupoId: nuevoGrupoId.trim() } }
-    );
-    await Abono.updateMany(
-      { idAlumno: idAlumno.trim(), grupoId: grupoActualId.trim() },
-      { $set: { grupoId: nuevoGrupoId.trim() } }
-    );
-
     await sincronizarPagosDesdeInscripciones();
     cache.flushAll();
 
     res.status(200).json({
       ok: true,
-      mensaje: `Alumno movido de ${grupoActualId} a ${nuevoGrupoId}`,
-      fusionado: !!duplicado,
+      mensaje: "Cambio de grupo registrado sin modificar el historial financiero anterior.",
+      ...resultado,
     });
   } catch (error) {
     console.error("❌ ERROR MOVER:", error);
-    res.status(500).json({ error: error.message });
+    res.status(400).json({ ok: false, error: error.message });
+  } finally {
+    await session.endSession();
   }
 });
 
-// ============================================================
 // GET ALL
 // ============================================================
 router.get("/", async (req, res) => {
