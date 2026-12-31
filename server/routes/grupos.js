@@ -1,4 +1,5 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Grupo from "../models/Grupo.js";
 import Alumno from "../models/Alumno.js";
 import Inscripcion from "../models/Inscripcion.js";
@@ -87,7 +88,7 @@ router.get("/con-ocupacion", async (req, res) => {
 });
 
 // ===== POST / (CREAR GRUPO) =====
-router.post("/", async (req, res) => {
+router.post("/", requireRole("admin"), async (req, res) => {
   try {
     const {
       idCurso,
@@ -137,7 +138,7 @@ router.post("/", async (req, res) => {
 // (mantén tu código existente para /crear-con-alumno, no lo toco)
 
 // ===== PATCH /:grupoId/comentario =====
-router.patch("/:grupoId/comentario", async (req, res) => {
+router.patch("/:grupoId/comentario", requireRole("admin"), async (req, res) => {
   try {
     const { grupoId } = req.params;
     const comentario = String(
@@ -172,7 +173,7 @@ router.patch("/:grupoId/comentario", async (req, res) => {
 });
 
 // ===== PATCH /:grupoId/profesor =====
-router.patch("/:grupoId/profesor", async (req, res) => {
+router.patch("/:grupoId/profesor", requireRole("admin"), async (req, res) => {
   try {
     const { grupoId } = req.params;
     const idProfesor = String(req.body?.idProfesor || "").trim();
@@ -213,7 +214,7 @@ router.patch("/:grupoId/profesor", async (req, res) => {
 });
 
 // ===== PATCH /:grupoId/curso =====
-router.patch("/:grupoId/curso", async (req, res) => {
+router.patch("/:grupoId/curso", requireRole("admin"), async (req, res) => {
   try {
     const { grupoId } = req.params;
     const idCurso = String(req.body?.idCurso || "").trim();
@@ -250,7 +251,7 @@ router.patch("/:grupoId/curso", async (req, res) => {
 });
 
 // ===== DELETE /:grupoId =====
-router.delete("/:grupoId", async (req, res) => {
+router.delete("/:grupoId", requireRole("admin"), async (req, res) => {
   try {
     const { grupoId } = req.params;
 
@@ -327,7 +328,7 @@ router.delete("/:grupoId", async (req, res) => {
 // ============================================================
 // EDITAR GRUPO (VALIDACIÓN MODIFICADA: PERMITE CAMBIAR CURSO)
 // ============================================================
-router.patch("/:grupoId", async (req, res) => {
+router.patch("/:grupoId", requireRole("admin"), async (req, res) => {
   try {
     const { grupoId } = req.params;
     const {
