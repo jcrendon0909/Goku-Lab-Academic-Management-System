@@ -5,6 +5,7 @@ import { EditAbonoModal } from '../components/EditAbonoModal';
 import { apiFetch, registrarAbono, editarAbono } from '../../services/api';
 import { toast } from "sonner";
 import { useSyncDataReload } from '../../utils/dataSync';
+import { fechaHoyMexico } from '../../utils/fechas';
 
 export function PagosPage() {
     // ===== ESTADO =====
@@ -30,8 +31,9 @@ export function PagosPage() {
     const [limit] = useState(50);
 
     // Filtros de mes y año (por defecto mes/año actual)
-    const [mesFiltro, setMesFiltro] = useState<number>(new Date().getMonth() + 1);
-    const [anioFiltro, setAnioFiltro] = useState<number>(new Date().getFullYear());
+    const hoyCalendario = fechaHoyMexico();
+    const [mesFiltro, setMesFiltro] = useState<number>(Number(hoyCalendario.slice(5, 7)));
+    const [anioFiltro, setAnioFiltro] = useState<number>(Number(hoyCalendario.slice(0, 4)));
 
     // Totales calculados desde el backend
     const [totales, setTotales] = useState({

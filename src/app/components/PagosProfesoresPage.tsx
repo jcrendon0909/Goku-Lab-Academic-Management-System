@@ -5,7 +5,7 @@ import {
   RefreshCw, Plus, Edit2, Trash2, DollarSign, BarChart3, Loader2, 
   Search, Calendar, Filter, ChevronDown, ChevronUp, User
 } from 'lucide-react';
-import { parsearFechaLocal, extraerFechaString, formatearFechaDisplay } from '../../utils/fechas';
+import { parsearFechaLocal, extraerFechaString, formatearFechaDisplay, fechaHoyMexico, fechaCalendarioDesdeInstant } from '../../utils/fechas';
 
 // ============================================================
 // TIPOS
@@ -50,16 +50,16 @@ interface PagoAgrupado {
 // ============================================================
 
 function lunesDeSemana(fecha: Date): string {
-  const d = new Date(fecha);
-  const dow = d.getDay() === 0 ? 6 : d.getDay() - 1;
-  d.setDate(d.getDate() - dow);
-  return d.toLocaleDateString('en-CA');
+  const iso = fechaCalendarioDesdeInstant(fecha);
+  const [anio, mes, dia] = iso.split('-').map(Number);
+  const d = new Date(Date.UTC(anio, mes - 1, dia));
+  const dow = d.getUTCDay() === 0 ? 6 : d.getUTCDay() - 1;
+  return new Date(Date.UTC(anio, mes - 1, dia - dow)).toISOString().slice(0, 10);
 }
 
 function domingoDeSemana(lunes: string): string {
-  const d = new Date(lunes + 'T12:00:00');
-  d.setDate(d.getDate() + 6);
-  return d.toLocaleDateString('en-CA');
+  const [anio, mes, dia] = lunes.split('-').map(Number);
+  return new Date(Date.UTC(anio, mes - 1, dia + 6)).toISOString().slice(0, 10);
 }
 
 function semanaActual() {
@@ -69,15 +69,12 @@ function semanaActual() {
 }
 
 function getMesString(fecha: Date = new Date()): string {
-  const year = fecha.getFullYear();
-  const month = String(fecha.getMonth() + 1).padStart(2, '0');
-  return `${year}-${month}`;
+  return fechaCalendarioDesdeInstant(fecha).slice(0, 7);
 }
 
 function getMesAnteriorString(): string {
-  const d = new Date();
-  d.setMonth(d.getMonth() - 1);
-  return getMesString(d);
+  const [anio, mes] = fechaHoyMexico().split('-').map(Number);
+  return new Date(Date.UTC(anio, mes - 2, 1)).toISOString().slice(0, 7);
 }
 
 // ============================================================
@@ -270,7 +267,7 @@ export function PagosProfesoresPage() {
     try {
       const payload = {
         idProfesor: formIdProfesor,
-        fecha: formFecha || new Date().toLocaleDateString('en-CA'),
+        fecha: formFecha || fechaHoyMexico(),
         horasTrabajadas: Number(formHoras) || 0,
         metodoPago: formMetodo,
         observaciones: formObservaciones,

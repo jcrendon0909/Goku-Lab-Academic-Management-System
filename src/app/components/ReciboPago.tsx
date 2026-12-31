@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../services/api';
 import { useReactToPrint } from 'react-to-print';
+import { formatearFechaDisplay, formatearFechaHoraMexico } from '../../utils/fechas';
 
 interface ReciboPagoProps {
   pagoId: string;
@@ -43,8 +44,8 @@ export function ReciboPago({ pagoId, onClose }: ReciboPagoProps) {
 
           <div className="grid grid-cols-2 gap-2 my-4">
             <p><strong>Folio:</strong> {pago.folio || 'AL/CF/2026-6-R036'}</p>
-            <p><strong>Fecha de pago:</strong> {new Date(pago.fechaPago || Date.now()).toLocaleDateString()}</p>
-            <p><strong>Fecha de consulta:</strong> {new Date().toLocaleString()}</p>
+            <p><strong>Fecha de pago:</strong> {formatearFechaDisplay(pago.fechaPago || Date.now())}</p>
+            <p><strong>Fecha de consulta:</strong> {formatearFechaHoraMexico(new Date())}</p>
           </div>
 
           <h3 className="font-semibold text-lg mt-4 mb-2">DETALLES:</h3>

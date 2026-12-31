@@ -3,6 +3,7 @@ import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { Search, RefreshCw, Eye, Edit2, Trash2 } from 'lucide-react';
+import { formatearFechaDisplay } from '../../utils/fechas';
 
 interface Inscripcion {
   _id: string;
@@ -334,7 +335,7 @@ export function ConsultaInscripciones() {
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-right text-white/80">{ins.diaPago}</td>
                       <td className="px-3 py-2 whitespace-nowrap text-white/80">
-                        {new Date(ins.fechaInicioPago).toLocaleDateString()}
+                        {formatearFechaDisplay(ins.fechaInicioPago)}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
                         <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { X, UserPlus, Search, Save } from 'lucide-react';
+import { fechaHoyMexico } from '../../utils/fechas';
 
 interface InscripcionVeranoFormProps {
   cursoId: string;
@@ -30,8 +31,8 @@ export function InscripcionVeranoForm({
     tutor: '',
     montoPago: 0,
     semanasPagadas: 1,
-    fechaInicio: cursoFechaInicio || new Date().toISOString().split('T')[0],
-    fechaFin: cursoFechaFin || new Date().toISOString().split('T')[0],
+    fechaInicio: cursoFechaInicio || fechaHoyMexico(),
+    fechaFin: cursoFechaFin || fechaHoyMexico(),
     notas: '',
   });
 

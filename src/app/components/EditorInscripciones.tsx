@@ -269,7 +269,7 @@ export function EditorInscripciones() {
                         <td className="px-3 py-2 whitespace-nowrap">
                           <input
                             type="date"
-                            value={fecha ? new Date(fecha).toISOString().split('T')[0] : ''}
+                            value={fecha ? String(fecha).slice(0, 10) : ''}
                             onChange={(e) => handleChange(ins._id, 'fechaInicioPago', e.target.value)}
                             className="w-32 bg-white/10 border border-white/20 rounded-lg px-2 py-1 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
                           />
