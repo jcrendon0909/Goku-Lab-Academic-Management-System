@@ -3,13 +3,13 @@ import Inscripcion from "../models/Inscripcion.js";
 import Pago from "../models/Pago.js";
 import Abono from "../models/Abono.js";
 import cache from "../utils/cache.js";
-import { verifyToken, requireRole } from "../middleware/auth.js";
+import { requireRole } from "../middleware/auth.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
 // Estas operaciones contienen datos personales y financieros: solo administradores.
-router.use(verifyToken, requireRole("admin"));
+router.use(requireRole("admin"));
 
 function escaparRegex(valor) {
   const especiales = new Set([".", "*", "+", "?", "^", "$", "{", "}", "(", ")", "|", "[", "]", "\\"]);
