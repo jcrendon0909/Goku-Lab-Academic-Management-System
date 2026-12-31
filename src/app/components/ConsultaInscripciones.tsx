@@ -128,7 +128,7 @@ export function ConsultaInscripciones() {
         { method: 'DELETE' }
       );
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Error al eliminar');
+      if (!res.ok) throw new Error(data.error || 'Error al registrar la baja');
 
       const detalle = `${data.pagosFuturosCancelados || 0} cargos futuros cancelados`;
       const revision = data.pagosConAbonosPendientesRevision
@@ -355,7 +355,7 @@ export function ConsultaInscripciones() {
                           <button
                             onClick={() => abrirEliminar(ins)}
                             className="p-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 transition-all"
-                            title="Eliminar"
+                            title="Dar de baja"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -436,7 +436,7 @@ export function ConsultaInscripciones() {
                   className="w-full border-2 border-gray-200 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-[#26AAA3]"
                 />
                 <p className="text-xs text-orange-600 mt-1">
-                  ⚠️ Si cambias la fecha, se regenerarán los pagos pendientes.
+                  ⚠️ La fecha base solo puede cambiarse si aún no existen cargos. Los vencimientos futuros se editan desde el control de pagos.
                 </p>
               </div>
 
