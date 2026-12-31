@@ -1,4 +1,5 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Abono from "../models/Abono.js";
 import Pago from "../models/Pago.js";
 import Inscripcion from "../models/Inscripcion.js";
@@ -9,6 +10,9 @@ import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
+
+// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
+router.use(requireRole("admin"));
 
 // Los abonos son fechas de calendario: se guardan a medianoche UTC.
 function parseFechaAbono(raw) {
