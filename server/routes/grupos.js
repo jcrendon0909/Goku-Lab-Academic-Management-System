@@ -152,12 +152,23 @@ router.post("/", requireRole("admin"), async (req, res) => {
 // (mantén tu código existente para /crear-con-alumno, no lo toco)
 
 // ===== PATCH /:grupoId/comentario =====
-router.patch("/:grupoId/comentario", requireRole("admin"), async (req, res) => {
+router.patch("/:grupoId/comentario", requireRole("admin", "profesor"), async (req, res) => {
   try {
     const { grupoId } = req.params;
     const comentario = String(
       req.body?.comentario ?? req.body?.comentarioGrupo ?? ""
     ).trim();
+
+    const grupoActual = await Grupo.findOne({
+      $or: [{ IdGrupo: grupoId }, { idGrupo: grupoId }, { GrupoId: grupoId }],
+    }).lean();
+    if (!grupoActual) {
+      return res.status(404).json({ error: "No se encontró el grupo" });
+    }
+    if (String(req.user?.rol || "").toLowerCase() !== "admin" &&
+        String(grupoActual.idProfesor || "") !== String(req.user?.idProfesor || "")) {
+      return res.status(403).json({ error: "Solo puedes editar el comentario de tus propios grupos." });
+    }
 
     const grupo = await Grupo.findOneAndUpdate(
       {
