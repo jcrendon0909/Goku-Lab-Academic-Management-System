@@ -9,7 +9,7 @@ import { formatearFechaDisplay } from '../../utils/fechas';
 interface CursoVerano {
   idCursoVerano: string;
   nombre: string;
-  modalidad: 'verano' | 'preverano';
+  modalidad: 'verano' | 'preverano' | 'especial';
   año: number;
   fechaInicio: string;
   fechaFin: string;
@@ -99,7 +99,7 @@ export function CursosVeranoPage() {
   const decorativeVideos: { src: string; position: any }[] = [];
 
   if (cargando) {
-    return <div className="p-8 text-center text-gray-500">⏳ Cargando cursos de verano...</div>;
+    return <div className="p-8 text-center text-gray-500">⏳ Cargando GōkuLab Experiences...</div>;
   }
 
   return (
@@ -111,7 +111,7 @@ export function CursosVeranoPage() {
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-2xl md:text-3xl font-bold text-white drop-shadow-lg flex items-center gap-2">
             <span className="bg-yellow-300 p-2 rounded-full shadow-lg">☀️</span>
-            Cursos de Verano
+            GōkuLab Experiences
           </h1>
           <Link
             to="/cursos-verano/nuevo"
@@ -124,7 +124,7 @@ export function CursosVeranoPage() {
 
         {cursos.length === 0 ? (
           <div className="bg-white/80 backdrop-blur-md rounded-3xl p-12 text-center border-2 border-yellow-200">
-            <p className="text-2xl text-gray-600">🏖️ No hay cursos de verano registrados</p>
+            <p className="text-2xl text-gray-600">🏖️ No hay programas registrados</p>
             <p className="text-sm text-gray-500 mt-2">¡Crea el primero para empezar!</p>
           </div>
         ) : (
@@ -138,9 +138,9 @@ export function CursosVeranoPage() {
                   <div className="flex items-start justify-between">
                     <div>
                       <span className={`text-xs font-bold px-2 py-1 rounded-full ${
-                        curso.modalidad === 'verano' ? 'bg-yellow-200 text-yellow-800' : 'bg-blue-200 text-blue-800'
+                        curso.modalidad === 'verano' ? 'bg-yellow-200 text-yellow-800' : curso.modalidad === 'especial' ? 'bg-purple-200 text-purple-800' : 'bg-blue-200 text-blue-800'
                       }`}>
-                        {curso.modalidad === 'verano' ? '☀️ Verano' : '🌊 Preverano'}
+                        {curso.modalidad === 'verano' ? '☀️ Verano' : curso.modalidad === 'especial' ? '✨ Especial' : '🌊 Pre-verano'}
                       </span>
                       <h2 className="text-xl font-bold text-gray-900 mt-2">{curso.nombre}</h2>
                       <p className="text-sm text-gray-600">📅 {curso.año}</p>
