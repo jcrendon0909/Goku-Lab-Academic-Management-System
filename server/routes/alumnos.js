@@ -216,6 +216,7 @@ router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => 
       const pagosConAbonos = await Abono.distinct("pagoId", {
         idAlumno,
         grupoId: inscripcion.grupoId,
+        activo: { $ne: false },
       });
       const filtroFuturos = {
         idAlumno,
