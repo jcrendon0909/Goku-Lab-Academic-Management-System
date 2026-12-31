@@ -232,7 +232,7 @@ router.get("/lista-completa", async (req, res) => {
           pipeline: [
             {
               $match: {
-                $expr: { $eq: ["$pagoId", "$idDelPago"] },
+                $expr: { $eq: ["$pagoId", "$$idDelPago"] },
                 activo: { $ne: false },
               },
             },
