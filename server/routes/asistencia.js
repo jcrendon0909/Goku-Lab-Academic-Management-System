@@ -214,6 +214,10 @@ router.get('/profesor/:idProfesor', async (req, res) => {
     if (!idProfesor) {
       return res.status(400).json({ error: 'ID de profesor requerido' });
     }
+    if (String(req.user?.rol || "").toLowerCase() !== "admin" &&
+        String(req.user?.idProfesor || "") !== String(idProfesor)) {
+      return res.status(403).json({ error: "Solo puedes consultar tu propia asistencia." });
+    }
     if (!fecha) {
       fecha = fechaHoyCalendarioMexico();
     }
@@ -339,6 +343,25 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
       return res.status(400).json({ error: 'No se enviaron asistencias' });
     }
 
+    // Un profesor solo puede registrar asistencia en grupos donde está asignado
+    // como titular o como profesor real de la sesión.
+    if (String(req.user?.rol || "").toLowerCase() !== "admin") {
+      for (const asistencia of asistencias) {
+        const grupoPermitido = await puedeAccederGrupo(req, asistencia.idGrupo);
+        const fecha = parseFechaUTC(asistencia.fecha);
+        const sesion = await SesionClase.findOne({
+          idGrupo: asistencia.idGrupo,
+          fecha,
+        }).lean();
+        const sesionPermitida = sesion && await puedeAccederSesion(req, sesion);
+        if (!grupoPermitido && !sesionPermitida) {
+          return res.status(403).json({
+            error: "No tienes permisos para registrar asistencia en el grupo " + asistencia.idGrupo,
+          });
+        }
+      }
+    }
+
     // Agrupar por (idGrupo, fecha) para actualizar la sesión
     const gruposFechas = new Set();
     asistencias.forEach((a) => {
@@ -444,6 +467,9 @@ router.get('/alumno/:idAlumno', async (req, res) => {
   try {
     const { idAlumno } = req.params;
     const { desde, hasta, tipoRegistro } = req.query;
+    if (!(await puedeAccederAlumno(req, idAlumno))) {
+      return res.status(403).json({ error: "No tienes permisos para consultar la asistencia de este alumno." });
+    }
 
     const filtro = { idAlumno };
     if (desde || hasta) {
@@ -480,6 +506,9 @@ router.get('/sesion', async (req, res) => {
     if (!grupo) {
       return res.status(404).json({ error: `Grupo no encontrado: ${idGrupo}` });
     }
+    if (!(await puedeAccederGrupo(req, idGrupo))) {
+      return res.status(403).json({ error: "No tienes permisos para consultar este grupo." });
+    }
 
     const sesion = await obtenerOCrearSesion(grupo, fecha);
 
@@ -510,6 +539,9 @@ router.get('/sesion/:id', async (req, res) => {
     const sesion = await SesionClase.findById(id).lean();
     if (!sesion) {
       return res.status(404).json({ error: 'Sesión no encontrada' });
+    }
+    if (!(await puedeAccederSesion(req, sesion))) {
+      return res.status(403).json({ error: "No tienes permisos para consultar esta sesión." });
     }
 
     const grupo = await Grupo.findOne({ IdGrupo: sesion.idGrupo }).lean();
@@ -576,6 +608,9 @@ router.put('/sesion/:id/lista', requireRole("admin", "profesor"), async (req, re
     const sesion = await SesionClase.findById(id);
     if (!sesion) {
       return res.status(404).json({ error: 'Sesión no encontrada' });
+    }
+    if (!(await puedeAccederSesion(req, sesion))) {
+      return res.status(403).json({ error: "No tienes permisos para modificar esta sesión." });
     }
 
     const fechaStr = sesion.fecha.toISOString().split('T')[0];
@@ -672,6 +707,9 @@ router.patch('/sesion/:id/estado', requireRole("admin", "profesor"), async (req,
 
     const sesion = await SesionClase.findById(id);
     if (!sesion) return res.status(404).json({ error: 'Sesión no encontrada' });
+    if (!(await puedeAccederSesion(req, sesion))) {
+      return res.status(403).json({ error: "No tienes permisos para modificar esta sesión." });
+    }
 
     sesion.estado = estado;
     if (motivo !== undefined) sesion.motivo = motivo;
@@ -696,7 +734,7 @@ router.patch('/sesion/:id/estado', requireRole("admin", "profesor"), async (req,
 // Cambia el profesor REAL de UNA sesión (sustituto de un día).
 // No afecta al Grupo.
 // ============================================================
-router.patch('/sesion/:id/sustituto', requireRole("admin", "profesor"), async (req, res) => {
+router.patch('/sesion/:id/sustituto', requireRole("admin"), async (req, res) => {
   try {
     const { id } = req.params;
     const { idProfesorReal, nombreProfesorReal, motivoSustitucion } = req.body;
@@ -732,6 +770,9 @@ router.get('/grupo/:grupoId', async (req, res) => {
   try {
     const { grupoId } = req.params;
     const { desde, hasta, estado } = req.query;
+    if (!(await puedeAccederGrupo(req, grupoId))) {
+      return res.status(403).json({ error: "No tienes permisos para consultar este grupo." });
+    }
 
     const filtro = { idGrupo: grupoId };
     if (desde || hasta) {
@@ -757,6 +798,9 @@ router.get('/reportes/alumno/:idAlumno', async (req, res) => {
   try {
     const { idAlumno } = req.params;
     const { desde, hasta } = req.query;
+    if (!(await puedeAccederAlumno(req, idAlumno))) {
+      return res.status(403).json({ error: "No tienes permisos para consultar la asistencia de este alumno." });
+    }
 
     const filtro = { idAlumno };
     if (desde || hasta) {
@@ -826,6 +870,9 @@ router.get('/reportes/grupo/:grupoId', async (req, res) => {
   try {
     const { grupoId } = req.params;
     const { desde, hasta } = req.query;
+    if (!(await puedeAccederGrupo(req, grupoId))) {
+      return res.status(403).json({ error: "No tienes permisos para consultar este grupo." });
+    }
 
     const filtro = { idGrupo: grupoId };
     if (desde || hasta) {
@@ -868,6 +915,10 @@ router.get('/reportes/profesor/:idProfesor', async (req, res) => {
   try {
     const { idProfesor } = req.params;
     const { desde, hasta } = req.query;
+    if (String(req.user?.rol || "").toLowerCase() !== "admin" &&
+        String(req.user?.idProfesor || "") !== String(idProfesor)) {
+      return res.status(403).json({ error: "Solo puedes consultar tu propio reporte de asistencia." });
+    }
 
     const filtro = { idProfesorReal: idProfesor };
     if (desde || hasta) {
