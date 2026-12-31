@@ -31,6 +31,10 @@ router.post("/", async (req, res) => {
     if (!usuario || !password || !nombreCompleto) {
       return res.status(400).json({ error: "Faltan campos obligatorios" });
     }
+    const rolNuevo = rol || "profesor";
+    if (!["admin", "profesor", "recepcion"].includes(rolNuevo)) {
+      return res.status(400).json({ error: "Rol inválido." });
+    }
 
     const usuarioExistente = await Usuario.findOne({
       usuario: usuario.toLowerCase().trim(),
@@ -44,7 +48,7 @@ router.post("/", async (req, res) => {
       usuario: usuario.toLowerCase().trim(),
       password: hashedPassword,
       nombreCompleto: nombreCompleto.trim(),
-      rol: rol || "profesor",
+      rol: rolNuevo,
       idProfesor: idProfesor || "",
     });
 
