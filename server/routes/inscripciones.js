@@ -78,7 +78,7 @@ router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
         grupoId: nuevoGrupoId.trim(),
         estatus: { $in: ["Activa", "activa", "ACTIVA"] },
       }).session(session);
-      const capacidad = Number(grupoDestino.CapacidadMaxima) || 20;
+      const capacidad = Number(grupoDestino.CapacidadMaxima ?? 8);
       if (ocupados >= capacidad) throw new Error("El grupo destino está lleno.");
 
       const usuario = req.user?.usuario || "admin";
