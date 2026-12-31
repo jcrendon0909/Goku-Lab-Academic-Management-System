@@ -48,6 +48,9 @@ jobs:
           node --check server/routes/alumnos.js
           node --check server/routes/grupos.js
           node --check server/routes/cursos.js
+          node --check server/routes/reagendaciones.js
+          node --check server/models/Reagendacion.js
+          node --check server/models/Asistencia.js
           node --check server/routes/asistencia.js
           node --check server/utils/pagosHelper.js
           node --check server/models/Inscripcion.js
