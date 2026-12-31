@@ -67,12 +67,16 @@ router.patch("/:id", async (req, res) => {
     const { id } = req.params;
     const { rol, nombreCompleto, idProfesor } = req.body;
 
+    if (rol && !["admin", "profesor", "recepcion"].includes(rol)) {
+      return res.status(400).json({ error: "Rol inválido." });
+    }
+
     const update = {};
     if (rol) update.rol = rol;
     if (nombreCompleto) update.nombreCompleto = nombreCompleto.trim();
     if (idProfesor !== undefined) update.idProfesor = idProfesor;
 
-    const usuario = await Usuario.findByIdAndUpdate(id, update, { new: true })
+    const usuario = await Usuario.findByIdAndUpdate(id, update, { new: true, runValidators: true })
       .select("-password -resetPasswordToken -resetPasswordExpires")
       .lean();
 
@@ -87,15 +91,23 @@ router.patch("/:id", async (req, res) => {
   }
 });
 
-// DELETE /api/usuarios/:id - Eliminar usuario
+// DELETE /api/usuarios/:id - Desactivar cuenta y revocar sus sesiones.
 router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const usuario = await Usuario.findByIdAndDelete(id);
+    if (String(req.user?.id || "") === String(id)) {
+      return res.status(409).json({ error: "No puedes desactivar tu propia cuenta mientras tienes sesión iniciada." });
+    }
+
+    const usuario = await Usuario.findById(id);
     if (!usuario) {
       return res.status(404).json({ error: "Usuario no encontrado" });
     }
-    res.json({ ok: true, mensaje: "Usuario eliminado" });
+
+    usuario.activo = false;
+    await usuario.save();
+
+    res.json({ ok: true, mensaje: "Usuario desactivado. Sus sesiones activas quedaron revocadas." });
   } catch (error) {
     console.error("Error DELETE /usuarios/:id:", error);
     res.status(500).json({ error: error.message });
