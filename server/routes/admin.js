@@ -125,6 +125,7 @@ async function actualizarInscripcion(id, payload) {
     pagoId: { $nin: pagosConAbonos },
   });
 
+  let cargosFuturosActualizados = 0;
   for (const pago of pagosFuturos) {
     let modificado = false;
     if (cambiosAplicados.montoMensualidad !== undefined) {
@@ -136,7 +137,10 @@ async function actualizarInscripcion(id, payload) {
       pago.fechaInicioPago = fechaPagoConDia(pago.fechaInicioPago, cambiosAplicados.diaPago);
       modificado = true;
     }
-    if (modificado) await pago.save();
+    if (modificado) {
+      await pago.save();
+      cargosFuturosActualizados++;
+    }
   }
 
   inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
@@ -152,7 +156,7 @@ async function actualizarInscripcion(id, payload) {
     ok: true,
     id,
     mensaje: "Inscripción actualizada.",
-    cargosFuturosActualizados: pagosFuturos.length,
+    cargosFuturosActualizados,
     cambios: Object.keys(cambios),
     data: inscripcion,
   };
