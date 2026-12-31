@@ -83,6 +83,7 @@ export function Layout() {
       items: [
         { path: '/admin/usuarios', icon: <Users className="w-5 h-5" />, label: 'Usuarios', roles: ['admin'] },
         { path: '/admin/instancias', icon: <Server className="w-5 h-5" />, label: 'Instancias', roles: ['admin'] },
+        { path: '/admin/editor-inscripciones', icon: <Users className="w-5 h-5" />, label: 'Editor de Inscripciones', roles: ['admin'] },
       ]
     }
   ];
