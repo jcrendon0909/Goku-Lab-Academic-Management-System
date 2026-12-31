@@ -107,9 +107,12 @@ router.get("/", async (req, res) => {
     }
 
     const todosLosGrupos = await Grupo.find().lean();
+    const gruposActivos = todosLosGrupos.filter(
+      (grupo) => String(grupo.Estatus || "Activo").toLowerCase() === "activo"
+    );
     const gruposRaw = esAdmin
-      ? todosLosGrupos
-      : todosLosGrupos.filter((grupo) =>
+      ? gruposActivos
+      : gruposActivos.filter((grupo) =>
           String(grupo.idProfesor || grupo.IdProfesor || grupo.profesorId || "").trim() === idProfesorUsuario
         );
     const inscripcionesRaw = await Inscripcion.find().lean();
@@ -249,7 +252,7 @@ router.get("/", async (req, res) => {
       const alumnosBase = inscripcionesRaw
         .filter((ins) => {
           const estatus = String(ins.estatus || "").trim().toLowerCase();
-          if (estatus === "baja") return false;
+          if (!["activa", "active"].includes(estatus)) return false;
 
           const grupoInscripcion = normalizar(
             ins.GrupoId || ins.grupoId || ins.idGrupo || ins.IdGrupo
