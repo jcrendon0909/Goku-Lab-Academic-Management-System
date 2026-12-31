@@ -1,4 +1,5 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Curso from "../models/Curso.js";
 import Grupo from "../models/Grupo.js";
 import Counter from "../models/Counter.js";
@@ -43,7 +44,7 @@ router.get("/", async (req, res) => {
 // ============================================================
 // CREAR CURSO
 // ============================================================
-router.post("/", async (req, res) => {
+router.post("/", requireRole("admin"), async (req, res) => {
   try {
     const nombreCurso = String(
       req.body?.nombreCurso || req.body?.nombre || ""
@@ -116,7 +117,7 @@ router.post("/", async (req, res) => {
 });
 
 // Editar curso (todos los campos)
-router.patch("/:idCurso", async (req, res) => {
+router.patch("/:idCurso", requireRole("admin"), async (req, res) => {
   try {
     const { idCurso } = req.params;
     const {
@@ -198,7 +199,7 @@ router.patch("/:idCurso", async (req, res) => {
 });
 
 // Cambiar estatus
-router.patch("/:idCurso/estatus", async (req, res) => {
+router.patch("/:idCurso/estatus", requireRole("admin"), async (req, res) => {
   try {
     const { idCurso } = req.params;
     const estatus = String(req.body?.estatus || "").trim();
@@ -230,7 +231,7 @@ router.patch("/:idCurso/estatus", async (req, res) => {
 });
 
 // Borrar un curso
-router.delete("/:idCurso", async (req, res) => {
+router.delete("/:idCurso", requireRole("admin"), async (req, res) => {
   try {
     const { idCurso } = req.params;
 
