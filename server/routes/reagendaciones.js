@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import { requireRole } from "../middleware/auth.js";
 import Reagendacion from "../models/Reagendacion.js";
 import Grupo from "../models/Grupo.js";
@@ -12,8 +13,89 @@ import {
 
 const router = express.Router();
 
-// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
-router.use(requireRole("admin"));
+function puedeGestionarReagendacion(req, reagendacion) {
+  if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
+  if (String(req.user?.rol || "").toLowerCase() !== "profesor") return false;
+  const idProfesor = String(req.user?.idProfesor || "");
+  return Boolean(idProfesor) && [
+    reagendacion.idProfesorOriginal,
+    reagendacion.idProfesorNuevo,
+  ].map(String).includes(idProfesor);
+}
+
+async function cancelarReagendacion(reagendacion, req) {
+  if (reagendacion.estatus !== "reagendado") {
+    throw new Error("La reagendación ya está cancelada.");
+  }
+
+  const fechaCancelacion = new Date();
+  const idReagendacion = reagendacion.ReagendacionId;
+  const motivo = String(req.body?.motivo || "Cancelada desde calendario").trim();
+
+  reagendacion.estatus = "cancelado";
+  reagendacion.fechaCancelacion = fechaCancelacion;
+  reagendacion.usuarioCancelacion = req.user?.usuario || "admin";
+  reagendacion.motivoCancelacion = motivo;
+  await reagendacion.save();
+
+  if (reagendacion.fechaHoraOriginal) {
+    const fechaOriginalDia = parseFechaCalendario(
+      fechaCalendarioMexico(reagendacion.fechaHoraOriginal)
+    );
+    const rangoOriginal = rangoDiaCalendario(fechaOriginalDia);
+    const asistenciaOriginal = await Asistencia.findOne({
+      idReagendacion,
+      idAlumno: reagendacion.idAlumno,
+      idGrupo: reagendacion.idGrupoOrigen,
+      fecha: { $gte: rangoOriginal.inicio, $lt: rangoOriginal.fin },
+    });
+
+    if (asistenciaOriginal) {
+      if (reagendacion.asistenciaOriginalExistia) {
+        asistenciaOriginal.estado = reagendacion.estadoOriginalAsistencia || "ausente";
+        asistenciaOriginal.comentario = reagendacion.comentarioOriginalAsistencia || "";
+        asistenciaOriginal.horaInicio = reagendacion.horaInicioOriginal || "";
+        asistenciaOriginal.horaFin = reagendacion.horaFinOriginal || "";
+        asistenciaOriginal.registradoPor = reagendacion.registradoPorOriginal || "";
+        asistenciaOriginal.idReagendacion = "";
+      } else {
+        asistenciaOriginal.estado = "cancelado";
+        asistenciaOriginal.comentario = motivo;
+      }
+      await asistenciaOriginal.save();
+    }
+  }
+
+  if (reagendacion.fechaHoraNueva) {
+    const fechaDestinoDia = parseFechaCalendario(
+      fechaCalendarioMexico(reagendacion.fechaHoraNueva)
+    );
+    const rangoDestino = rangoDiaCalendario(fechaDestinoDia);
+    const asistenciaDestino = await Asistencia.findOne({
+      idAlumno: reagendacion.idAlumno,
+      idGrupo: reagendacion.idGrupoNuevo,
+      fecha: { $gte: rangoDestino.inicio, $lt: rangoDestino.fin },
+      $or: [
+        { idReagendacion },
+        { comentario: { $regex: "Reagendado desde", $options: "i" } },
+      ],
+    });
+
+    if (asistenciaDestino) {
+      asistenciaDestino.estado = "cancelado";
+      asistenciaDestino.comentario = motivo;
+      asistenciaDestino.idReagendacion = idReagendacion;
+      await asistenciaDestino.save();
+    }
+  }
+
+  return {
+    ReagendacionId: idReagendacion,
+    fechaCancelacion,
+    motivoCancelacion: motivo,
+  };
+}
+
 
 // ============================================================
 // UTILIDAD: Generar ID de reagendación
@@ -126,7 +208,7 @@ async function verificarConflictosHorario({
 // ============================================================
 // POST / - Crear una reagendación (con validaciones)
 // ============================================================
-router.post("/", async (req, res) => {
+router.post("/", requireRole("admin"), async (req, res) => {
   try {
     console.log("📥 POST /reagendaciones - Payload recibido:", req.body);
 
@@ -302,22 +384,88 @@ router.post("/", async (req, res) => {
 // ============================================================
 // PUT /:id - Actualizar modalidad (ya existe)
 // ============================================================
-router.put("/:id", async (req, res) => {
-  // ... (código existente sin cambios) ...
+router.put("/:id", requireRole("admin"), async (req, res) => {
+  try {
+    const reagendacion = await Reagendacion.findOne({
+      ReagendacionId: req.params.id,
+      estatus: "reagendado",
+    });
+    if (!reagendacion) return res.status(404).json({ error: "Reagendación activa no encontrada." });
+
+    const { modalidad, comentario } = req.body || {};
+    if (modalidad !== undefined) reagendacion.modalidad = String(modalidad).trim();
+    if (comentario !== undefined) reagendacion.comentario = String(comentario).trim();
+    await reagendacion.save();
+    res.json({ ok: true, mensaje: "Reagendación actualizada.", reagendacion });
+  } catch (error) {
+    console.error("Error PUT /reagendaciones/:id:", error);
+    res.status(500).json({ error: error.message });
+  }
 });
 
-// ============================================================
-// DELETE /:id - Eliminar reagendación (ya existe)
-// ============================================================
-router.delete("/:id", async (req, res) => {
-  // ... (código existente sin cambios) ...
+// DELETE /:id - Cancelación auditada y reversible en asistencia.
+router.delete("/:id", requireRole("admin", "profesor"), async (req, res) => {
+  try {
+    const id = req.params.id;
+    let reagendacion = await Reagendacion.findOne({
+      ReagendacionId: id,
+      estatus: "reagendado",
+    });
+    if (!reagendacion && mongoose.Types.ObjectId.isValid(id)) {
+      reagendacion = await Reagendacion.findOne({ _id: id, estatus: "reagendado" });
+    }
+    if (!reagendacion) {
+      return res.status(404).json({ error: "Reagendación activa no encontrada." });
+    }
+    if (!puedeGestionarReagendacion(req, reagendacion)) {
+      return res.status(403).json({ error: "Solo el profesor asignado o un administrador puede cancelar esta reagendación." });
+    }
+
+    const resultado = await cancelarReagendacion(reagendacion, req);
+    res.json({
+      ok: true,
+      mensaje: "Reagendación cancelada. Se conservaron sus datos y se actualizó la asistencia.",
+      ...resultado,
+    });
+  } catch (error) {
+    console.error("Error DELETE /reagendaciones/:id:", error);
+    res.status(500).json({ error: error.message });
+  }
 });
 
-// ============================================================
-// DELETE /alumno/:idAlumno/:idGrupoNuevo - Quitar reagendación de un alumno
-// ============================================================
-router.delete("/alumno/:idAlumno/:idGrupoNuevo", async (req, res) => {
-  // ... (código existente sin cambios) ...
+// DELETE /alumno/:idAlumno/:idGrupoNuevo - Quitar reagendaciones de un alumno.
+router.delete("/alumno/:idAlumno/:idGrupoNuevo", requireRole("admin", "profesor"), async (req, res) => {
+  try {
+    const { idAlumno, idGrupoNuevo } = req.params;
+    const reagendaciones = await Reagendacion.find({
+      idAlumno,
+      idGrupoNuevo,
+      estatus: "reagendado",
+    });
+    if (!reagendaciones.length) {
+      return res.status(404).json({ error: "No hay reagendaciones activas para este alumno y grupo." });
+    }
+
+    for (const reagendacion of reagendaciones) {
+      if (!puedeGestionarReagendacion(req, reagendacion)) {
+        return res.status(403).json({ error: "No tienes permisos para cancelar una o más de estas reagendaciones." });
+      }
+    }
+
+    const resultados = [];
+    for (const reagendacion of reagendaciones) {
+      resultados.push(await cancelarReagendacion(reagendacion, req));
+    }
+
+    res.json({
+      ok: true,
+      mensaje: resultados.length + " reagendación(es) cancelada(s). Se conservó el historial.",
+      resultados,
+    });
+  } catch (error) {
+    console.error("Error DELETE /reagendaciones/alumno:", error);
+    res.status(500).json({ error: error.message });
+  }
 });
 
 export default router;
