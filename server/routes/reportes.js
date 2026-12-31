@@ -1,4 +1,5 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Abono from "../models/Abono.js";
 import Pago from "../models/Pago.js";
 import Grupo from "../models/Grupo.js";
@@ -14,6 +15,9 @@ import CursoVerano from "../models/CursoVerano.js";
 import { rangoMesCalendario, rangoMesMexico, fechaHoyCalendarioMexico, parseFechaCalendario } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
+
+// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
+router.use(requireRole("admin"));
 
 const MESES_LABEL = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
