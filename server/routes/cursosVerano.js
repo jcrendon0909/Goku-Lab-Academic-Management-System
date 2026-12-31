@@ -1,4 +1,5 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import CursoVerano from "../models/CursoVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
@@ -9,6 +10,9 @@ import Counter from "../models/Counter.js";
 import { generarId } from "../utils/generarId.js";
 
 const router = express.Router();
+
+// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
+router.use(requireRole("admin"));
 
 // Asegura que el contador arranque después del último ID ya existente.
 async function generarIdCursoVeranoSeguro() {
