@@ -233,6 +233,8 @@ router.post("/", async (req, res) => {
       // CAMBIO DE TARIFA FUTURA
       // Actualiza TODOS los meses pendientes/parciales siguientes al abono.
       // ============================================================
+      let pagosFuturosActualizados = 0;
+      let pagosConAbonosPendientesRevision = 0;
       if (nuevoMontoMensual && Number(nuevoMontoMensual) > 0) {
         const nuevaTarifa = Number(nuevoMontoMensual);
 
@@ -267,7 +269,7 @@ router.post("/", async (req, res) => {
             activo: true,
             pagoId: { $nin: pagosConAbonos },
           }).sort({ fechaInicioPago: 1 });
-          const pagosConAbonosPendientesRevision = await Pago.countDocuments({
+          pagosConAbonosPendientesRevision = await Pago.countDocuments({
             idAlumno,
             grupoId,
             fechaInicioPago: { $gte: fechaInicioFuturos },
@@ -279,6 +281,7 @@ router.post("/", async (req, res) => {
             `💱 Aplicando nueva tarifa $${nuevaTarifa} a ${pagosFuturos.length} meses futuros`
           );
 
+          pagosFuturosActualizados = pagosFuturos.length;
           for (const pagoFut of pagosFuturos) {
             const montoAnterior = pagoFut.montoPago;
             pagoFut.montoPago = nuevaTarifa;
@@ -324,8 +327,8 @@ router.post("/", async (req, res) => {
       return res.status(201).json({
         message: "Abono registrado",
         abonos: [nuevoAbono],
-        pagosFuturosActualizados: pagosFuturos.length,
-        pagosConAbonosPendientesRevision: pagosConAbonosPendientesRevision || 0,
+        pagosFuturosActualizados,
+        pagosConAbonosPendientesRevision,
       });
     }
 
