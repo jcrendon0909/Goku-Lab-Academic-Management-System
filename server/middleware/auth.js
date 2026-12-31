@@ -1,24 +1,37 @@
 import jwt from "jsonwebtoken";
 import { getJwtSecret } from "../utils/jwtSecret.js";
+import Usuario from "../models/Usuario.js";
 
-export function verifyToken(req, res, next) {
+export async function verifyToken(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith("Bearer ")) {
     return res.status(401).json({ error: "No autorizado" });
   }
 
   const token = authHeader.slice(7);
-
+  let payload;
   try {
-    const secret = getJwtSecret();
-    req.user = jwt.verify(token, secret);
-    next();
+    payload = jwt.verify(token, getJwtSecret());
   } catch (err) {
     if (err.message?.includes("JWT_SECRET")) {
       console.error(err.message);
       return res.status(500).json({ error: "Servidor no configurado" });
     }
     return res.status(401).json({ error: "Token inválido o expirado" });
+  }
+
+  try {
+    // Consultar el estado y rol vigentes permite revocar sesiones y cambios de permisos
+    // sin esperar a que expire el JWT (8 horas).
+    const usuario = await Usuario.findById(payload.id).select("rol activo");
+    if (!usuario || usuario.activo === false) {
+      return res.status(401).json({ error: "La cuenta está inactiva o ya no existe." });
+    }
+
+    req.user = { ...payload, rol: usuario.rol };
+    return next();
+  } catch (error) {
+    return next(error);
   }
 }
 
