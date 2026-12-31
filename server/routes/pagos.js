@@ -153,7 +153,7 @@ router.get("/lista-completa", async (req, res) => {
     const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
     const mesActual = mes ? parseInt(mes) : hoy.getUTCMonth() + 1;
     const anioActual = anio ? parseInt(anio) : hoy.getUTCFullYear();
-    const totalMesesHoy = anioActual * 12 + mesActual;
+    const totalMesesHoy = anioActual * 12 + mesActual - 1;
 
     const resultadoCompleto = [];
 

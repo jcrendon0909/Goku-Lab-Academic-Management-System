@@ -10,7 +10,7 @@ import PagoProfesor from "../models/PagoProfesor.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import CursoVerano from "../models/CursoVerano.js";
-import { rangoMesCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { rangoMesCalendario, fechaHoyCalendarioMexico, parseFechaCalendario } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -29,12 +29,15 @@ const redondear = (valor) => Math.round((valor || 0) * 100) / 100;
 
 // Conserva la proyección de mensualidades regulares del reporte existente.
 // El fin del periodo es exclusivo para mantener consistencia con los filtros contables.
-const calcularProyeccionMes = (inscripciones, fechaInicioMes, fechaFinMes) => {
+const calcularProyeccionMes = (inscripciones, rangoMexico, rangoCalendario) => {
   return inscripciones.reduce((sum, inscripcion) => {
-    const inicioPago = new Date(inscripcion.fechaInicioPago);
-    if (inicioPago >= fechaFinMes) return sum;
-    if (inscripcion.fechaBaja && new Date(inscripcion.fechaBaja) < fechaInicioMes) return sum;
-    if (inscripcion.fechaFin && new Date(inscripcion.fechaFin) < fechaInicioMes) return sum;
+    const inicioPago = parseFechaCalendario(inscripcion.fechaInicioPago);
+    if (!inicioPago || inicioPago >= rangoCalendario.fin) return sum;
+    if (inscripcion.fechaBaja && new Date(inscripcion.fechaBaja) < rangoMexico.inicio) return sum;
+    const fechaFin = inscripcion.fechaFin
+      ? parseFechaCalendario(inscripcion.fechaFin)
+      : null;
+    if (fechaFin && fechaFin < rangoCalendario.inicio) return sum;
     if (inscripcion.estatus === "Baja") return sum;
     return sum + (inscripcion.montoMensualidad || 0);
   }, 0);
@@ -394,7 +397,7 @@ router.get("/rentabilidad-global", async (req, res) => {
     const ingresosRegulares = abonos.reduce((sum, abono) => sum + (abono.montoAbono || 0), 0);
     const ingresosVerano = inscripcionesVerano.reduce((sum, inscripcion) => sum + (inscripcion.montoPago || 0), 0);
     const totalIngresos = ingresosRegulares + ingresosVerano;
-    const ingresosProyectadosRegulares = calcularProyeccionMes(todasInscripciones, inicio, fin);
+    const ingresosProyectadosRegulares = calcularProyeccionMes(todasInscripciones, { inicio, fin }, rangoPagos);
     const totalIngresosProyectados = ingresosProyectadosRegulares + ingresosVerano;
 
     const gastosPorCategoria = new Map();
@@ -494,7 +497,7 @@ router.get("/utilidad-mensual", async (req, res) => {
       );
       const ingresos = abonos.reduce((sum, abono) => sum + (abono.montoAbono || 0), 0)
         + ingresosVerano;
-      const ingresosProyectados = calcularProyeccionMes(todasInscripciones, inicio, fin)
+      const ingresosProyectados = calcularProyeccionMes(todasInscripciones, { inicio, fin }, rangoPagos)
         + ingresosVerano;
       const gastosMonto = gastos.reduce((sum, gasto) => sum + (gasto.monto || 0), 0);
       const costoProfesores = pagosProfesores.reduce((sum, pago) => sum + (pago.montoCalculado || 0), 0);
