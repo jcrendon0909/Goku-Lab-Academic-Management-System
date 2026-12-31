@@ -33,7 +33,20 @@ router.post('/login', async (req, res) => {
             return res.status(401).json({ error: "Usuario o contraseña incorrectos" });
         }
 
-        const passwordCorrecto = await bcrypt.compare(password, user.password);
+        const passwordGuardada = String(user.password || "");
+        const esHashBcrypt = /^\$2[aby]\$/.test(passwordGuardada);
+        let passwordCorrecto = false;
+
+        if (esHashBcrypt) {
+            passwordCorrecto = await bcrypt.compare(password, passwordGuardada);
+        } else if (password === passwordGuardada) {
+            // Migración única de cuentas creadas por la versión antigua que guardaba
+            // la contraseña en texto plano. Se convierte a bcrypt al primer acceso válido.
+            user.password = await bcrypt.hash(password, 10);
+            await user.save();
+            passwordCorrecto = true;
+        }
+
         if (!passwordCorrecto) {
             return res.status(401).json({ error: "Usuario o contraseña incorrectos" });
         }
