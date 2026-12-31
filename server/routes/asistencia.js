@@ -414,6 +414,7 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
         idGrupo,
         fecha: { $gte: inicio, $lte: fin },
         tipoRegistro: 'regular',
+        estado: { $ne: "cancelado" },
       }).lean();
 
       const totalPresentes = asistenciasDelDia.filter((a) => a.estado === 'presente').length;
@@ -846,13 +847,14 @@ router.get('/reportes/alumno/:idAlumno', async (req, res) => {
     });
 
     // Totales
+    const asistenciasContables = asistencias.filter((a) => a.estado !== "cancelado");
     const totales = {
-      total: asistencias.length,
-      presentes: asistencias.filter((a) => a.estado === 'presente').length,
-      ausentes: asistencias.filter((a) => a.estado === 'ausente').length,
-      justificados: asistencias.filter((a) => a.estado === 'justificado').length,
-      retardos: asistencias.filter((a) => a.estado === 'retardo').length,
-      reagendados: asistencias.filter((a) => a.estado === 'reagendado').length,
+      total: asistenciasContables.length,
+      presentes: asistenciasContables.filter((a) => a.estado === 'presente').length,
+      ausentes: asistenciasContables.filter((a) => a.estado === 'ausente').length,
+      justificados: asistenciasContables.filter((a) => a.estado === 'justificado').length,
+      retardos: asistenciasContables.filter((a) => a.estado === 'retardo').length,
+      reagendados: asistenciasContables.filter((a) => a.estado === 'reagendado').length,
     };
 
     res.json({ timeline, totales });
@@ -881,7 +883,7 @@ router.get('/reportes/grupo/:grupoId', async (req, res) => {
       if (hasta) filtro.fecha.$lte = rangoDiaUTC(hasta).fin;
     }
 
-    const asistencias = await Asistencia.find({ ...filtro, tipoRegistro: 'regular' })
+    const asistencias = await Asistencia.find({ ...filtro, tipoRegistro: 'regular', estado: { $ne: "cancelado" } })
       .sort({ fecha: 1 })
       .lean();
 
