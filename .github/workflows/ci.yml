@@ -35,7 +35,8 @@ jobs:
         run: |
           npm install --save-exact react-router@7.18.8 react-router-dom@7.18.8 --ignore-scripts
           npm install --save-dev --save-exact vite@6.4.6 --ignore-scripts
-          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json","utf8"));p.overrides={...(p.overrides||{}),"whatsapp-web.js":{puppeteer:"$puppeteer"},unzipper:"^0.12.5","extract-zip":"^2.0.2",zod:"^4.6.6"};fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n");'
+          npm install --save-exact nodemailer@11.4.1 --ignore-scripts
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json","utf8"));p.overrides={...(p.overrides||{}),"whatsapp-web.js":{puppeteer:"$puppeteer"},unzipper:"^0.12.5","extract-zip":"^2.0.2",zod:"^4.6.6",tar:"^8.2.1"};fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n");'
           npm install --ignore-scripts
 
       - name: Apply compatible dependency security fixes
