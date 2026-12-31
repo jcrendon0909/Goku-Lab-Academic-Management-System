@@ -1,6 +1,7 @@
 import express from 'express';
 import PagoProfesor from '../models/PagoProfesor.js';
 import Profesor from '../models/Profesor.js';
+import { parseFechaCalendario as parseDiaCalendario, fechaHoyCalendarioMexico } from '../utils/fechasCalendario.js';
 
 const router = express.Router();
 
@@ -8,15 +9,9 @@ const router = express.Router();
 // HELPERS DE FECHA (evitan corrimiento de timezone)
 // ============================================================
 
-/**
- * Convierte "2026-09-29" a Date a T12:00:00.000Z.
- * El mediodía UTC nunca cae en otro día calendario en México.
- */
+/** Los pagos a profesores son fechas civiles; no dependen del huso del servidor. */
 function parseFechaCalendario(fechaInput) {
-  if (!fechaInput) return new Date();
-  if (fechaInput instanceof Date) return fechaInput;
-  const fechaStr = String(fechaInput).split('T')[0];
-  return new Date(fechaStr + 'T12:00:00.000Z');
+  return parseDiaCalendario(fechaInput || fechaHoyCalendarioMexico());
 }
 
 /**

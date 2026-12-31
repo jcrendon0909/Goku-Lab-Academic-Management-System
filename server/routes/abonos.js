@@ -6,15 +6,13 @@ import Alumno from "../models/Alumno.js";
 import { generarId } from "../utils/generarId.js";
 import { crearPagoId } from "../utils/pagos.js";
 import cache from "../utils/cache.js";
+import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
-// Helper: normaliza "YYYY-MM-DD" a mediodía local (evita drift de TZ)
+// Los abonos son fechas de calendario: se guardan a medianoche UTC.
 function parseFechaAbono(raw) {
-  if (!raw) return new Date();
-  const [y, m, d] = String(raw).split('-').map(Number);
-  if (!y || !m || !d) return new Date(raw);
-  return new Date(y, m - 1, d, 12, 0, 0);
+  return parseFechaCalendario(raw || fechaHoyCalendarioMexico());
 }
 
 // ============================================================
@@ -135,6 +133,7 @@ router.post("/", async (req, res) => {
     }
 
     const fechaAbono = parseFechaAbono(fechaAbonoRaw);
+    if (!fechaAbono) return res.status(400).json({ error: "Fecha inválida" });
     const montoTotal = Number(montoAbono);
     const meses = Math.max(1, Number(mesesCubiertos) || 1);
 
@@ -423,7 +422,7 @@ router.put("/:abonoId", async (req, res) => {
 
     if (fechaAbono !== undefined) {
       const fecha = parseFechaAbono(fechaAbono);
-      if (isNaN(fecha.getTime())) {
+      if (!fecha || isNaN(fecha.getTime())) {
         return res.status(400).json({ error: "Fecha inválida" });
       }
       abono.fechaAbono = fecha;

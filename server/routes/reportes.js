@@ -49,9 +49,8 @@ router.get("/pagos", async (req, res) => {
 
     const filtro = {};
     if (mes && anio) {
-      const fechaInicio = new Date(anio, mes - 1, 1);
-      const fechaFin = new Date(anio, mes, 0, 23, 59, 59);
-      filtro.fechaAbono = { $gte: fechaInicio, $lte: fechaFin };
+      const rangoAbonos = rangoMesCalendario(Number(anio), Number(mes));
+      filtro.fechaAbono = { $gte: rangoAbonos.inicio, $lt: rangoAbonos.fin };
     }
 
     const abonos = await Abono.find(filtro).lean();
@@ -117,9 +116,10 @@ router.get("/rentabilidad-profesores", async (req, res) => {
       return res.status(400).json({ error: "Mes o año inválido" });
     }
     const { inicio: fechaInicio, fin: fechaFin } = getRangoFechasMexico(anioNum, mesNum);
+    const rangoCalendario = rangoMesCalendario(anioNum, mesNum);
 
     const filtroAbonos = {
-      fechaAbono: { $gte: fechaInicio, $lt: fechaFin },
+      fechaAbono: { $gte: rangoCalendario.inicio, $lt: rangoCalendario.fin },
     };
 
     const abonos = await Abono.aggregate([
@@ -181,7 +181,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
     }
 
     const filtroPagosProf = {
-      fecha: { $gte: fechaInicio, $lt: fechaFin },
+      fecha: { $gte: rangoCalendario.inicio, $lt: rangoCalendario.fin },
       activo: { $ne: false },
     };
 
@@ -369,10 +369,11 @@ router.get("/rentabilidad-global", async (req, res) => {
 
     const { inicio, fin } = getRangoFechasMexico(anio, mes);
     const rangoGastos = rangoMesCalendario(anio, mes);
+    const rangoPagos = rangoMesCalendario(anio, mes);
     const mesLabel = MESES_LABEL[mes - 1];
 
     const [abonos, inscripcionesVerano, gastos, pagosProfesores, profesores, todasInscripciones] = await Promise.all([
-      Abono.find({ fechaAbono: { $gte: inicio, $lt: fin } }).lean(),
+      Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
       // createdAt es la fecha efectiva de recepción del pago de verano.
       InscripcionVerano.find({ createdAt: { $gte: inicio, $lt: fin } }).lean(),
       Gasto.find({
@@ -383,7 +384,7 @@ router.get("/rentabilidad-global", async (req, res) => {
       }).lean(),
       // La fecha contable es la fecha efectiva del pago. createdAt solo indica captura.
       PagoProfesor.find({
-        fecha: { $gte: inicio, $lt: fin },
+        fecha: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin },
         activo: { $ne: false },
       }).lean(),
       Profesor.find().lean(),
@@ -468,10 +469,11 @@ router.get("/utilidad-mensual", async (req, res) => {
     for (let mes = 1; mes <= 12; mes++) {
       const { inicio, fin } = getRangoFechasMexico(anio, mes);
       const rangoGastos = rangoMesCalendario(anio, mes);
+      const rangoPagos = rangoMesCalendario(anio, mes);
       const mesLabel = MESES_LABEL[mes - 1];
 
       const [abonos, inscripcionesVerano, gastos, pagosProfesores] = await Promise.all([
-        Abono.find({ fechaAbono: { $gte: inicio, $lt: fin } }).lean(),
+        Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
         // createdAt es la fecha efectiva de recepción del pago de verano.
         InscripcionVerano.find({ createdAt: { $gte: inicio, $lt: fin } }).lean(),
         Gasto.find({
@@ -482,7 +484,7 @@ router.get("/utilidad-mensual", async (req, res) => {
         }).lean(),
         // No usar createdAt: la captura tardía no cambia el mes del pago.
         PagoProfesor.find({
-          fecha: { $gte: inicio, $lt: fin },
+          fecha: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin },
           activo: { $ne: false },
         }).lean(),
       ]);
