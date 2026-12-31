@@ -35,7 +35,7 @@ function fechaPagoConDia(fechaOriginal, dia) {
   return new Date(Date.UTC(anio, mes, Math.min(dia, ultimoDia)));
 }
 
-async function actualizarInscripcion(id, payload) {
+async function actualizarInscripcion(id, payload, usuario = "admin") {
   const inscripcion = await Inscripcion.findById(id);
   if (!inscripcion) throw new Error("Inscripción no encontrada.");
 
@@ -106,6 +106,17 @@ async function actualizarInscripcion(id, payload) {
     }
   }
 
+  if (payload.correcto !== undefined) {
+    if (typeof payload.correcto !== "boolean") {
+      throw new Error("El indicador de revisión debe ser verdadero o falso.");
+    }
+    if (payload.correcto !== inscripcion.correcto) {
+      cambios.correcto = { old: Boolean(inscripcion.correcto), new: payload.correcto };
+      inscripcion.correcto = payload.correcto;
+      cambiosAplicados.correcto = payload.correcto;
+    }
+  }
+
   if (Object.keys(cambios).length === 0) {
     return { ok: true, id, mensaje: "Sin cambios." };
   }
@@ -146,7 +157,7 @@ async function actualizarInscripcion(id, payload) {
   inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
   inscripcion.historialModificaciones.push({
     fecha: new Date(),
-    usuario: "admin",
+    usuario,
     cambios,
   });
   await inscripcion.save();
@@ -202,7 +213,7 @@ router.get("/inscripciones", async (req, res) => {
 // PATCH /admin/inscripciones/:id — edición individual.
 router.patch("/inscripciones/:id", async (req, res) => {
   try {
-    const resultado = await actualizarInscripcion(req.params.id, req.body || {});
+    const resultado = await actualizarInscripcion(req.params.id, req.body || {}, req.user?.usuario || "admin");
     res.json(resultado);
   } catch (error) {
     const status = error.message === "Inscripción no encontrada." ? 404 : 400;
@@ -227,7 +238,7 @@ router.post("/inscripciones/actualizar-multiples", async (req, res) => {
       continue;
     }
     try {
-      resultados.push(await actualizarInscripcion(update.id, update));
+      resultados.push(await actualizarInscripcion(update.id, update, req.user?.usuario || "admin"));
     } catch (error) {
       resultados.push({ id: update.id, ok: false, error: error.message });
     }
