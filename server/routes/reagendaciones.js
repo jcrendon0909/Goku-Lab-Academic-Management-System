@@ -71,12 +71,13 @@ async function cancelarReagendacion(reagendacion, req) {
       fechaCalendarioMexico(reagendacion.fechaHoraNueva)
     );
     const rangoDestino = rangoDiaCalendario(fechaDestinoDia);
+    const idGrupoDestino = reagendacion.idGrupoNuevo || reagendacion.idGrupoOrigen;
     const comentarioDestino = reagendacion.fechaHoraOriginal
       ? "Reagendado desde " + formatearFechaHoraMexico(reagendacion.fechaHoraOriginal)
       : "Clase reagendada";
     const asistenciaDestino = await Asistencia.findOne({
       idAlumno: reagendacion.idAlumno,
-      idGrupo: reagendacion.idGrupoNuevo,
+      idGrupo: idGrupoDestino,
       fecha: { $gte: rangoDestino.inicio, $lt: rangoDestino.fin },
       $or: [
         { idReagendacion },
