@@ -251,13 +251,13 @@ export function CalendarioProfesor() {
   };
 
   const handleEliminarReagendacion = async (classData: any) => {
-    if (!confirm('¿Eliminar esta reagendación temporal?')) return;
+    if (!confirm('¿Cancelar esta reagendación temporal? Se conservará el historial y se restaurará la asistencia original cuando sea posible.')) return;
     try {
       const res = await apiFetch(`/reagendaciones/${classData.id}`, {
         method: 'DELETE',
       });
-      if (!res.ok) throw new Error('Error al eliminar reagendación');
-      toast.success('Reagendación eliminada');
+      if (!res.ok) throw new Error('Error al cancelar reagendación');
+      toast.success('Reagendación cancelada');
       await cargarClases();
     } catch (error: any) {
       toast.error(error.message || 'Error al eliminar reagendación');
