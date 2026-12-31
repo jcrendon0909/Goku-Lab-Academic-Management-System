@@ -57,7 +57,7 @@ router.get("/", async (req, res) => {
           pipeline: [
             {
               $match: {
-                $expr: { $eq: ["$idAlumno", "$idAlumno"] },
+                $expr: { $eq: ["$idAlumno", "$$idAlumno"] },
                 estatus: "Activa",
                 ...(gruposPermitidos !== null ? { grupoId: { $in: gruposPermitidos } } : {}),
               }
