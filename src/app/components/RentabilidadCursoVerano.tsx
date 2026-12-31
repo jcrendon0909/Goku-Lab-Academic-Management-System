@@ -176,7 +176,6 @@ export function RentabilidadCursoVerano() {
                       <th className="px-4 py-2 text-left">Profesor</th>
                       <th className="px-4 py-2 text-left">Días</th>
                       <th className="px-4 py-2 text-left">Horas/día</th>
-                      
                       <th className="px-4 py-2 text-left">Semanas</th>
                       <th className="px-4 py-2 text-left">Horas programadas</th>
                     </tr>
@@ -187,7 +186,6 @@ export function RentabilidadCursoVerano() {
                         <td className="px-4 py-2">{asig.profesor}</td>
                         <td className="px-4 py-2">{asig.dias.join(', ')}</td>
                         <td className="px-4 py-2">{asig.horasPorDia}</td>
-                        
                         <td className="px-4 py-2">{asig.semanas}</td>
                         <td className="px-4 py-2">{asig.horasProgramadas} h</td>
                       </tr>
