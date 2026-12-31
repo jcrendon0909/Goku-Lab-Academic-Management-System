@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
+import { fechaHoyMexico } from '../../utils/fechas';
 import BackgroundVideo from './BackgroundVideo';
 import { ArrowLeft, Save, X, Sun } from 'lucide-react';
 
@@ -32,7 +33,7 @@ export function CursoVeranoForm() {
   const { register, handleSubmit, reset, formState: { errors } } = useForm<CursoVeranoFormData>({
     defaultValues: {
       modalidad: 'verano',
-      año: new Date().getFullYear(),
+      año: Number(fechaHoyMexico().slice(0, 4)),
       fechaInicio: '',
       fechaFin: '',
       descripcion: '',
