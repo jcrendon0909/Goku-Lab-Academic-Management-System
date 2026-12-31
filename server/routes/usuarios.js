@@ -1,9 +1,13 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Usuario from "../models/Usuario.js";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 
 const router = express.Router();
+
+// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
+router.use(requireRole("admin"));
 
 // GET /api/usuarios - Obtener todos los usuarios (sin datos sensibles)
 router.get("/", async (req, res) => {
