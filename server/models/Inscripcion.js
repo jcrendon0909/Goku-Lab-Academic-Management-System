@@ -11,6 +11,7 @@ const inscripcionSchema = new mongoose.Schema(
     diaPago: { type: Number, required: true, min: 1, max: 31 },
     fechaInicioPago: { type: Date, required: true },
     comentarios: { type: String, default: "" },
+    correcto: { type: Boolean, default: false },
     fechaInscripcion: { type: Date, default: fechaHoyCalendarioMexicoDate },
     estatus: {
       type: String,
