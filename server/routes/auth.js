@@ -8,17 +8,29 @@ import { enviarCorreoReset } from '../utils/email.js';
 
 const router = express.Router();
 
+function escaparRegex(valor) {
+    const especiales = new Set([".", "*", "+", "?", "^", "$", "{", "}", "(", ")", "|", "[", "]", "\\"]);
+    return String(valor).split("").map((caracter) =>
+        especiales.has(caracter) ? "\\" + caracter : caracter
+    ).join("");
+}
+
+
 // ===== LOGIN =====
 router.post('/login', async (req, res) => {
     try {
         const { usuario, password } = req.body;
+        const usuarioNormalizado = String(usuario || "").trim();
+        if (!usuarioNormalizado || typeof password !== "string" || !password) {
+            return res.status(400).json({ error: "Usuario y contraseña son obligatorios." });
+        }
 
         const user = await Usuario.findOne({
-            usuario: { $regex: new RegExp(`^${usuario.trim()}$`, 'i') }
+            usuario: { $regex: new RegExp("^" + escaparRegex(usuarioNormalizado) + "$", "i") }
         });
 
-        if (!user) {
-            return res.status(401).json({ error: "El usuario no existe en Goku Lab" });
+        if (!user || user.activo === false) {
+            return res.status(401).json({ error: "Usuario o contraseña incorrectos" });
         }
 
         const passwordCorrecto = await bcrypt.compare(password, user.password);
@@ -58,12 +70,18 @@ router.post('/forgot-password', async (req, res) => {
             return res.status(400).json({ error: "El usuario es obligatorio" });
         }
 
+        const usuarioNormalizado = String(usuario).trim();
         const user = await Usuario.findOne({
-            usuario: { $regex: new RegExp(`^${usuario.trim()}$`, 'i') }
+            usuario: { $regex: new RegExp("^" + escaparRegex(usuarioNormalizado) + "$", "i") },
+            activo: { $ne: false },
         });
 
+        // Respuesta genérica para evitar revelar si una cuenta existe.
         if (!user) {
-            return res.status(404).json({ error: "Usuario no encontrado" });
+            return res.json({
+                ok: true,
+                mensaje: "Si la cuenta existe, recibirás instrucciones para restablecer la contraseña.",
+            });
         }
 
         // Generar token aleatorio
@@ -79,7 +97,7 @@ router.post('/forgot-password', async (req, res) => {
 
         res.json({
             ok: true,
-            mensaje: "Correo de recuperación enviado (revisa tu bandeja de entrada)"
+            mensaje: "Si la cuenta existe, recibirás instrucciones para restablecer la contraseña."
         });
     } catch (error) {
         console.error('Error en forgot-password:', error);
