@@ -247,6 +247,12 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
     if (comentarios !== undefined && comentarios !== inscripcion.comentarios) {
       cambios.comentarios = comentarios;
     }
+    if (montoMensualidad !== undefined && (!Number.isFinite(Number(montoMensualidad)) || Number(montoMensualidad) < 0)) {
+      return res.status(400).json({ error: "La mensualidad debe ser un número mayor o igual a cero." });
+    }
+    if (diaPago !== undefined && (!Number.isInteger(Number(diaPago)) || Number(diaPago) < 1 || Number(diaPago) > 31)) {
+      return res.status(400).json({ error: "El día de pago debe ser un entero entre 1 y 31." });
+    }
     if (
       montoMensualidad !== undefined &&
       Number(montoMensualidad) !== inscripcion.montoMensualidad
@@ -269,6 +275,12 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
         return res.status(400).json({ error: "Fecha de inicio de pago inválida" });
       }
       if (fechaNueva.getTime() !== fechaActual?.getTime()) {
+        const cargosExistentes = await Pago.countDocuments({ idAlumno, grupoId });
+        if (cargosExistentes > 0) {
+          return res.status(409).json({
+            error: "No se puede cambiar la fecha base porque ya existen cargos. Los cargos y abonos se conservan; modifica el vencimiento de cada cargo futuro desde el control de pagos.",
+          });
+        }
         cambios.fechaInicioPago = fechaNueva;
         historial.push({
           campo: "fechaInicioPago",
@@ -277,9 +289,10 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
         });
       }
     }
-    if (estatus && estatus !== inscripcion.estatus) {
-      cambios.estatus = estatus;
-      historial.push({ campo: "estatus", de: inscripcion.estatus, a: estatus });
+    if (estatus !== undefined && estatus !== inscripcion.estatus) {
+      return res.status(400).json({
+        error: "El estatus se cambia mediante las acciones Dar de baja o Finalizar curso para conservar el historial.",
+      });
     }
 
     if (Object.keys(cambios).length === 0) {
@@ -320,12 +333,16 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
       cambios.montoMensualidad !== undefined ||
       cambios.diaPago !== undefined
     ) {
-      // Actualizar pagos pendientes/parciales sin regenerar
+      // Solo cargos futuros pendientes y sin abonos: no alterar pagos parciales ni históricos.
+      const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+      const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId });
       const pagosAfectados = await Pago.find({
         idAlumno,
         grupoId,
-        estatus: { $in: ["Pendiente", "Parcial"] },
+        estatus: "Pendiente",
         activo: true,
+        fechaInicioPago: { $gt: hoy },
+        pagoId: { $nin: pagosConAbonos },
       });
 
       for (const pago of pagosAfectados) {
@@ -339,6 +356,7 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
           const mes = mesActual.getUTCMonth();
           const ultimoDiaMes = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
           const diaReal = Math.min(nuevoDia, ultimoDiaMes);
+          pago.diaPago = nuevoDia;
           pago.fechaInicioPago = new Date(Date.UTC(anio, mes, diaReal));
         }
         await pago.save();
@@ -364,7 +382,7 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
 // ============================================================
 // DELETE – Dar de baja la inscripción sin borrar el historial financiero.
 // El modo "full" queda bloqueado: los cargos y abonos son registros contables.
-router.delete("/:idAlumno/:grupoId", async (req, res) => {
+router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno, grupoId } = req.params;
     if (req.query.mode === "full") {
