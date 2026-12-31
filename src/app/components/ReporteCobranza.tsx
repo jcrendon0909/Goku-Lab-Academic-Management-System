@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
-import * as XLSX from 'xlsx';
 import BackgroundVideo from './BackgroundVideo';
 import { fechaCalendarioDesdeInstant, formatearFechaDisplay } from '../../utils/fechas';
 
@@ -107,7 +106,7 @@ export function ReporteCobranza() {
     });
   };
 
-  const exportarExcel = () => {
+  const exportarCsv = () => {
     const data = abonosOrdenados.map(a => ({
       Fecha: formatearFechaDisplay(fechaCalendarioDesdeInstant(a.fecha)),
       Estudiante: a.estudiante,
@@ -122,10 +121,34 @@ export function ReporteCobranza() {
       Estatus: a.estatus || '',
       Notas: a.notas || '',
     }));
-    const ws = XLSX.utils.json_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Cobranza');
-    XLSX.writeFile(wb, `Reporte_Cobranza_${fechaHoyMexico()}.xlsx`);
+
+    if (!data.length) {
+      toast.info("No hay movimientos para exportar.");
+      return;
+    }
+
+    const encabezados = Object.keys(data[0]);
+    const escaparCsv = (valor: unknown) =>
+      '"' + String(valor ?? '').replace(/"/g, '""') + '"';
+    const filas = [
+      encabezados,
+      ...data.map(fila => encabezados.map(encabezado => fila[encabezado as keyof typeof fila])),
+    ];
+    const contenidoCsv = filas
+      .map(fila => fila.map(escaparCsv).join(","))
+      .join("\r\n");
+
+    const blob = new Blob(["\\uFEFF", contenidoCsv], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = `Reporte_Cobranza_${fechaHoyMexico()}.csv`;
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
+    URL.revokeObjectURL(url);
   };
 
   const limpiarFiltros = () => {
@@ -313,10 +336,10 @@ export function ReporteCobranza() {
                 <span>↺</span> Limpiar
               </button>
               <button
-                onClick={exportarExcel}
+                onClick={exportarCsv}
                 className="px-4 py-1.5 bg-gradient-to-r from-emerald-500 to-green-600 text-white rounded-full text-sm font-bold hover:scale-105 transition-all shadow-lg hover:shadow-xl flex items-center gap-1.5"
               >
-                <span>📊</span> Exportar Excel
+                <span>📊</span> Descargar CSV para Excel
               </button>
             </div>
           </div>
