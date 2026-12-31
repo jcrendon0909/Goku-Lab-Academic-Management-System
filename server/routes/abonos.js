@@ -411,19 +411,30 @@ router.post("/", async (req, res) => {
 router.put("/:abonoId", async (req, res) => {
   try {
     const { abonoId } = req.params;
-    const { montoAbono, fechaAbono, metodoAbono, notas } = req.body;
+    const { montoAbono, fechaAbono, metodoAbono, notas } = req.body || {};
 
     const abono = await Abono.findOne({ abonoId, activo: { $ne: false } });
     if (!abono) {
       return res.status(404).json({ error: "Abono no encontrado" });
     }
 
+    const pago = await Pago.findOne({ pagoId: abono.pagoId });
+    if (pago?.tipoPago === "adelantado") {
+      return res.status(409).json({
+        error: "La edición de abonos de anticipo requiere una conciliación específica. El movimiento se conservó sin cambios.",
+      });
+    }
+
+    const cambios = {};
     if (montoAbono !== undefined) {
       const monto = Number(montoAbono);
-      if (isNaN(monto) || monto < 0) {
+      if (!Number.isFinite(monto) || monto < 0) {
         return res.status(400).json({ error: "Monto inválido" });
       }
-      abono.montoAbono = monto;
+      if (monto !== abono.montoAbono) {
+        cambios.montoAbono = { old: abono.montoAbono, new: monto };
+        abono.montoAbono = monto;
+      }
     }
 
     if (fechaAbono !== undefined) {
@@ -431,27 +442,47 @@ router.put("/:abonoId", async (req, res) => {
       if (!fecha || isNaN(fecha.getTime())) {
         return res.status(400).json({ error: "Fecha inválida" });
       }
-      abono.fechaAbono = fecha;
+      if (fecha.getTime() !== new Date(abono.fechaAbono).getTime()) {
+        cambios.fechaAbono = { old: abono.fechaAbono, new: fecha };
+        abono.fechaAbono = fecha;
+      }
     }
 
     if (metodoAbono !== undefined) {
-      abono.metodoAbono = String(metodoAbono).trim() || "Efectivo";
+      const metodo = String(metodoAbono).trim() || "Efectivo";
+      if (metodo !== abono.metodoAbono) {
+        cambios.metodoAbono = { old: abono.metodoAbono, new: metodo };
+        abono.metodoAbono = metodo;
+      }
     }
 
     if (notas !== undefined) {
-      abono.notas = String(notas).trim();
+      const nuevasNotas = String(notas).trim();
+      if (nuevasNotas !== abono.notas) {
+        cambios.notas = { old: abono.notas, new: nuevasNotas };
+        abono.notas = nuevasNotas;
+      }
     }
 
+    if (Object.keys(cambios).length === 0) {
+      return res.json({ ok: true, message: "Sin cambios", abono });
+    }
+
+    abono.historialModificaciones = abono.historialModificaciones || [];
+    abono.historialModificaciones.push({
+      fecha: new Date(),
+      usuario: req.user?.usuario || "admin",
+      cambios,
+    });
     await abono.save();
 
     const resultado = await recalcularPagoDesdeAbonos(abono.pagoId);
-
     cache.flushAll();
 
-    console.log(`✏️ Abono editado: ${abonoId} | pagoId: ${abono.pagoId}`);
-
+    console.log("✏️ Abono editado: " + abonoId + " | pagoId: " + abono.pagoId);
     res.json({
-      message: "Abono actualizado",
+      ok: true,
+      message: "Abono actualizado con historial de modificaciones.",
       abono,
       recalculo: resultado,
     });
