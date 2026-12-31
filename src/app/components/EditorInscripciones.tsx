@@ -82,8 +82,9 @@ export function EditorInscripciones() {
           comentarios: cambios.comentarios,
         }),
       });
-      if (!res.ok) throw new Error('Error al actualizar');
-      toast.success('✅ Actualizado');
+      const resultado = await res.json();
+      if (!res.ok) throw new Error(resultado.error || 'Error al actualizar');
+      toast.success(resultado.mensaje || '✅ Actualizado');
       setEditando(prev => {
         const newState = { ...prev };
         delete newState[id];
@@ -120,9 +121,27 @@ export function EditorInscripciones() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ updates }),
       });
-      if (!res.ok) throw new Error('Error al actualizar');
-      toast.success(`✅ ${updates.length} inscripciones actualizadas`);
-      setEditando({});
+      const resultado = await res.json();
+      if (!res.ok) throw new Error(resultado.error || 'Error al actualizar');
+
+      const exitosos = new Set(
+        (resultado.resultados || []).filter((item: any) => item.ok).map((item: any) => item.id)
+      );
+      setEditando(prev => {
+        const pendientes = { ...prev };
+        exitosos.forEach(id => delete pendientes[id]);
+        return pendientes;
+      });
+
+      if (resultado.fallidos > 0) {
+        const errores = (resultado.resultados || [])
+          .filter((item: any) => !item.ok)
+          .map((item: any) => `${item.id || 'Registro'}: ${item.error}`)
+          .join(' · ');
+        toast.error(`${resultado.mensaje} ${errores}`);
+      } else {
+        toast.success(resultado.mensaje || `✅ ${exitosos.size} inscripciones actualizadas`);
+      }
       cargarDatos();
     } catch (error: any) {
       toast.error(error.message);
