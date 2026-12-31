@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, User, Trash2, Plus, Calendar, Clock, Users, UserPlus } from 'lucide-react';
 import { AsignacionProfesorVeranoForm } from './AsignacionProfesorVeranoForm';
 import { InscripcionVeranoForm } from './InscripcionVeranoForm';
-import { formatearFechaDisplay } from '../../utils/fechas';
+import { formatearFechaDisplay, fechaHoyMexico } from '../../utils/fechas';
 
 interface Asignacion {
   _id: string;
@@ -69,7 +69,7 @@ export function CursoVeranoDetalle() {
   const [asignacionEditando, setAsignacionEditando] = useState<Asignacion | null>(null);
   const [mostrarPagosId, setMostrarPagosId] = useState<string | null>(null);
   const [pagoMonto, setPagoMonto] = useState('');
-  const [pagoFecha, setPagoFecha] = useState(new Date().toISOString().slice(0, 10));
+  const [pagoFecha, setPagoFecha] = useState(fechaHoyMexico());
   const [pagoMetodo, setPagoMetodo] = useState('Efectivo');
   const [pagoReferencia, setPagoReferencia] = useState('');
   const [pagoNotas, setPagoNotas] = useState('');
@@ -453,15 +453,16 @@ export function CursoVeranoDetalle() {
                           </td>
                           <td className="px-4 py-2 text-sm">
                             {esEditando ? (
-                              <input
-                                type="number"
-                                value={formularioInscripcion.montoPago}
-                                onChange={(e) => setFormularioInscripcion({...formularioInscripcion, montoPago: Number(e.target.value)})}
-                                className="border rounded px-2 py-1 w-24 text-sm"
-                                disabled={ins.usaHistorialPagos}
-                                title={ins.usaHistorialPagos ? "Edita los importes desde Historial de pagos" : ""}
-                              />
-                              <input
+                              <>
+                                <input
+                                  type="number"
+                                  value={formularioInscripcion.montoPago}
+                                  onChange={(e) => setFormularioInscripcion({...formularioInscripcion, montoPago: Number(e.target.value)})}
+                                  className="border rounded px-2 py-1 w-24 text-sm"
+                                  disabled={ins.usaHistorialPagos}
+                                  title={ins.usaHistorialPagos ? "Edita los importes desde Historial de pagos" : ""}
+                                />
+                                <input
                                 type="number"
                                 min="0"
                                 step="0.01"
@@ -469,7 +470,8 @@ export function CursoVeranoDetalle() {
                                 value={formularioInscripcion.montoTotal}
                                 onChange={(e) => setFormularioInscripcion({...formularioInscripcion, montoTotal: e.target.value})}
                                 className="mt-1 border rounded px-2 py-1 w-32 text-xs"
-                              />
+                                />
+                              </>
                             ) : (
                               <>
                                 <span className="text-gray-700 font-semibold">${Number(ins.totalPagado ?? ins.montoPago).toFixed(2)}</span>
@@ -481,7 +483,7 @@ export function CursoVeranoDetalle() {
                             {esEditando ? (
                               <input type="date" value={formularioInscripcion.fechaPago} onChange={(e) => setFormularioInscripcion({...formularioInscripcion, fechaPago: e.target.value})} className="border rounded px-2 py-1 text-sm" disabled={ins.usaHistorialPagos} title={ins.usaHistorialPagos ? "Edita las fechas desde Historial de pagos" : ""} />
                             ) : (
-                              <span className="text-gray-600">{formatFechaLocal(ins.fechaPago || ins.createdAt || '')}</span>
+                              <span className="text-gray-600">{ins.usaHistorialPagos ? 'Ver historial de pagos' : formatFechaLocal(ins.fechaPago || ins.createdAt || '')}</span>
                             )}
                           </td>
                           <td className="px-4 py-2 text-sm">
@@ -552,7 +554,9 @@ export function CursoVeranoDetalle() {
                                 </button>
                                 <button
                                   onClick={() => eliminarInscripcion(ins._id)}
-                                  className="text-red-600 hover:text-red-800 transition"
+                                  disabled={ins.usaHistorialPagos || (ins.pagos?.length || 0) > 0}
+                                  title={ins.usaHistorialPagos || (ins.pagos?.length || 0) > 0 ? "No se puede eliminar una inscripción con historial de pagos" : "Eliminar inscripción"}
+                                  className="text-red-600 hover:text-red-800 transition disabled:opacity-30 disabled:cursor-not-allowed"
                                 >
                                   <Trash2 className="h-4 w-4 inline" />
                                 </button>
