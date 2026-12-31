@@ -1,9 +1,13 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Gasto from "../models/Gasto.js";
 import { MESES_LABEL, mesAnioDesdeFecha } from "../utils/periodos.js";
 import { parseFechaCalendario, rangoMesCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
+
+// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
+router.use(requireRole("admin"));
 
 // ============================================================
 // GET /gastos — Lista con filtros (excluye eliminados por defecto)
