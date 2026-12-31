@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { ClassDetailsDialog } from './ClassDetailsDialog';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
+import { fechaHoyMexico, fechaCalendarioDesdeInstant, horaMexicoDesdeInstant, diaSemanaMexicoDesdeInstant } from '../../utils/fechas';
 
 interface Clase {
   id: string;
@@ -47,8 +48,7 @@ export function CalendarioProfesor() {
 
   // Helper para obtener el día de la semana
   const obtenerDiaSemana = (fecha: Date) => {
-    const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-    return dias[fecha.getDay()];
+    return diaSemanaMexicoDesdeInstant(fecha);
   };
 
   const cargarClases = async () => {
@@ -132,11 +132,8 @@ export function CalendarioProfesor() {
             const fecha = new Date(primeraReagendacion.fechaHoraNueva);
             if (!isNaN(fecha.getTime())) {
               fechaHoraNueva = fecha;
-              const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-              diaClase = dias[fecha.getDay()] || grupo.diaClase || '';
-              const horas = String(fecha.getHours()).padStart(2, '0');
-              const minutos = String(fecha.getMinutes()).padStart(2, '0');
-              horaInicio = `${horas}:${minutos}`;
+              diaClase = diaSemanaMexicoDesdeInstant(fecha) || grupo.diaClase || '';
+              horaInicio = horaMexicoDesdeInstant(fecha);
               const duracion = grupo.duracion || '2 horas';
               let minutosDuracion = 120;
               const match = String(duracion).match(/(\d+(?:\.\d+)?)/);
@@ -144,7 +141,7 @@ export function CalendarioProfesor() {
                 minutosDuracion = parseFloat(match[1]) * 60;
               }
               const fechaFin = new Date(fecha.getTime() + minutosDuracion * 60000);
-              horaFin = `${String(fechaFin.getHours()).padStart(2, '0')}:${String(fechaFin.getMinutes()).padStart(2, '0')}`;
+              horaFin = horaMexicoDesdeInstant(fechaFin);
             }
           }
 
@@ -192,11 +189,10 @@ export function CalendarioProfesor() {
       }
 
       // ✅ FILTRAR SOLO CLASES DE HOY
-      const hoy = new Date();
-      const hoyStr = hoy.toLocaleDateString('en-CA');
+      const hoyStr = fechaHoyMexico();
       eventos = eventos.filter(e => {
         if (e.date) {
-          const fechaClase = e.date.toLocaleDateString('en-CA');
+          const fechaClase = fechaCalendarioDesdeInstant(e.date);
           return fechaClase === hoyStr;
         }
         return false;
@@ -219,7 +215,7 @@ export function CalendarioProfesor() {
   // ✅ Manejador para abrir asistencia con fecha correcta (sin desfase UTC)
   const handleAbrirAsistencia = (clase: Clase) => {
     const fecha = clase.date || new Date();
-    const fechaStr = fecha.toLocaleDateString('en-CA');
+    const fechaStr = fechaCalendarioDesdeInstant(fecha);
     navigate(`/asistencia?fecha=${fechaStr}`);
   };
 

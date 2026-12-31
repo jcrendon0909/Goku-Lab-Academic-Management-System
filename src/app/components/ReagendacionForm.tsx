@@ -5,6 +5,7 @@ import {
   getProfesores,
 } from "../../services/api";
 import { formatMexicoTimeRange } from "../../utils/dateUtils";
+import { fechaCalendarioDesdeInstant } from "../../utils/fechas";
 import { toast } from "sonner";
 
 interface ReagendacionFormProps {
@@ -19,7 +20,8 @@ function normalizar(valor: string) {
 
 function obtenerNombreDia(fechaISO: string) {
   if (!fechaISO) return "";
-  const fecha = new Date(`${fechaISO}T00:00:00`);
+  const [anio, mes, dia] = fechaISO.split("-").map(Number);
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
   const dias = [
     "Domingo",
     "Lunes",
@@ -29,7 +31,7 @@ function obtenerNombreDia(fechaISO: string) {
     "Viernes",
     "Sábado",
   ];
-  return dias[fecha.getDay()];
+  return dias[fecha.getUTCDay()];
 }
 
 export default function ReagendacionForm({
@@ -146,20 +148,10 @@ export default function ReagendacionForm({
           .replace(/\s+/g, "_")
           .replace(/[^A-Za-z0-9_\-]/g, "");
 
-      // Construir fechas en formato ISO con zona horaria local
-      const crearFechaLocal = (d: Date, horaStr: string) => {
-        const [h = 0, m = 0] = horaStr.split(":").map(Number);
-        const fecha = new Date(d);
-        fecha.setHours(h, m, 0, 0);
-        return fecha; // Devuelve objeto Date, no string
-      };
-
+      // Enviar horas civiles sin offset: el backend las interpreta explícitamente como CDMX.
       const fechaOriginal = data.clase?.date ? new Date(data.clase.date) : new Date();
+      const fechaOriginalMexico = fechaCalendarioDesdeInstant(fechaOriginal);
       const horaClaseOrigen = String(data.clase?.startTime || "00:00").trim();
-      const fechaOriginalDate = crearFechaLocal(fechaOriginal, horaClaseOrigen);
-
-      const [anio, mes, dia] = fecha.split("-").map(Number);
-      const fechaNuevaDate = crearFechaLocal(new Date(anio, mes - 1, dia), hora);
 
       const payload = {
         idAlumno: data.alumno.idAlumno,
@@ -171,8 +163,8 @@ export default function ReagendacionForm({
         profesorNuevo: profesorFinal,
         idProfesorOriginal: idProfesorOriginal,
         idProfesorNuevo: idProfesorFinal,
-        fechaHoraOriginal: fechaOriginalDate.toISOString(),
-        fechaHoraNueva: fechaNuevaDate.toISOString(),
+        fechaHoraOriginal: `${fechaOriginalMexico}T${horaClaseOrigen}:00`,
+        fechaHoraNueva: `${fecha}T${hora}:00`,
         duracion: duracion,
         modalidad: modalidad,
         tipoReagendacion: tipoReagendacion,

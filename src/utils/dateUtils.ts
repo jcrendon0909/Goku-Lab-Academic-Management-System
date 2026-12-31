@@ -24,8 +24,7 @@ export function addDurationToIso(isoString: string, durationStr: string): string
   if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) return isoString;
   const [hours, minutes] = parts;
   const date = new Date(isoString);
-  date.setHours(date.getHours() + hours);
-  date.setMinutes(date.getMinutes() + minutes);
+  date.setTime(date.getTime() + (hours * 60 + minutes) * 60_000);
   return date.toISOString();
 }
 
