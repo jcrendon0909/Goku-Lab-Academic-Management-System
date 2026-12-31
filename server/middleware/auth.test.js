@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import jwt from "jsonwebtoken";
+import Usuario from "../models/Usuario.js";
 import { verifyToken, requireRole } from "./auth.js";
 
 const SECRET = "test-only-gokulab-jwt-secret";
@@ -22,39 +23,69 @@ function mockResponse() {
   };
 }
 
-test("verifyToken rechaza solicitudes sin Bearer token", () => {
+test("verifyToken rechaza solicitudes sin Bearer token", async () => {
   const req = { headers: {} };
   const res = mockResponse();
   let nextCalled = false;
 
-  verifyToken(req, res, () => { nextCalled = true; });
+  await verifyToken(req, res, () => { nextCalled = true; });
 
   assert.equal(res.statusCode, 401);
   assert.equal(nextCalled, false);
 });
 
-test("verifyToken rechaza tokens inválidos", () => {
+test("verifyToken rechaza tokens inválidos", async () => {
   const req = { headers: { authorization: "Bearer token-invalido" } };
   const res = mockResponse();
   let nextCalled = false;
 
-  verifyToken(req, res, () => { nextCalled = true; });
+  await verifyToken(req, res, () => { nextCalled = true; });
 
   assert.equal(res.statusCode, 401);
   assert.equal(nextCalled, false);
 });
 
-test("verifyToken valida y adjunta el usuario al request", () => {
-  const token = jwt.sign({ id: "usuario-test", rol: "admin", usuario: "admin-test" }, SECRET);
-  const req = { headers: { authorization: "Bearer " + token } };
-  const res = mockResponse();
-  let nextCalled = false;
+test("verifyToken valida el JWT y carga el rol vigente desde la cuenta", async () => {
+  const originalFindById = Usuario.findById;
+  Usuario.findById = () => ({
+    select: async () => ({ rol: "admin", activo: true }),
+  });
 
-  verifyToken(req, res, () => { nextCalled = true; });
+  try {
+    const token = jwt.sign({ id: "usuario-test", rol: "profesor", usuario: "admin-test" }, SECRET);
+    const req = { headers: { authorization: "Bearer " + token } };
+    const res = mockResponse();
+    let nextCalled = false;
 
-  assert.equal(nextCalled, true);
-  assert.equal(req.user.rol, "admin");
-  assert.equal(req.user.usuario, "admin-test");
+    await verifyToken(req, res, () => { nextCalled = true; });
+
+    assert.equal(nextCalled, true);
+    assert.equal(req.user.rol, "admin");
+    assert.equal(req.user.usuario, "admin-test");
+  } finally {
+    Usuario.findById = originalFindById;
+  }
+});
+
+test("verifyToken revoca el acceso de cuentas inactivas", async () => {
+  const originalFindById = Usuario.findById;
+  Usuario.findById = () => ({
+    select: async () => ({ rol: "profesor", activo: false }),
+  });
+
+  try {
+    const token = jwt.sign({ id: "usuario-test", rol: "profesor" }, SECRET);
+    const req = { headers: { authorization: "Bearer " + token } };
+    const res = mockResponse();
+    let nextCalled = false;
+
+    await verifyToken(req, res, () => { nextCalled = true; });
+
+    assert.equal(res.statusCode, 401);
+    assert.equal(nextCalled, false);
+  } finally {
+    Usuario.findById = originalFindById;
+  }
 });
 
 test("requireRole permite el rol autorizado y rechaza otros roles", () => {
