@@ -149,7 +149,7 @@ router.delete("/:idAlumno", requireRole("admin"), async (req, res) => {
     const { idAlumno } = req.params;
     const activas = await Inscripcion.countDocuments({
       idAlumno,
-      estatus: { $in: ["Activa", "activa", "ACTIVA"] },
+      estatus: { $in: ["Activa", "activa", "ACTIVA", "Inactiva", "inactiva"] },
     });
     if (activas > 0) {
       return res.status(409).json({
@@ -192,7 +192,7 @@ router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => 
 
     const inscripcionesActivas = await Inscripcion.find({
       idAlumno,
-      estatus: { $in: ["Activa", "activa", "ACTIVA"] },
+      estatus: { $in: ["Activa", "activa", "ACTIVA", "Inactiva", "inactiva"] },
     });
 
     let pagosFuturosCancelados = 0;
@@ -206,7 +206,7 @@ router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => 
         fecha: new Date(),
         usuario: req.user?.usuario || "admin",
         cambios: {
-          estatus: { de: "Activa", a: "Baja" },
+          estatus: { de: inscripcion.estatus, a: "Baja" },
           fechaBaja: fechaEfectiva,
           motivoBaja: motivo,
         },
