@@ -127,6 +127,7 @@ async function actualizarInscripcion(id, payload, usuario = "admin") {
   const pagosConAbonos = await Abono.distinct("pagoId", {
     idAlumno: inscripcion.idAlumno,
     grupoId: inscripcion.grupoId,
+    activo: { $ne: false },
   });
   const pagosFuturos = await Pago.find({
     idAlumno: inscripcion.idAlumno,
