@@ -2,6 +2,7 @@ import express from "express";
 import { requireRole } from "../middleware/auth.js";
 import Pago from "../models/Pago.js";
 import Inscripcion from "../models/Inscripcion.js";
+import Abono from "../models/Abono.js";
 import Grupo from "../models/Grupo.js";
 import { crearPagoId } from "../utils/pagos.js";
 import cache from "../utils/cache.js";
@@ -16,16 +17,77 @@ router.use(requireRole("admin"));
 // SINCRONIZACIÓN BÁSICA (se mantiene por compatibilidad)
 // ============================================================
 export async function sincronizarPagosDesdeInscripciones() {
-  const inscripciones = await Inscripcion.find({
-    estatus: { $in: ["Activa", "activa", "ACTIVA"] },
-  }).lean();
-
-  if (!inscripciones.length) return { inscripciones: 0, cargosNuevos: 0 };
-
-  const [grupos, fechaHoy] = await Promise.all([
-    Grupo.find().lean(),
+  const [inscripcionesActivas, inscripcionesCerradas, fechaHoy] = await Promise.all([
+    Inscripcion.find({ estatus: { $in: ["Activa", "activa", "ACTIVA"] } }).lean(),
+    Inscripcion.find({ estatus: { $in: ["Baja", "baja", "Finalizada", "finalizada"] } }).lean(),
     Promise.resolve(parseFechaCalendario(fechaHoyCalendarioMexico())),
   ]);
+
+  // Reconciliar cargos futuros de inscripciones cerradas, sin tocar movimientos con abonos.
+  const idsAlumnosCerrados = [...new Set(
+    inscripcionesCerradas.map((inscripcion) => inscripcion.idAlumno).filter(Boolean)
+  )];
+  const abonosCerrados = idsAlumnosCerrados.length
+    ? await Abono.find({
+        idAlumno: { $in: idsAlumnosCerrados },
+        activo: { $ne: false },
+      }).select("idAlumno grupoId pagoId").lean()
+    : [];
+  const abonosPorInscripcion = new Map();
+  for (const abono of abonosCerrados) {
+    const clave = String(abono.idAlumno) + "|" + String(abono.grupoId);
+    if (!abonosPorInscripcion.has(clave)) abonosPorInscripcion.set(clave, new Set());
+    if (abono.pagoId) abonosPorInscripcion.get(clave).add(abono.pagoId);
+  }
+
+  const cancelaciones = [];
+  const fechaCancelacion = new Date();
+  for (const inscripcion of inscripcionesCerradas) {
+    const fechaCorte = parseFechaCalendario(
+      inscripcion.fechaBaja || inscripcion.fechaFin
+    );
+    const idAlumno = String(inscripcion.idAlumno || "").trim();
+    const grupoId = String(inscripcion.grupoId || inscripcion.GrupoId || "").trim();
+    if (!fechaCorte || !idAlumno || !grupoId) continue;
+
+    const clave = idAlumno + "|" + grupoId;
+    const pagosConAbonos = [...(abonosPorInscripcion.get(clave) || new Set())];
+    cancelaciones.push({
+      updateMany: {
+        filter: {
+          idAlumno,
+          grupoId,
+          activo: true,
+          estatus: "Pendiente",
+          fechaInicioPago: { $gt: fechaCorte },
+          pagoId: { $nin: pagosConAbonos },
+        },
+        update: {
+          $set: {
+            activo: false,
+            estatus: "Cancelado",
+            fechaBaja: fechaCancelacion,
+          },
+        },
+      },
+    });
+  }
+
+  let cargosCancelados = 0;
+  if (cancelaciones.length) {
+    const resultadoCancelaciones = await Pago.bulkWrite(cancelaciones, { ordered: false });
+    cargosCancelados = resultadoCancelaciones.modifiedCount || 0;
+  }
+
+  if (!inscripcionesActivas.length) {
+    return {
+      inscripciones: 0,
+      cargosNuevos: 0,
+      cargosCancelados,
+    };
+  }
+
+  const grupos = await Grupo.find().lean();
   const gruposMap = new Map();
   for (const grupo of grupos) {
     const id = String(grupo.IdGrupo || grupo.idGrupo || "").trim();
@@ -41,7 +103,7 @@ export async function sincronizarPagosDesdeInscripciones() {
   ));
   const bulkOps = [];
 
-  for (const inscripcion of inscripciones) {
+  for (const inscripcion of inscripcionesActivas) {
     const idAlumno = String(inscripcion.idAlumno || "").trim();
     const grupoId = String(inscripcion.grupoId || inscripcion.GrupoId || "").trim();
     if (!idAlumno || !grupoId) continue;
@@ -104,23 +166,29 @@ export async function sincronizarPagosDesdeInscripciones() {
     }
   }
 
-  if (!bulkOps.length) return { inscripciones: inscripciones.length, cargosNuevos: 0 };
-
-  try {
-    const resultado = await Pago.bulkWrite(bulkOps, { ordered: false });
-    const cargosNuevos = resultado.upsertedCount || 0;
-    console.log(
-      "✅ Sincronización mensual: " + cargosNuevos +
-      " cargos nuevos; " + inscripciones.length + " inscripciones activas revisadas."
-    );
-    return { inscripciones: inscripciones.length, cargosNuevos };
-  } catch (error) {
-    const errores = error.writeErrors || [];
-    const soloDuplicados = errores.length > 0 && errores.every((item) => item.code === 11000);
-    if (!soloDuplicados && error.code !== 11000) throw error;
-    console.warn("⚠️ Sincronización concurrente: algunos cargos ya existían; se conservan.");
-    return { inscripciones: inscripciones.length, cargosNuevos: 0, duplicadosConcurrentes: errores.length };
+  let cargosNuevos = 0;
+  if (bulkOps.length) {
+    try {
+      const resultado = await Pago.bulkWrite(bulkOps, { ordered: false });
+      cargosNuevos = resultado.upsertedCount || 0;
+    } catch (error) {
+      const errores = error.writeErrors || [];
+      const soloDuplicados = errores.length > 0 && errores.every((item) => item.code === 11000);
+      if (!soloDuplicados && error.code !== 11000) throw error;
+      console.warn("⚠️ Sincronización concurrente: algunos cargos ya existían; se conservan.");
+    }
   }
+
+  console.log(
+    "✅ Sincronización mensual: " + cargosNuevos +
+    " cargos nuevos, " + cargosCancelados + " cargos futuros cancelados; " +
+    inscripcionesActivas.length + " inscripciones activas revisadas."
+  );
+  return {
+    inscripciones: inscripcionesActivas.length,
+    cargosNuevos,
+    cargosCancelados,
+  };
 }
 
 // ============================================================
