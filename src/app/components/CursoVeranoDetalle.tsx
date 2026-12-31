@@ -471,7 +471,10 @@ export function CursoVeranoDetalle() {
                                 className="mt-1 border rounded px-2 py-1 w-32 text-xs"
                               />
                             ) : (
-                              <span className="text-gray-700 font-semibold">${Number(ins.totalPagado ?? ins.montoPago).toFixed(2)}</span>{ins.montoTotal !== undefined && <span className="block text-xs text-gray-500">Saldo: ${Number(ins.saldoPendiente || 0).toFixed(2)}</span>}
+                              <>
+                                <span className="text-gray-700 font-semibold">${Number(ins.totalPagado ?? ins.montoPago).toFixed(2)}</span>
+                                {ins.montoTotal !== undefined && <span className="block text-xs text-gray-500">Saldo: ${Number(ins.saldoPendiente || 0).toFixed(2)}</span>}
+                              </>
                             )}
                           </td>
                           <td className="px-4 py-2 text-sm">
