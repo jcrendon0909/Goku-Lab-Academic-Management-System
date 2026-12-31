@@ -2,7 +2,8 @@ import express from "express";
 import Pago from "../models/Pago.js";
 import Alumno from "../models/Alumno.js";
 import Gasto from "../models/Gasto.js";
-import { fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { fechaHoyCalendarioMexico, parseFechaCalendario, rangoMesCalendario } from "../utils/fechasCalendario.js";
+import { mesAnioDesdeFecha } from "../utils/periodos.js";
 
 const router = express.Router();
 
@@ -11,7 +12,14 @@ router.get("/resumen", async (req, res) => {
     try {
         const { anio = Number(fechaHoyCalendarioMexico().slice(0, 4)), mes } = req.query;
 
-        // Construir filtro de fecha para el año (y mes si se proporciona)
+        // Gastos se filtran por la fecha civil persistida, no por campos legacy derivados.
+        const anioNum = Number(anio);
+        const rangoGastos = mes
+            ? rangoMesCalendario(anioNum, Number(mes))
+            : {
+                inicio: new Date(Date.UTC(anioNum, 0, 1)),
+                fin: new Date(Date.UTC(anioNum + 1, 0, 1)),
+              };
         const filtroAnio = { anio: parseInt(anio) };
         if (mes) filtroAnio.mes = mes;
 
@@ -24,7 +32,7 @@ router.get("/resumen", async (req, res) => {
 
         // Total de Gastos
         const gastos = await Gasto.aggregate([
-            { $match: filtroAnio },
+            { $match: { fecha: { $gte: rangoGastos.inicio, $lt: rangoGastos.fin }, activo: { $ne: false } } },
             { $group: { _id: null, total: { $sum: "$monto" } } }
         ]);
 
@@ -161,9 +169,18 @@ router.get("/ingresos-por-curso", async (req, res) => {
 router.get("/gastos", async (req, res) => {
     try {
         const { mes, anio, categoria } = req.query;
-        const filtro = {};
-        if (mes) filtro.mes = mes;
-        if (anio) filtro.anio = parseInt(anio);
+        const filtro = { activo: { $ne: false } };
+        if (mes && anio) {
+            const rango = rangoMesCalendario(Number(anio), Number(mes));
+            filtro.fecha = { $gte: rango.inicio, $lt: rango.fin };
+        } else if (anio) {
+            filtro.fecha = {
+                $gte: new Date(Date.UTC(Number(anio), 0, 1)),
+                $lt: new Date(Date.UTC(Number(anio) + 1, 0, 1)),
+            };
+        } else if (mes) {
+            filtro.mes = mes;
+        }
         if (categoria) filtro.categoria = categoria;
 
         const gastos = await Gasto.find(filtro).sort({ fecha: -1 });
@@ -177,7 +194,10 @@ router.get("/gastos", async (req, res) => {
 // --- 5. (Opcional) Crear un Gasto ---
 router.post("/gastos", async (req, res) => {
     try {
-        const nuevoGasto = new Gasto(req.body);
+        const fecha = parseFechaCalendario(req.body.fecha || fechaHoyCalendarioMexico());
+        if (!fecha) return res.status(400).json({ error: "Fecha de gasto inválida" });
+        const derivado = mesAnioDesdeFecha(fecha);
+        const nuevoGasto = new Gasto({ ...req.body, fecha, mes: derivado.mes, anio: derivado.anio });
         await nuevoGasto.save();
         res.status(201).json(nuevoGasto);
     } catch (error) {
