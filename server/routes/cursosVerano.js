@@ -205,11 +205,13 @@ router.get("/:id/inscripciones", async (req, res) => {
     }
     res.json(inscripciones.map((ins) => {
       const movimientos = pagosPorInscripcion.get(String(ins._id)) || [];
-      const totalPagado = ins.usaHistorialPagos
+      const usaHistorialPagos = ins.usaHistorialPagos || movimientos.length > 0;
+      const totalPagado = usaHistorialPagos
         ? movimientos.filter((pago) => pago.activo !== false).reduce((sum, pago) => sum + (pago.montoPago || 0), 0)
         : (ins.montoPago || 0);
       return {
         ...ins,
+        usaHistorialPagos,
         pagos: movimientos,
         totalPagado,
         saldoPendiente: Number.isFinite(ins.montoTotal) ? Math.max(0, ins.montoTotal - totalPagado) : null,
@@ -345,37 +347,33 @@ router.post("/inscripciones/:inscripcionId/pagos", async (req, res) => {
     const inscripcion = await InscripcionVerano.findById(inscripcionId);
     if (!inscripcion) return res.status(404).json({ error: "Inscripción no encontrada" });
 
-    if (!inscripcion.usaHistorialPagos) {
-      if (reemplazarHistorico !== true) {
-        return res.status(409).json({ error: "Confirma la conversión del cobro histórico antes de registrar pagos separados" });
-      }
-      inscripcion.montoPagoHistoricoSnapshot = inscripcion.montoPago;
-      inscripcion.fechaPagoHistoricoSnapshot = inscripcion.fechaPago;
-      inscripcion.usaHistorialPagos = true;
-      await inscripcion.save();
+    const movimientosPrevios = await PagoExperience.countDocuments({ inscripcionId: inscripcion._id });
+    const convertirHistorico = !inscripcion.usaHistorialPagos && movimientosPrevios === 0;
+    if (convertirHistorico && reemplazarHistorico !== true) {
+      return res.status(409).json({ error: "Confirma la conversión del cobro histórico antes de registrar pagos separados" });
     }
 
-    let pago;
-    try {
-      pago = await PagoExperience.create({
-        inscripcionId: inscripcion._id,
-        idCursoVerano: inscripcion.idCursoVerano,
-        idAlumno: inscripcion.idAlumno,
-        nombreAlumno: inscripcion.nombreAlumno,
-        montoPago: monto,
-        fechaPago: fecha,
-        metodoPago: String(metodoPago || "Efectivo").trim(),
-        referencia: String(referencia || "").trim(),
-        notas: String(notas || "").trim(),
-      });
-    } catch (errorPago) {
-      if (reemplazarHistorico === true && inscripcion.usaHistorialPagos) {
-        inscripcion.usaHistorialPagos = false;
-        inscripcion.montoPagoHistoricoSnapshot = undefined;
-        inscripcion.fechaPagoHistoricoSnapshot = undefined;
-        await inscripcion.save();
+    const pago = await PagoExperience.create({
+      inscripcionId: inscripcion._id,
+      idCursoVerano: inscripcion.idCursoVerano,
+      idAlumno: inscripcion.idAlumno,
+      nombreAlumno: inscripcion.nombreAlumno,
+      montoPago: monto,
+      fechaPago: fecha,
+      metodoPago: String(metodoPago || "Efectivo").trim(),
+      referencia: String(referencia || "").trim(),
+      notas: String(notas || "").trim(),
+    });
+
+    if (!inscripcion.usaHistorialPagos) {
+      // Guardar el estado después de crear el movimiento. Los reportes también detectan
+      // la existencia del movimiento para evitar doble conteo ante una interrupción.
+      if (convertirHistorico) {
+        inscripcion.montoPagoHistoricoSnapshot = inscripcion.montoPago;
+        inscripcion.fechaPagoHistoricoSnapshot = inscripcion.fechaPago;
       }
-      throw errorPago;
+      inscripcion.usaHistorialPagos = true;
+      await inscripcion.save();
     }
     res.status(201).json(pago);
   } catch (error) {
@@ -474,17 +472,17 @@ router.get("/:id/rentabilidad", async (req, res) => {
     const inscripciones = await InscripcionVerano.find({ idCursoVerano: id }).lean();
     const idsInscripciones = inscripciones.map((ins) => ins._id);
     const pagosExperience = idsInscripciones.length
-      ? await PagoExperience.find({ inscripcionId: { $in: idsInscripciones }, activo: { $ne: false } }).lean()
+      ? await PagoExperience.find({ inscripcionId: { $in: idsInscripciones } }).lean()
       : [];
     const pagosPorInscripcion = new Map();
     for (const pago of pagosExperience) {
       const key = String(pago.inscripcionId);
-      pagosPorInscripcion.set(key, (pagosPorInscripcion.get(key) || 0) + (pago.montoPago || 0));
+      pagosPorInscripcion.set(key, (pagosPorInscripcion.get(key) || 0) + (pago.activo === false ? 0 : (pago.montoPago || 0)));
     }
 
     // Esta vista es operativa: la nómina real se registra exclusivamente en Pago Profesores.
     // No estimamos costos a partir de la asignación para evitar presentarlos como egresos contables.
-    const ingresos = inscripciones.reduce((sum, ins) => sum + (ins.usaHistorialPagos ? (pagosPorInscripcion.get(String(ins._id)) || 0) : (ins.montoPago || 0)), 0);
+    const ingresos = inscripciones.reduce((sum, ins) => sum + ((ins.usaHistorialPagos || pagosPorInscripcion.has(String(ins._id))) ? (pagosPorInscripcion.get(String(ins._id)) || 0) : (ins.montoPago || 0)), 0);
     const resumenAsignaciones = asignaciones.map(asig => {
       const dias = Array.isArray(asig.dias) ? asig.dias : [];
       return {
