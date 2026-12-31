@@ -498,24 +498,33 @@ router.patch("/:idAlumno/:grupoId/finalizar", requireRole("admin"), async (req, 
     inscripcion.fechaFin = fechaCorte;
     await inscripcion.save();
 
+    const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId });
     const pagosFuturos = await Pago.updateMany(
       {
         idAlumno,
         grupoId,
         activo: true,
+        estatus: "Pendiente",
         fechaInicioPago: { $gt: fechaCorte },
+        pagoId: { $nin: pagosConAbonos },
       },
       {
         $set: {
           activo: false,
           estatus: "Cancelado",
           fechaBaja: new Date(),
-          notas: `Curso finalizado el ${fechaCorte
-            .toISOString()
-            .slice(0, 10)}`,
+          notas: "Cargo futuro cancelado por finalización del curso el " +
+            fechaCorte.toISOString().slice(0, 10),
         },
       }
     );
+    const pagosConAbonosPendientesRevision = await Pago.countDocuments({
+      idAlumno,
+      grupoId,
+      activo: true,
+      fechaInicioPago: { $gt: fechaCorte },
+      pagoId: { $in: pagosConAbonos },
+    });
 
     await sincronizarPagosDesdeInscripciones();
     cache.flushAll();
@@ -526,6 +535,7 @@ router.patch("/:idAlumno/:grupoId/finalizar", requireRole("admin"), async (req, 
       data: {
         inscripcion,
         pagosDesactivados: pagosFuturos.modifiedCount,
+        pagosConAbonosPendientesRevision,
         fechaCorte: fechaCorte.toISOString(),
       },
     });
