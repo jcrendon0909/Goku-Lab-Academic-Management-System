@@ -179,7 +179,7 @@ export function CursosVeranoPage() {
                       className="px-3 py-1 bg-emerald-500 text-white rounded-lg text-xs font-bold hover:bg-emerald-600 transition"
                     >
                       <DollarSign className="h-3 w-3 inline mr-1" />
-                      Rentabilidad
+                      Resumen
                     </Link>
                     <Link
                       to={`/cursos-verano/${curso.idCursoVerano}/editar`}
