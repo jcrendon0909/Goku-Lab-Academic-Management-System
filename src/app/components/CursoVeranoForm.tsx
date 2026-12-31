@@ -9,7 +9,7 @@ import { ArrowLeft, Save, X, Sun } from 'lucide-react';
 
 interface CursoVeranoFormData {
   nombre: string;
-  modalidad: 'verano' | 'preverano';
+  modalidad: 'verano' | 'preverano' | 'especial';
   año: number;
   fechaInicio: string;
   fechaFin: string;
@@ -157,10 +157,10 @@ export function CursoVeranoForm() {
             </div>
             <div>
               <h1 className="text-2xl md:text-3xl font-bold text-gray-900">
-                {esEdicion ? '✏️ Editar Curso de Verano' : '☀️ Nuevo Curso de Verano'}
+                {esEdicion ? '✏️ Editar programa' : '✨ Nuevo programa'}
               </h1>
               <p className="text-sm text-gray-600">
-                {esEdicion ? 'Actualiza la información del curso' : 'Registra un nuevo curso de verano'}
+                {esEdicion ? 'Actualiza la información del programa' : 'Registra un programa corto de GōkuLab Experiences'}
               </p>
             </div>
           </div>
@@ -172,7 +172,7 @@ export function CursoVeranoForm() {
               </label>
               <input
                 {...register('nombre', { required: 'El nombre es obligatorio' })}
-                placeholder="Ej: Aventura de Verano 2026"
+                placeholder="Ej: Laboratorio creativo intensivo"
                 className="w-full border-2 border-yellow-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400 bg-white/80"
               />
               {errors.nombre && <p className="text-xs text-red-500 mt-1">{errors.nombre.message}</p>}
@@ -188,7 +188,8 @@ export function CursoVeranoForm() {
                   className="w-full border-2 border-yellow-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400 bg-white/80"
                 >
                   <option value="verano">☀️ Verano</option>
-                  <option value="preverano">🌊 Preverano</option>
+                  <option value="preverano">🌊 Pre-verano</option>
+                  <option value="especial">✨ Especial</option>
                 </select>
                 {errors.modalidad && <p className="text-xs text-red-500 mt-1">{errors.modalidad.message}</p>}
               </div>
