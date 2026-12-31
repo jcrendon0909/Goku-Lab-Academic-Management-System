@@ -226,7 +226,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
     }
 
     // 3. INGRESOS DE PROGRAMAS ESPECIALES.
-    // createdAt es la fecha efectiva de recepción del pago, confirmada por GōkuLab.
+    // La fechaPago determina el mes contable de los ingresos nuevos.
     // Las asignaciones solo distribuyen ingresos; nunca generan costos.
     const inscripcionesVeranoMes = await InscripcionVerano.find(filtroFechaCobroExperiencias(fechaInicio, fechaFin)).lean();
 
@@ -283,7 +283,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
         if (!profesor.grupos[idCursoVerano]) {
           profesor.grupos[idCursoVerano] = {
             idGrupo: idCursoVerano,
-            nombreCurso: curso?.nombre || "Curso de verano",
+            nombreCurso: curso?.nombre || "Programa especial",
             ingresosGrupo: 0,
             alumnos: new Set(),
           };
@@ -431,7 +431,7 @@ router.get("/rentabilidad-global", async (req, res) => {
 
     const fuentesIngreso = [
       { id: "regular", label: "Mensualidades Cobradas", monto: ingresosRegulares },
-      { id: "extras", label: "Cursos Extras / Eventos", monto: ingresosVerano },
+      { id: "extras", label: "GōkuLab Experiences", monto: ingresosVerano },
     ].filter((fuente) => fuente.monto > 0);
 
     const fuentesEgreso = [
