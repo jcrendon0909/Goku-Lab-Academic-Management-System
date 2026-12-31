@@ -162,7 +162,12 @@ router.get("/lista-completa", async (req, res) => {
           from: "abonos",
           let: { idDelPago: "$pagoId" },
           pipeline: [
-            { $match: { $expr: { $eq: ["$pagoId", "$$idDelPago"] } } },
+            {
+              $match: {
+                $expr: { $eq: ["$pagoId", "$idDelPago"] },
+                activo: { $ne: false },
+              },
+            },
             { $sort: { fechaAbono: 1 } },
           ],
           as: "historialAbonos",
