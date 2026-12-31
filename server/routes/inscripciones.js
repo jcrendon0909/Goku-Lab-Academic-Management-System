@@ -1,4 +1,5 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Grupo from "../models/Grupo.js";
 import Pago from "../models/Pago.js";
@@ -32,7 +33,7 @@ router.get("/test", (req, res) => {
 // ============================================================
 // MOVER ALUMNO A OTRO GRUPO
 // ============================================================
-router.patch("/:idAlumno/mover", async (req, res) => {
+router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno } = req.params;
     const { nuevoGrupoId, grupoActualId } = req.body;
@@ -144,7 +145,7 @@ router.get("/alumno/:idAlumno", async (req, res) => {
 // ============================================================
 // POST – CREAR INSCRIPCIÓN + GENERAR PAGOS
 // ============================================================
-router.post("/", async (req, res) => {
+router.post("/", requireRole("admin"), async (req, res) => {
   try {
     const datos = req.body;
 
@@ -219,7 +220,7 @@ router.post("/", async (req, res) => {
 // ============================================================
 // PATCH – ACTUALIZAR INSCRIPCIÓN (todos los campos + recálculo)
 // ============================================================
-router.patch("/:idAlumno/:grupoId", async (req, res) => {
+router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno, grupoId } = req.params;
     const {
@@ -366,7 +367,7 @@ router.patch("/:idAlumno/:grupoId", async (req, res) => {
 //   - pending: borra inscripción + pagos pendientes/parciales
 //   - full:    borra inscripción + TODOS los pagos + TODOS los abonos
 // ============================================================
-router.delete("/:idAlumno/:grupoId", async (req, res) => {
+router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno, grupoId } = req.params;
     const mode = req.query.mode || "pending";
@@ -436,7 +437,7 @@ router.get("/grupo/:grupoId", async (req, res) => {
 // ============================================================
 // FINALIZAR CURSO
 // ============================================================
-router.patch("/:idAlumno/:grupoId/finalizar", async (req, res) => {
+router.patch("/:idAlumno/:grupoId/finalizar", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno, grupoId } = req.params;
     const { fechaFin } = req.body;
