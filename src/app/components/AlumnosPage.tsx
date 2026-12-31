@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useSyncDataReload } from '../../utils/dataSync';
 import BackgroundVideo from './BackgroundVideo';
 import InscripcionForm from './InscripcionForm';
+import { fechaHoyMexico } from '../../utils/fechas';
 
 // ----------------------------- INTERFACES -----------------------------
 interface Alumno {
@@ -328,7 +329,7 @@ export function AlumnosPage() {
   // ----------------------------- FUNCIÓN FINALIZAR CURSO (con modal) -----------------------------
   const abrirModalFinalizar = (idAlumno: string, grupoId: string) => {
     setFinalizarData({ idAlumno, grupoId });
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = fechaHoyMexico();
     setFechaFin(hoy);
     setShowFinalizarModal(true);
   };

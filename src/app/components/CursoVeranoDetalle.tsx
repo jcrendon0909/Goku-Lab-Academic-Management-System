@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, User, Trash2, Plus, Calendar, Clock, DollarSign, Users, UserPlus } from 'lucide-react';
 import { AsignacionProfesorVeranoForm } from './AsignacionProfesorVeranoForm';
 import { InscripcionVeranoForm } from './InscripcionVeranoForm';
+import { formatearFechaDisplay } from '../../utils/fechas';
 
 interface Asignacion {
   _id: string;
@@ -137,8 +138,8 @@ export function CursoVeranoDetalle() {
       nombreAlumno: inscripcion.nombreAlumno || '',
       montoPago: inscripcion.montoPago || 0,
       semanasPagadas: inscripcion.semanasPagadas || 0,
-      fechaInicio: fechaInicio ? fechaInicio.toISOString().split('T')[0] : '',
-      fechaFin: fechaFin ? fechaFin.toISOString().split('T')[0] : '',
+      fechaInicio: inscripcion.fechaInicio ? String(inscripcion.fechaInicio).slice(0, 10) : '',
+      fechaFin: inscripcion.fechaFin ? String(inscripcion.fechaFin).slice(0, 10) : '',
       notas: inscripcion.notas || ''
     });
   };
@@ -201,7 +202,7 @@ export function CursoVeranoDetalle() {
                 {curso.modalidad === 'verano' ? '☀️ Verano' : '🌊 Preverano'} - {curso.año}
               </p>
               <p className="text-sm text-gray-600">
-                📅 {new Date(curso.fechaInicio).toLocaleDateString('es-MX')} - {new Date(curso.fechaFin).toLocaleDateString('es-MX')}
+                📅 {formatearFechaDisplay(curso.fechaInicio)} - {formatearFechaDisplay(curso.fechaFin)}
               </p>
               <span className={`inline-block mt-2 px-3 py-1 rounded-full text-xs font-bold ${
                 curso.estatus === 'activo' ? 'bg-green-100 text-green-700' :

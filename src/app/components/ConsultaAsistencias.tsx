@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
+import { fechaHoyMexico, formatearFechaDisplay } from '../../utils/fechas';
 import {
   Calendar,
   User,
@@ -57,7 +58,7 @@ export function ConsultaAsistencias() {
   const isAdmin = user.rol === 'admin';
 
   // Estado para pestaña "Por fecha"
-  const [fecha, setFecha] = useState(new Date().toISOString().split('T')[0]);
+  const [fecha, setFecha] = useState(fechaHoyMexico());
   const [profesorSeleccionado, setProfesorSeleccionado] = useState('');
   const [gruposFecha, setGruposFecha] = useState<GrupoAsistencia[]>([]);
   const [cargandoFecha, setCargandoFecha] = useState(false);
@@ -136,7 +137,7 @@ export function ConsultaAsistencias() {
     if (asistenciasAlumno.length === 0) return;
     const headers = ['Fecha', 'Grupo', 'Profesor', 'Estado', 'Comentario'];
     const rows = asistenciasAlumno.map(a => [
-      new Date(a.fecha).toLocaleDateString('es-ES'),
+      formatearFechaDisplay(a.fecha),
       a.idGrupo,
       a.idProfesor,
       ESTADO_LABELS[a.estado]?.label || a.estado,
@@ -354,7 +355,7 @@ export function ConsultaAsistencias() {
                         return (
                           <tr key={a._id} className="hover:bg-white/10 transition-colors">
                             <td className="px-3 py-2 whitespace-nowrap text-white/80">
-                              {new Date(a.fecha).toLocaleDateString('es-ES')}
+                              {formatearFechaDisplay(a.fecha)}
                             </td>
                             <td className="px-3 py-2 whitespace-nowrap font-mono text-white/80">{a.idGrupo}</td>
                             <td className="px-3 py-2 whitespace-nowrap text-white/80">{a.idProfesor}</td>
@@ -379,7 +380,7 @@ export function ConsultaAsistencias() {
         {/* Pie de página */}
         <div className="mt-2 flex justify-between items-center text-xs text-white/50 flex-shrink-0">
           <span>📋 {tab === 'fecha' ? gruposFecha.length : asistenciasAlumno.length} registros</span>
-          <span>🔄 {new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+          <span>🔄 {formatearFechaDisplay(fechaHoyMexico())}</span>
         </div>
       </div>
     </BackgroundVideo>

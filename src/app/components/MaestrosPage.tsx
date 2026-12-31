@@ -7,6 +7,7 @@ import {
   eliminarProfesor,
 } from "../../services/api";
 import { apiFetch } from "../../services/api";
+import { formatearFechaDisplay } from "../../utils/fechas";
 
 interface Profesor {
   idProfesor: string;
@@ -341,7 +342,7 @@ export function MaestrosPage() {
                     <>
                       <td className="p-2 border">{prof.idProfesor}</td>
                       <td className="p-2 border">{prof.nombre}</td>
-                      <td className="p-2 border">{prof.fechaNacimiento ? new Date(prof.fechaNacimiento).toLocaleDateString() : "-"}</td>
+                      <td className="p-2 border">{prof.fechaNacimiento ? formatearFechaDisplay(prof.fechaNacimiento) : "-"}</td>
                       <td className="p-2 border">{prof.tipoPago === "fijo_mensual" ? "Fijo Mensual" : "Por Hora"}</td>
                       <td className="p-2 border">
                         {prof.tipoPago === "fijo_mensual" ? `$${prof.salarioMensual}` : `$${prof.salarioPorHora}/h`}

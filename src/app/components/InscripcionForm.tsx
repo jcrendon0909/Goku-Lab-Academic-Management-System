@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
+import { fechaHoyMexico } from '../../utils/fechas';
 
 interface InscripcionFormData {
   idAlumno?: string;
@@ -65,8 +66,8 @@ const InscripcionForm: React.FC<InscripcionFormProps> = ({ onClose, onSuccess, a
       observaciones: alumnoInicial?.observaciones || '',
       modalidad: 'Presencial',
       diaPago: 5,
-      fechaInicioPago: new Date().toISOString().split('T')[0],
-      fechaInscripcion: new Date().toISOString().split('T')[0],
+      fechaInicioPago: fechaHoyMexico(),
+      fechaInscripcion: fechaHoyMexico(),
       duracionClase: '2 horas',
       grupoId: '',
       idCurso: '',
