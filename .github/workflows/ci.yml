@@ -44,6 +44,13 @@ jobs:
           node --check server/routes/reagendaciones.js
           node --check server/routes/cursosVerano.js
           node --check server/routes/pagosProfesores.js
+          node --check server/routes/inscripciones.js
+          node --check server/routes/alumnos.js
+          node --check server/routes/grupos.js
+          node --check server/routes/cursos.js
+          node --check server/routes/asistencia.js
+          node --check server/utils/pagosHelper.js
+          node --check server/models/Inscripcion.js
 
       - name: Build frontend
         run: npm run build
