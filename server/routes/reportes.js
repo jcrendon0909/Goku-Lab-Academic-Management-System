@@ -483,7 +483,7 @@ router.get("/utilidad-mensual", async (req, res) => {
       const [abonos, inscripcionesVerano, gastos, pagosProfesores] = await Promise.all([
         Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
         // La fecha de cobro explícita manda; createdAt solo respalda registros históricos.
-        InscripcionVerano.find(filtroFechaCobroExperiencias(inicio, fin)).lean(),
+        InscripcionVerano.find(filtroFechaCobroExperiencias(rangoPagos.inicio, rangoPagos.fin, inicio, fin)).lean(),
         Gasto.find({
           // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
         fecha: { $gte: rangoGastos.inicio, $lt: rangoGastos.fin },
