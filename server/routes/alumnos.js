@@ -7,6 +7,7 @@ import Abono from "../models/Abono.js";
 import Grupo from "../models/Grupo.js";
 import { generarId } from "../utils/generarId.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
 
 const router = express.Router();
 
@@ -319,6 +320,7 @@ router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => 
 
     alumno.estatus = "Inactivo";
     await alumno.save();
+    await sincronizarPagosDesdeInscripciones();
 
     res.json({
       ok: true,
