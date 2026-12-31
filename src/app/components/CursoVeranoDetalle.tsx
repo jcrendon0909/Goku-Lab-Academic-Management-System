@@ -132,8 +132,6 @@ export function CursoVeranoDetalle() {
   // === Funciones para edición inline de inscripciones ===
   const iniciarEdicionInscripcion = (inscripcion: Inscripcion) => {
     setInscripcionEditando(inscripcion._id);
-    const fechaInicio = inscripcion.fechaInicio ? new Date(inscripcion.fechaInicio) : null;
-    const fechaFin = inscripcion.fechaFin ? new Date(inscripcion.fechaFin) : null;
     setFormularioInscripcion({
       nombreAlumno: inscripcion.nombreAlumno || '',
       montoPago: inscripcion.montoPago || 0,

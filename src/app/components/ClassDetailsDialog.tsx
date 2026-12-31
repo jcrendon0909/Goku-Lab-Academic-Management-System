@@ -153,7 +153,12 @@ export function ClassDetailsDialog({
     const fecha = new Date(fechaHoraNueva);
     if (isNaN(fecha.getTime())) return null;
     const dia = diaSemanaMexicoDesdeInstant(fecha);
-    const fechaStr = formatearFechaHoraMexico(fecha);
+    const fechaStr = new Intl.DateTimeFormat('es-MX', {
+      timeZone: 'America/Mexico_City',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }).format(fecha);
     const horaStr = horaMexicoDesdeInstant(fecha);
     return { dia, fechaStr, horaStr };
   };
