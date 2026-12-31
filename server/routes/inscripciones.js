@@ -12,7 +12,7 @@ import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasC
 const router = express.Router();
 
 // ===== RUTAS DE PRUEBA =====
-router.get("/buscar/:idAlumno/:grupoId", async (req, res) => {
+router.get("/buscar/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno, grupoId } = req.params;
     const inscripciones = await Inscripcion.find({
@@ -187,7 +187,7 @@ router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
 
 // GET ALL
 // ============================================================
-router.get("/", async (req, res) => {
+router.get("/", requireRole("admin"), async (req, res) => {
   try {
     const inscripciones = await Inscripcion.find().lean();
     res.json(inscripciones);
@@ -202,7 +202,26 @@ router.get("/", async (req, res) => {
 router.get("/alumno/:idAlumno", async (req, res) => {
   try {
     const { idAlumno } = req.params;
-    const inscripciones = await Inscripcion.find({ idAlumno }).lean();
+    if (String(req.user?.rol || "").toLowerCase() === "admin") {
+      const inscripciones = await Inscripcion.find({ idAlumno }).lean();
+      return res.json(inscripciones);
+    }
+
+    const idProfesor = String(req.user?.idProfesor || "");
+    const grupos = idProfesor
+      ? await Grupo.find({ idProfesor, Estatus: "Activo" }).select("IdGrupo").lean()
+      : [];
+    const idsGrupo = grupos.map((grupo) => grupo.IdGrupo);
+    const inscripciones = idsGrupo.length
+      ? await Inscripcion.find({
+          idAlumno,
+          grupoId: { $in: idsGrupo },
+          estatus: "Activa",
+        }).select("idAlumno nombreAlumno grupoId modalidad estatus fechaInscripcion").lean()
+      : [];
+    if (!inscripciones.length) {
+      return res.status(403).json({ error: "No tienes permisos para consultar las inscripciones de este alumno." });
+    }
     res.json(inscripciones);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -514,10 +533,22 @@ router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
 router.get("/grupo/:grupoId", async (req, res) => {
   try {
     const { grupoId } = req.params;
-    const inscripciones = await Inscripcion.find({
-      grupoId,
-      estatus: "Activa",
-    }).lean();
+    const esAdmin = String(req.user?.rol || "").toLowerCase() === "admin";
+    if (!esAdmin) {
+      const grupo = await Grupo.findOne({
+        IdGrupo: grupoId,
+        idProfesor: String(req.user?.idProfesor || ""),
+        Estatus: "Activo",
+      }).lean();
+      if (!grupo) {
+        return res.status(403).json({ error: "No tienes permisos para consultar este grupo." });
+      }
+    }
+
+    const consulta = Inscripcion.find({ grupoId, estatus: "Activa" });
+    const inscripciones = esAdmin
+      ? await consulta.lean()
+      : await consulta.select("idAlumno nombreAlumno grupoId modalidad estatus fechaInscripcion").lean();
     res.status(200).json(inscripciones);
   } catch (error) {
     res.status(500).json({ error: error.message });
