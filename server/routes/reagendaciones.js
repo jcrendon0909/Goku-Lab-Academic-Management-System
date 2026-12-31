@@ -59,7 +59,7 @@ async function verificarConflictosHorario({
     // También verificar reagendaciones activas del profesor para esa fecha/hora
     if (!conflictos.profesor) {
       const reagendacionesProfesor = await Reagendacion.find({
-        idProfesor,
+        idProfesorNuevo: idProfesor,
         estatus: "reagendado",
         fechaHoraNueva: { $gte: rangoDia.inicio, $lt: rangoDia.fin }
       }).lean();

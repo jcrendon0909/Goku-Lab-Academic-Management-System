@@ -25,8 +25,8 @@ const parseFechaFlexible = (valor) => {
   if (!valor) return null;
 
   const texto = String(valor).trim();
-  const matchSql = texto.match(/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?$/);
-  if (matchSql && !/(Z|[+-]\\d{2}:?\\d{2})$/i.test(texto)) {
+  const matchSql = texto.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/);
+  if (matchSql && !/(Z|[+-]\d{2}:?\d{2})$/i.test(texto)) {
     return parseFechaHoraMexico(texto);
   }
   const directa = new Date(valor);
@@ -46,23 +46,6 @@ const parseFechaFlexible = (valor) => {
       base.setHours(h, m, 0, 0);
       return base;
     }
-  }
-
-  const matchSql = String(valor).match(
-    /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/
-  );
-
-  if (matchSql) {
-    const [, y, mo, d, h, mi] = matchSql;
-    return new Date(
-      Number(y),
-      Number(mo) - 1,
-      Number(d),
-      Number(h),
-      Number(mi),
-      0,
-      0
-    );
   }
 
   return null;

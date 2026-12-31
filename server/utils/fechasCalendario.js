@@ -100,11 +100,11 @@ export function parseFechaHoraMexico(valor) {
   if (!valor) return null;
   if (valor instanceof Date) return Number.isNaN(valor.getTime()) ? null : new Date(valor);
   const texto = String(valor).trim();
-  if (/(Z|[+-]\\d{2}:?\\d{2})$/i.test(texto)) {
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(texto)) {
     const fecha = new Date(texto);
     return Number.isNaN(fecha.getTime()) ? null : fecha;
   }
-  const match = texto.match(/^(\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{2}):(\\d{2})(?::(\\d{2}))?/);
+  const match = texto.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
   if (match) {
     return mexicoLocalAUTC(
       Number(match[1]), Number(match[2]), Number(match[3]),
@@ -118,7 +118,7 @@ export function parseFechaHoraMexico(valor) {
 /** YYYY-MM-DD de un instante visto en Ciudad de México. */
 export function fechaCalendarioMexico(valor) {
   const texto = typeof valor === "string" ? valor.trim() : "";
-  const dateOnly = texto.match(/^(\\d{4}-\\d{2}-\\d{2})$/);
+  const dateOnly = texto.match(/^(\d{4}-\d{2}-\d{2})$/);
   if (dateOnly) return dateOnly[1];
   const p = partesEnMexico(valor);
   return p ? `${p.year}-${p.month}-${p.day}` : "";
