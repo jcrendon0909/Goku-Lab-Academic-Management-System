@@ -14,6 +14,13 @@ const pagoExperienceSchema = new mongoose.Schema({
   activo: { type: Boolean, default: true, index: true },
   eliminadoEn: { type: Date, default: null },
   motivoEliminacion: { type: String, default: "" },
+  historialCambios: [{
+    accion: { type: String, required: true },
+    fecha: { type: Date, default: Date.now },
+    datosAnteriores: { type: mongoose.Schema.Types.Mixed },
+    datosNuevos: { type: mongoose.Schema.Types.Mixed },
+    motivo: { type: String, default: "" },
+  }],
 }, { timestamps: true, collection: "pagoexperiences" });
 
 pagoExperienceSchema.index({ idCursoVerano: 1, fechaPago: 1, activo: 1 });
