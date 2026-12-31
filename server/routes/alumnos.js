@@ -11,9 +11,11 @@ import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasC
 const router = express.Router();
 
 function escaparRegex(valor) {
-  return String(valor).replace(/[.*+?^${}()|[\]\\]/g, "\\const router = express.Router();");
+  const especiales = new Set([".", "*", "+", "?", "^", "$", "{", "}", "(", ")", "|", "[", "]", "\\"]);
+  return String(valor).split("").map((caracter) =>
+    especiales.has(caracter) ? "\\" + caracter : caracter
+  ).join("");
 }
-
 async function gruposPermitidosProfesor(req) {
   if (String(req.user?.rol || "").toLowerCase() === "admin") return null;
   const idProfesor = String(req.user?.idProfesor || "");
