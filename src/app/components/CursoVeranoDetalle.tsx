@@ -32,6 +32,8 @@ interface Inscripcion {
   idAlumno: string;
   nombreAlumno: string;
   montoPago: number;
+  fechaPago?: string;
+  createdAt?: string;
   semanasPagadas: number;
   fechaInicio: string;
   fechaFin: string;
@@ -56,6 +58,7 @@ export function CursoVeranoDetalle() {
   const [formularioInscripcion, setFormularioInscripcion] = useState({
     nombreAlumno: '',
     montoPago: 0,
+    fechaPago: '',
     semanasPagadas: 0,
     fechaInicio: '',
     fechaFin: '',
@@ -135,6 +138,7 @@ export function CursoVeranoDetalle() {
     setFormularioInscripcion({
       nombreAlumno: inscripcion.nombreAlumno || '',
       montoPago: inscripcion.montoPago || 0,
+      fechaPago: inscripcion.fechaPago ? String(inscripcion.fechaPago).slice(0, 10) : (inscripcion.createdAt ? String(inscripcion.createdAt).slice(0, 10) : ''),
       semanasPagadas: inscripcion.semanasPagadas || 0,
       fechaInicio: inscripcion.fechaInicio ? String(inscripcion.fechaInicio).slice(0, 10) : '',
       fechaFin: inscripcion.fechaFin ? String(inscripcion.fechaFin).slice(0, 10) : '',
@@ -197,7 +201,7 @@ export function CursoVeranoDetalle() {
             <div>
               <h1 className="text-2xl font-bold text-gray-900">{curso.nombre}</h1>
               <p className="text-sm text-gray-600">
-                {curso.modalidad === 'verano' ? '☀️ Verano' : '🌊 Preverano'} - {curso.año}
+                {curso.modalidad === 'verano' ? '☀️ Verano' : curso.modalidad === 'especial' ? '✨ Especial' : '🌊 Pre-verano'} - {curso.año}
               </p>
               <p className="text-sm text-gray-600">
                 📅 {formatearFechaDisplay(curso.fechaInicio)} - {formatearFechaDisplay(curso.fechaFin)}
@@ -252,8 +256,8 @@ export function CursoVeranoDetalle() {
                           {asig.horasPorDia}h/día
                         </span>
                         <span className="text-xs bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full flex items-center gap-1">
-                          <DollarSign className="h-3 w-3" />
-                          ${asig.costoHora}/hora
+                          <Clock className="h-3 w-3" />
+                          Horario operativo
                         </span>
                         <span className="text-xs bg-yellow-50 text-yellow-700 px-2 py-0.5 rounded-full">
                           {asig.semanas} semanas
@@ -313,6 +317,7 @@ export function CursoVeranoDetalle() {
                     <tr>
                       <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Alumno</th>
                       <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Monto</th>
+                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Fecha de cobro</th>
                       <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Semanas</th>
                       <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Inicio</th>
                       <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Fin</th>
@@ -346,6 +351,13 @@ export function CursoVeranoDetalle() {
                               />
                             ) : (
                               <span className="text-gray-600">${ins.montoPago}</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2 text-sm">
+                            {esEditando ? (
+                              <input type="date" value={formularioInscripcion.fechaPago} onChange={(e) => setFormularioInscripcion({...formularioInscripcion, fechaPago: e.target.value})} className="border rounded px-2 py-1 text-sm" />
+                            ) : (
+                              <span className="text-gray-600">{formatFechaLocal(ins.fechaPago || ins.createdAt || '')}</span>
                             )}
                           </td>
                           <td className="px-4 py-2 text-sm">
