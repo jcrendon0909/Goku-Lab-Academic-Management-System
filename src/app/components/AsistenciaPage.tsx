@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { apiFetch, getProfesores } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
+import { fechaHoyMexico } from '../../utils/fechas';
 import {
   ChevronLeft,
   ChevronRight,
@@ -104,7 +105,7 @@ export function AsistenciaPage() {
 
   const [fecha, setFecha] = useState(() => {
     const params = new URLSearchParams(location.search);
-    return params.get('fecha') || new Date().toLocaleDateString('en-CA');
+    return params.get('fecha') || fechaHoyMexico();
   });
   const [grupos, setGrupos] = useState<GrupoAsistencia[]>([]);
   const [asistencias, setAsistencias] = useState<Record<string, AsistenciaState>>({});
@@ -186,12 +187,12 @@ export function AsistenciaPage() {
   };
 
   const cambiarFecha = (dias: number) => {
-    const nuevaFecha = new Date(fecha + 'T12:00:00');
-    nuevaFecha.setDate(nuevaFecha.getDate() + dias);
-    setFecha(nuevaFecha.toLocaleDateString('en-CA'));
+    const [anio, mes, dia] = fecha.split('-').map(Number);
+    const nuevaFecha = new Date(Date.UTC(anio, mes - 1, dia + dias));
+    setFecha(nuevaFecha.toISOString().slice(0, 10));
   };
 
-  const hoy = new Date().toLocaleDateString('en-CA');
+  const hoy = fechaHoyMexico();
 
   // ============================================================
   // HANDLERS DE ALUMNOS

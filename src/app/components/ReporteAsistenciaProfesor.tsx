@@ -14,6 +14,7 @@ import {
   Briefcase,
   Ban,
 } from 'lucide-react';
+import { fechaHoyMexico, formatearFechaDisplay } from '../../utils/fechas';
 
 // ============================================================
 // TIPOS
@@ -99,7 +100,7 @@ const ESTADO_SESION: Record<
  */
 function parseFechaSesion(fechaRaw: string): Date {
   const fechaStr = String(fechaRaw).split('T')[0]; // "2026-09-28"
-  return new Date(fechaStr + 'T12:00:00');
+  return new Date(fechaStr + 'T12:00:00.000Z');
 }
 
 // ============================================================
@@ -187,30 +188,21 @@ export function ReporteAsistenciaProfesor() {
   // ============================================================
 
   const aplicarPreset = (preset: 'semana' | 'mes' | 'mesPasado') => {
-    const hoy = new Date();
-    const y = hoy.getFullYear();
-    const m = hoy.getMonth();
+    const [y, m, d] = fechaHoyMexico().split('-').map(Number);
     let desde = '';
     let hasta = '';
 
     if (preset === 'semana') {
-      const lunes = new Date(hoy);
-      const dow = hoy.getDay() === 0 ? 6 : hoy.getDay() - 1;
-      lunes.setDate(hoy.getDate() - dow);
-      const domingo = new Date(lunes);
-      domingo.setDate(lunes.getDate() + 6);
-      desde = lunes.toLocaleDateString('en-CA');
-      hasta = domingo.toLocaleDateString('en-CA');
+      const hoyUTC = new Date(Date.UTC(y, m - 1, d));
+      const dow = hoyUTC.getUTCDay() === 0 ? 6 : hoyUTC.getUTCDay() - 1;
+      desde = new Date(Date.UTC(y, m - 1, d - dow)).toISOString().slice(0, 10);
+      hasta = new Date(Date.UTC(y, m - 1, d - dow + 6)).toISOString().slice(0, 10);
     } else if (preset === 'mes') {
-      const primero = new Date(y, m, 1);
-      const ultimo = new Date(y, m + 1, 0);
-      desde = primero.toLocaleDateString('en-CA');
-      hasta = ultimo.toLocaleDateString('en-CA');
+      desde = new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10);
+      hasta = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
     } else if (preset === 'mesPasado') {
-      const primero = new Date(y, m - 1, 1);
-      const ultimo = new Date(y, m, 0);
-      desde = primero.toLocaleDateString('en-CA');
-      hasta = ultimo.toLocaleDateString('en-CA');
+      desde = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10);
+      hasta = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);
     }
 
     setFechaDesde(desde);
@@ -243,7 +235,7 @@ export function ReporteAsistenciaProfesor() {
       'Motivo',
     ];
     const rows = resumen.sesiones.map((s) => [
-      parseFechaSesion(s.fecha).toLocaleDateString('es-ES'),
+      formatearFechaDisplay(s.fecha),
       s.idGrupo,
       s.horaInicio,
       s.horaFin,
@@ -491,9 +483,10 @@ export function ReporteAsistenciaProfesor() {
                                 weekday: 'short',
                                 day: 'numeric',
                                 month: 'short',
+                                timeZone: 'UTC',
                               })}
                             </span>
-                            <span className="text-white/50 text-xs">{fecha.getFullYear()}</span>
+                            <span className="text-white/50 text-xs">{fecha.getUTCFullYear()}</span>
                           </div>
 
                           <div className="h-10 w-px bg-white/20" />

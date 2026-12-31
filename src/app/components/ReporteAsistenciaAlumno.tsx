@@ -17,7 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { formatearFechaDisplay, formatearFechaHoraMexico } from '../../utils/fechas';
+import { formatearFechaDisplay, formatearFechaHoraMexico, fechaHoyMexico } from '../../utils/fechas';
 
 // ============================================================
 // TIPOS

@@ -125,7 +125,7 @@ export function ReporteCobranza() {
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Cobranza');
-    XLSX.writeFile(wb, `Reporte_Cobranza_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.writeFile(wb, `Reporte_Cobranza_${fechaHoyMexico()}.xlsx`);
   };
 
   const limpiarFiltros = () => {

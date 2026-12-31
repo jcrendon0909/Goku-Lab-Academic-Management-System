@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fechaHoyMexico } from "../../utils/fechas";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft, Loader2, TrendingUp, TrendingDown, Wallet,
@@ -20,9 +21,10 @@ const fmt = (n: number) =>
   new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(n);
 
 export function ReporteGlobal() {
-  const hoy = new Date();
-  const [anio, setAnio] = useState(hoy.getFullYear());
-  const [mes, setMes] = useState(hoy.getMonth() + 1);
+  const hoy = fechaHoyMexico();
+  const [anioHoy, mesHoy] = hoy.split("-").map(Number);
+  const [anio, setAnio] = useState(anioHoy);
+  const [mes, setMes] = useState(mesHoy);
 
   const [global, setGlobal] = useState<RentabilidadGlobal | null>(null);
   const [serie, setSerie] = useState<UtilidadMensual | null>(null);
@@ -55,7 +57,7 @@ export function ReporteGlobal() {
     return () => { cancelado = true; };
   }, [mes, anio]);
 
-  const aniosDisponibles = Array.from({ length: 5 }, (_, i) => hoy.getFullYear() - i);
+  const aniosDisponibles = Array.from({ length: 5 }, (_, i) => anioHoy - i);
 
   const getIconoFuente = (id: string) => {
     if (id.includes('extras') || id.includes('verano')) return <Award className="h-4 w-4 text-orange-500" />;
