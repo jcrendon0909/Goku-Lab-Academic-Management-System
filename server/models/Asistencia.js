@@ -11,7 +11,7 @@ const asistenciaSchema = new mongoose.Schema(
     // ===== Estado del alumno =====
     estado: {
       type: String,
-      enum: ['presente', 'ausente', 'justificado', 'retardo', 'reagendado', 'pendiente'],
+      enum: ['presente', 'ausente', 'justificado', 'retardo', 'reagendado', 'pendiente', 'cancelado'],
       default: 'ausente',
     },
     comentario: { type: String, default: '' },
