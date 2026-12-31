@@ -9,9 +9,6 @@ import { generarId } from "../utils/generarId.js";
 
 const router = express.Router();
 
-// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
-router.use(requireRole("admin"));
-
 // ============================================================
 // GET / - Obtener todos los profesores (solo admin)
 // ============================================================
@@ -45,7 +42,7 @@ router.get("/:id", async (req, res) => {
 // ============================================================
 // POST / - Crear un profesor (con opción de crear usuario)
 // ============================================================
-router.post("/", async (req, res) => {
+router.post("/", requireRole("admin"), async (req, res) => {
   try {
     const {
       nombre,
@@ -115,7 +112,7 @@ router.post("/", async (req, res) => {
 // ============================================================
 // PATCH /:id - Actualizar un profesor (todos los campos)
 // ============================================================
-router.patch("/:id", async (req, res) => {
+router.patch("/:id", requireRole("admin"), async (req, res) => {
   try {
     const { id } = req.params;
     const {
@@ -197,7 +194,7 @@ router.patch("/:id", async (req, res) => {
 // ============================================================
 // PATCH /:id/estatus - Cambiar estatus (Activo/Inactivo)
 // ============================================================
-router.patch("/:id/estatus", async (req, res) => {
+router.patch("/:id/estatus", requireRole("admin"), async (req, res) => {
   try {
     const { id } = req.params;
     const { estatus } = req.body;
@@ -281,7 +278,7 @@ router.delete("/:id", requireRole("admin"), async (req, res) => {
 // ============================================================
 // 🆕 GET /:id/grupos - Obtener grupos de un profesor con alumnos
 // ============================================================
-router.get("/:id/grupos", async (req, res) => {
+router.get("/:id/grupos", requireRole("admin"), async (req, res) => {
   try {
     const { id } = req.params;
 
