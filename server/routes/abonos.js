@@ -89,7 +89,7 @@ async function getOCrearPagoBase({ pagoId, idAlumno, grupoId, nombreAlumno }) {
     nombreCurso: inscripcion.nombreCurso || "Curso",
     diaPago: inscripcion.diaPago || 1,
     montoPago: Number(inscripcion.montoMensualidad) || 0,
-    fechaInicioPago: inscripcion.fechaInicioPago || new Date(),
+    fechaInicioPago: parseFechaCalendario(inscripcion.fechaInicioPago || fechaHoyCalendarioMexico()),
     activo: true,
     periodo: "Mes",
     estatus: "Pendiente",
@@ -150,7 +150,7 @@ router.post("/", async (req, res) => {
     }
 
     const diaPago = pagoBase.diaPago || 1;
-    const fechaInicio = new Date(pagoBase.fechaInicioPago);
+    const fechaInicio = parseFechaCalendario(pagoBase.fechaInicioPago);
 
     // CASO $0
     if (montoTotal === 0) {
@@ -241,7 +241,7 @@ router.post("/", async (req, res) => {
             anioSig++;
           }
 
-          const fechaInicioFuturos = new Date(anioSig, mesSig - 1, 1, 0, 0, 0, 0);
+          const fechaInicioFuturos = new Date(Date.UTC(anioSig, mesSig - 1, 1));
 
           // Buscar TODOS los pagos futuros pendientes/parciales
           const pagosFuturos = await Pago.find({
@@ -339,18 +339,14 @@ router.post("/", async (req, res) => {
     const abonosCreados = [abonoPrimero];
 
     for (let i = 1; i < meses; i++) {
-      const mes = new Date(fechaInicio);
-      mes.setMonth(mes.getMonth() + i);
-      const ultimoDia = new Date(
-        mes.getFullYear(),
-        mes.getMonth() + 1,
-        0
-      ).getDate();
+      const mesIndexTotal = fechaInicio.getUTCMonth() + i;
+      const anioMes = fechaInicio.getUTCFullYear() + Math.floor(mesIndexTotal / 12);
+      const mesIndex = mesIndexTotal % 12;
+      const ultimoDia = new Date(Date.UTC(anioMes, mesIndex + 1, 0)).getUTCDate();
       const diaReal = Math.min(diaPago, ultimoDia);
-      mes.setDate(diaReal);
-      mes.setHours(12, 0, 0, 0);
+      const mes = new Date(Date.UTC(anioMes, mesIndex, diaReal));
 
-      const mesStr = `${mes.getFullYear()}-${String(mes.getMonth() + 1).padStart(
+      const mesStr = `${mes.getUTCFullYear()}-${String(mes.getUTCMonth() + 1).padStart(
         2,
         "0"
       )}`;

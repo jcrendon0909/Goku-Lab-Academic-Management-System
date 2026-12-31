@@ -2,13 +2,14 @@ import express from "express";
 import Pago from "../models/Pago.js";
 import Alumno from "../models/Alumno.js";
 import Gasto from "../models/Gasto.js";
+import { fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
 // --- 1. Resumen General: Ingresos, Gastos, Utilidad ---
 router.get("/resumen", async (req, res) => {
     try {
-        const { anio = new Date().getFullYear(), mes } = req.query;
+        const { anio = Number(fechaHoyCalendarioMexico().slice(0, 4)), mes } = req.query;
 
         // Construir filtro de fecha para el año (y mes si se proporciona)
         const filtroAnio = { anio: parseInt(anio) };
@@ -49,7 +50,7 @@ router.get("/resumen", async (req, res) => {
 // --- 2. Rentabilidad por Profesor ---
 router.get("/rentabilidad-profesores", async (req, res) => {
     try {
-        const { anio = new Date().getFullYear(), mes } = req.query;
+        const { anio = Number(fechaHoyCalendarioMexico().slice(0, 4)), mes } = req.query;
 
         // Filtro de año para pagos
         const filtroAnio = { anio: parseInt(anio) };
@@ -129,7 +130,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
 // --- 3. (Opcional) Ingresos por Curso y Mes ---
 router.get("/ingresos-por-curso", async (req, res) => {
     try {
-        const { anio = new Date().getFullYear() } = req.query;
+        const { anio = Number(fechaHoyCalendarioMexico().slice(0, 4)) } = req.query;
 
         const ingresosPorCurso = await Pago.aggregate([
             { $match: { anio: parseInt(anio), activo: true } },

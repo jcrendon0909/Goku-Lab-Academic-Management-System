@@ -10,7 +10,7 @@ import PagoProfesor from "../models/PagoProfesor.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import CursoVerano from "../models/CursoVerano.js";
-import { rangoMesCalendario } from "../utils/fechasCalendario.js";
+import { rangoMesCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -103,9 +103,9 @@ router.get("/pagos", async (req, res) => {
 // ============================================================
 router.get("/rentabilidad-profesores", async (req, res) => {
   try {
-    const hoy = new Date();
-    const mes = req.query.mes || (hoy.getMonth() + 1).toString();
-    const anio = req.query.anio || hoy.getFullYear().toString();
+    const [anioHoy, mesHoy] = fechaHoyCalendarioMexico().split("-");
+    const mes = req.query.mes || String(Number(mesHoy));
+    const anio = req.query.anio || anioHoy;
 
     console.log(`📊 Reporte rentabilidad - Mes: ${mes}, Año: ${anio}`);
 
@@ -359,9 +359,9 @@ router.get("/rentabilidad-profesores", async (req, res) => {
 // ============================================================
 router.get("/rentabilidad-global", async (req, res) => {
   try {
-    const hoy = new Date();
-    const mes = Number.parseInt(req.query.mes, 10) || (hoy.getMonth() + 1);
-    const anio = Number.parseInt(req.query.anio, 10) || hoy.getFullYear();
+    const [anioHoy, mesHoy] = fechaHoyCalendarioMexico().split("-");
+    const mes = Number.parseInt(req.query.mes, 10) || Number(mesHoy);
+    const anio = Number.parseInt(req.query.anio, 10) || Number(anioHoy);
 
     if (mes < 1 || mes > 12) {
       return res.status(400).json({ error: "Mes inválido" });
@@ -462,7 +462,7 @@ router.get("/rentabilidad-global", async (req, res) => {
 // ============================================================
 router.get("/utilidad-mensual", async (req, res) => {
   try {
-    const anio = Number.parseInt(req.query.anio, 10) || new Date().getFullYear();
+    const anio = Number.parseInt(req.query.anio, 10) || Number(fechaHoyCalendarioMexico().slice(0, 4));
     const meses = [];
     const todasInscripciones = await Inscripcion.find().lean();
 

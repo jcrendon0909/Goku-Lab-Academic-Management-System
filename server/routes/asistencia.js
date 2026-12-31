@@ -6,6 +6,7 @@ import Grupo from '../models/Grupo.js';
 import Inscripcion from '../models/Inscripcion.js';
 import Reagendacion from '../models/Reagendacion.js';
 import ClaseCancelada from '../models/ClaseCancelada.js';
+import { fechaHoyCalendarioMexico, horaMexico, fechaCalendarioMexico } from '../utils/fechasCalendario.js';
 
 const router = express.Router();
 
@@ -34,9 +35,11 @@ function rangoDiaUTC(fechaStr) {
  * Ej: "2026-09-28" → "Lunes"
  */
 function getDiaSemanaCapitalizado(fechaStr) {
-  const fechaLocal = new Date(fechaStr + 'T12:00:00');
-  const dia = fechaLocal.toLocaleDateString('es-ES', { weekday: 'long' });
-  return dia.charAt(0).toUpperCase() + dia.slice(1);
+  const [anio, mes, dia] = fechaStr.split('-').map(Number);
+  const fechaUTC = new Date(Date.UTC(anio, mes - 1, dia));
+  const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const nombre = dias[fechaUTC.getUTCDay()];
+  return nombre.charAt(0).toUpperCase() + nombre.slice(1);
 }
 
 /**
@@ -178,7 +181,7 @@ router.get('/profesor/:idProfesor', async (req, res) => {
       return res.status(400).json({ error: 'ID de profesor requerido' });
     }
     if (!fecha) {
-      fecha = new Date().toISOString().split('T')[0];
+      fecha = fechaHoyCalendarioMexico();
     }
 
     const { inicio, fin } = rangoDiaUTC(fecha);
@@ -259,7 +262,7 @@ router.get('/profesor/:idProfesor', async (req, res) => {
           nombreCurso: reag.nombreCurso || 'Clase reagendada',
           diaClase: 'Reagendación',
           horaClase: reag.fechaHoraNueva
-            ? new Date(reag.fechaHoraNueva).toTimeString().slice(0, 5)
+            ? horaMexico(reag.fechaHoraNueva)
             : '',
           duracionClase: reag.duracion || '2 horas',
           idSesion: reag.idSesionDestino || null,
@@ -740,7 +743,7 @@ router.get('/reportes/alumno/:idAlumno', async (req, res) => {
     const reagPorFecha = {};
     reagendaciones.forEach((r) => {
       if (r.fechaHoraOriginal) {
-        const key = new Date(r.fechaHoraOriginal).toISOString().split('T')[0];
+        const key = fechaCalendarioMexico(r.fechaHoraOriginal);
         reagPorFecha[key] = r;
       }
     });
