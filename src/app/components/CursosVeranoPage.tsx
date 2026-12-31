@@ -4,6 +4,7 @@ import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { Plus, Users, DollarSign, Edit, Trash2 } from 'lucide-react';
+import { formatearFechaDisplay } from '../../utils/fechas';
 
 interface CursoVerano {
   idCursoVerano: string;
@@ -155,8 +156,8 @@ export function CursosVeranoPage() {
                   </div>
 
                   <div className="mt-3 space-y-1 text-sm text-gray-600">
-                    <p>📆 Inicio: {new Date(curso.fechaInicio).toLocaleDateString()}</p>
-                    <p>📆 Fin: {new Date(curso.fechaFin).toLocaleDateString()}</p>
+                    <p>📆 Inicio: {formatearFechaDisplay(curso.fechaInicio)}</p>
+                    <p>📆 Fin: {formatearFechaDisplay(curso.fechaFin)}</p>
                     {curso.profesorPrincipal && (
                       <p>👨‍🏫 Profesor principal: {obtenerNombreProfesor(curso.profesorPrincipal)}</p>
                     )}

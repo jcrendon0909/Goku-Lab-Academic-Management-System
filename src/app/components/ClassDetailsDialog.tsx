@@ -13,6 +13,7 @@ import { Calendar, Clock, User, Users, RotateCcw, StickyNote, BookOpen, Pencil, 
 import { toast } from 'sonner';
 import { formatMexicoTimeRange } from '../../utils/dateUtils';
 import { actualizarModalidadReagendacion } from '../../services/api';
+import { diaSemanaMexicoDesdeInstant, horaMexicoDesdeInstant, formatearFechaHoraMexico } from '../../utils/fechas';
 
 interface ClassDetailsDialogProps {
   classData: any;
@@ -151,19 +152,9 @@ export function ClassDetailsDialog({
   const formatearFechaHoraReagendacion = (fechaHoraNueva: string) => {
     const fecha = new Date(fechaHoraNueva);
     if (isNaN(fecha.getTime())) return null;
-    const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
-    const dia = dias[fecha.getDay()];
-    const fechaStr = fecha.toLocaleDateString('es-ES', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      timeZone: 'UTC'
-    });
-    const horaStr = fecha.toLocaleTimeString('es-ES', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: 'UTC'
-    });
+    const dia = diaSemanaMexicoDesdeInstant(fecha);
+    const fechaStr = formatearFechaHoraMexico(fecha);
+    const horaStr = horaMexicoDesdeInstant(fecha);
     return { dia, fechaStr, horaStr };
   };
 

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { Calendar, RefreshCw, User, BookOpen, Clock, Repeat, Trash2, Search, Filter } from 'lucide-react';
 import ReagendacionForm from './ReagendacionForm';
+import { formatearFechaHoraMexico } from '../../utils/fechas';
 
 interface Reagendacion {
   _id: string;
@@ -343,7 +344,7 @@ export function ReschedulingFlow() {
                       <td className="px-3 py-2 whitespace-nowrap font-mono text-sm text-white/60">{r.idGrupoOrigen}</td>
                       <td className="px-3 py-2 whitespace-nowrap font-mono text-sm text-white/60">{r.idGrupoNuevo}</td>
                       <td className="px-3 py-2 whitespace-nowrap text-white/80">
-                        {new Date(r.fechaHoraNueva).toLocaleString()}
+                        {formatearFechaHoraMexico(r.fechaHoraNueva)}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap">
                         <span className={`px-2 py-0.5 rounded-full text-xs font-bold uppercase ${

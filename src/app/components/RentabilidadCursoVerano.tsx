@@ -4,6 +4,7 @@ import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { ArrowLeft, DollarSign, Users, User, TrendingUp, TrendingDown } from 'lucide-react';
+import { formatearFechaDisplay } from '../../utils/fechas';
 
 interface RentabilidadData {
   idCursoVerano: string;
@@ -171,8 +172,8 @@ export function RentabilidadCursoVerano() {
                         <td className="px-4 py-2">{ins.alumno}</td>
                         <td className="px-4 py-2 font-bold text-green-700">{formatearMoneda(ins.monto)}</td>
                         <td className="px-4 py-2">{ins.semanas}</td>
-                        <td className="px-4 py-2">{new Date(ins.fechaInicio).toLocaleDateString()}</td>
-                        <td className="px-4 py-2">{new Date(ins.fechaFin).toLocaleDateString()}</td>
+                        <td className="px-4 py-2">{formatearFechaDisplay(ins.fechaInicio)}</td>
+                        <td className="px-4 py-2">{formatearFechaDisplay(ins.fechaFin)}</td>
                       </tr>
                     ))}
                   </tbody>

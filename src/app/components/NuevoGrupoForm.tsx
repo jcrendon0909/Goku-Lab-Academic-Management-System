@@ -12,6 +12,7 @@ import {
   toMonthInputValue,
   validarFechasInscripcion,
 } from "../../utils/fechasInscripcion";
+import { fechaHoyMexico } from "../../utils/fechas";
 
 interface NuevoGrupoFormProps {
   onClose: () => void;
@@ -57,13 +58,7 @@ export default function NuevoGrupoForm({
   const [horaClase, setHoraClase] = useState("");
   const [duracionClase, setDuracionClase] = useState("2 horas");
   const [capacidadMaxima, setCapacidadMaxima] = useState("8");
-  const [fechaCreacion, setFechaCreacion] = useState(() => {
-    const hoy = new Date();
-    const y = hoy.getFullYear();
-    const m = String(hoy.getMonth() + 1).padStart(2, "0");
-    const d = String(hoy.getDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  });
+  const [fechaCreacion, setFechaCreacion] = useState(() => fechaHoyMexico());
   const [comentarioGrupo, setComentarioGrupo] = useState("");
   const [modalidadAlumno, setModalidadAlumno] = useState<"Presencial" | "Virtual">(
     "Presencial"
@@ -71,7 +66,7 @@ export default function NuevoGrupoForm({
   const [montoMensualidad, setMontoMensualidad] = useState("");
   const [diaPago, setDiaPago] = useState("5");
   const [primerMesCobro, setPrimerMesCobro] = useState(() =>
-    toMonthInputValue(new Date())
+    toMonthInputValue(fechaHoyMexico())
   );
 
   const [nombreAlumnoNuevo, setNombreAlumnoNuevo] = useState("");
@@ -255,7 +250,7 @@ export default function NuevoGrupoForm({
           comentario: comentarioGrupo,
           capacidadMaxima: Number(capacidadMaxima),
           Estatus: "Activo",
-          fechaCreacion: toDateInputValue(new Date()),
+          fechaCreacion: toDateInputValue(fechaHoyMexico()),
         },
         fechaInscripcion: fechaCreacion,
         datosPago: {
