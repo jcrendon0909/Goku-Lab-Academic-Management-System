@@ -398,7 +398,7 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
     ) {
       // Solo cargos futuros pendientes y sin abonos: no alterar pagos parciales ni históricos.
       const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
-      const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId });
+      const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId, activo: { $ne: false } });
       const pagosAfectados = await Pago.find({
         idAlumno,
         grupoId,
@@ -486,7 +486,7 @@ router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
     });
     await inscripcion.save();
 
-    const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId });
+    const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId, activo: { $ne: false } });
     const filtroFuturos = {
       idAlumno,
       grupoId,
@@ -579,7 +579,7 @@ router.patch("/:idAlumno/:grupoId/finalizar", requireRole("admin"), async (req, 
     inscripcion.fechaFin = fechaCorte;
     await inscripcion.save();
 
-    const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId });
+    const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId, activo: { $ne: false } });
     const pagosFuturos = await Pago.updateMany(
       {
         idAlumno,
