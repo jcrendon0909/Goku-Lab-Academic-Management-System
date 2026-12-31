@@ -1,14 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
-import { Plus, User, Calendar, Clock, DollarSign } from 'lucide-react';
+import { Plus, User, Clock } from 'lucide-react';
 
 interface Profesor {
   idProfesor: string;
   nombre: string;
-  tipoPago?: 'por_hora' | 'fijo_mensual';
-  salarioPorHora?: number;
-  salarioMensual?: number;
 }
 
 interface Asignacion {
@@ -16,7 +13,7 @@ interface Asignacion {
   nombreProfesor?: string;
   dias: number[];
   horasPorDia: number;
-  costoHora: number;
+  costoHora?: number;
   semanas: number;
 }
 
@@ -41,7 +38,6 @@ export function AsignacionProfesorVeranoForm({
     idProfesor: asignacionExistente?.idProfesor || '',
     dias: asignacionExistente?.dias || [],
     horasPorDia: asignacionExistente?.horasPorDia || 1,
-    costoHora: asignacionExistente?.costoHora || 0,
     semanas: asignacionExistente?.semanas || 1,
   });
 
@@ -60,24 +56,6 @@ export function AsignacionProfesorVeranoForm({
     };
     cargarProfesores();
   }, []);
-
-  // Auto-completar costo por hora al seleccionar profesor
-  useEffect(() => {
-    if (formData.idProfesor) {
-      const profesor = profesores.find(p => p.idProfesor === formData.idProfesor);
-      if (profesor) {
-        let costoBase = 0;
-        if (profesor.tipoPago === 'por_hora' && profesor.salarioPorHora) {
-          costoBase = profesor.salarioPorHora;
-        } else if (profesor.tipoPago === 'fijo_mensual' && profesor.salarioMensual) {
-          costoBase = Math.round(profesor.salarioMensual / 160);
-        }
-        if (!asignacionExistente) {
-          setFormData(prev => ({ ...prev, costoHora: costoBase }));
-        }
-      }
-    }
-  }, [formData.idProfesor, profesores, asignacionExistente]);
 
   const toggleDia = (dia: number) => {
     setFormData(prev => ({
@@ -115,7 +93,7 @@ export function AsignacionProfesorVeranoForm({
         nombreProfesor: profesores.find(p => p.idProfesor === formData.idProfesor)?.nombre || '',
         dias: formData.dias,
         horasPorDia: formData.horasPorDia,
-        costoHora: formData.costoHora,
+        costoHora: asignacionExistente?.costoHora || 0,
         semanas: formData.semanas,
       };
 
@@ -139,7 +117,6 @@ export function AsignacionProfesorVeranoForm({
     }
   };
 
-  const profesorSeleccionado = profesores.find(p => p.idProfesor === formData.idProfesor);
 
   return (
     <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 border-2 border-blue-200 shadow-xl">
@@ -161,7 +138,7 @@ export function AsignacionProfesorVeranoForm({
             <option value="">Seleccionar profesor</option>
             {profesores.map((p) => (
               <option key={p.idProfesor} value={p.idProfesor}>
-                {p.nombre} {p.tipoPago === 'por_hora' ? `($${p.salarioPorHora}/h)` : `($${p.salarioMensual}/mes)`}
+                {p.nombre}
               </option>
             ))}
           </select>
@@ -203,32 +180,6 @@ export function AsignacionProfesorVeranoForm({
             onChange={(e) => setFormData({ ...formData, horasPorDia: parseFloat(e.target.value) || 0 })}
             className="w-full border-2 border-blue-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white/80"
           />
-        </div>
-
-        {/* Costo por hora (con auto-completado) */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            <DollarSign className="h-4 w-4 inline mr-1" />
-            Costo por hora ($)
-            {profesorSeleccionado && (
-              <span className="text-xs text-gray-400 ml-2">
-                (Base: ${profesorSeleccionado.tipoPago === 'por_hora' 
-                  ? profesorSeleccionado.salarioPorHora 
-                  : Math.round((profesorSeleccionado.salarioMensual || 0) / 160)}/h)
-              </span>
-            )}
-          </label>
-          <input
-            type="number"
-            step="1"
-            min="0"
-            value={formData.costoHora}
-            onChange={(e) => setFormData({ ...formData, costoHora: parseFloat(e.target.value) || 0 })}
-            className="w-full border-2 border-blue-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 bg-white/80"
-          />
-          <p className="text-xs text-gray-400 mt-1">
-            💡 Puedes modificar este valor para casos especiales.
-          </p>
         </div>
 
         {/* Semanas */}
