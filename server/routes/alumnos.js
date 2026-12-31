@@ -190,6 +190,29 @@ router.patch("/:idAlumno", requireRole("admin"), async (req, res) => {
   }
 });
 
+// PATCH /:idAlumno/reactivar - Reactivar solo el registro maestro; no reabre inscripciones anteriores.
+router.patch("/:idAlumno/reactivar", requireRole("admin"), async (req, res) => {
+  try {
+    const { idAlumno } = req.params;
+    const alumno = await Alumno.findOne({ idAlumno });
+    if (!alumno) return res.status(404).json({ error: "Alumno no encontrado" });
+    if (alumno.estatus === "Activo") {
+      return res.json({ ok: true, mensaje: "El alumno ya está activo.", alumno });
+    }
+
+    alumno.estatus = "Activo";
+    await alumno.save();
+    res.json({
+      ok: true,
+      mensaje: "Alumno reactivado. Sus inscripciones anteriores permanecen de baja; crea una nueva inscripción para continuar.",
+      alumno,
+    });
+  } catch (error) {
+    console.error("❌ PATCH /alumnos/:idAlumno/reactivar:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // DELETE /:idAlumno - Desactivación lógica; nunca borrar alumno con historial.
 router.delete("/:idAlumno", requireRole("admin"), async (req, res) => {
   try {
