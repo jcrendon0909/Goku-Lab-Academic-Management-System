@@ -1,4 +1,5 @@
 import express from "express";
+import bcrypt from "bcryptjs";
 import { requireRole } from "../middleware/auth.js";
 import Profesor from "../models/Profesor.js";
 import Usuario from "../models/Usuario.js";
@@ -86,17 +87,20 @@ router.post("/", async (req, res) => {
         return res.status(400).json({ error: "Usuario y contraseña son requeridos" });
       }
 
-      const usuarioExistente = await Usuario.findOne({ usuario });
+      const usuarioNormalizado = String(usuario).trim().toLowerCase();
+      const usuarioExistente = await Usuario.findOne({ usuario: usuarioNormalizado });
       if (usuarioExistente) {
         await Profesor.deleteOne({ idProfesor: nuevoId });
         return res.status(409).json({ error: "El nombre de usuario ya está en uso" });
       }
 
       const nuevoUsuario = new Usuario({
-        usuario,
-        password,
+        usuario: usuarioNormalizado,
+        password: await bcrypt.hash(password, 10),
+        nombreCompleto: nombre.trim(),
         rol: "profesor",
         idProfesor: nuevoId,
+        activo: true,
       });
       await nuevoUsuario.save();
     }
@@ -189,6 +193,12 @@ router.patch("/:id/estatus", async (req, res) => {
     profesor.estatus = estatus;
     await profesor.save();
 
+    const usuarioVinculado = await Usuario.findOne({ idProfesor: id });
+    if (usuarioVinculado) {
+      usuarioVinculado.activo = estatus === "Activo";
+      await usuarioVinculado.save();
+    }
+
     res.json({
       ok: true,
       mensaje: `Estatus actualizado a ${estatus}`,
@@ -201,20 +211,30 @@ router.patch("/:id/estatus", async (req, res) => {
 });
 
 // ============================================================
-// DELETE /:id - Eliminar profesor (físicamente)
+// DELETE /:id - Baja lógica del profesor, conservando grupos y nómina.
 // ============================================================
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", requireRole("admin"), async (req, res) => {
   try {
     const { id } = req.params;
-
-    const profesor = await Profesor.findOneAndDelete({ idProfesor: id });
+    const profesor = await Profesor.findOne({ idProfesor: id });
     if (!profesor) {
       return res.status(404).json({ error: "Profesor no encontrado" });
     }
 
-    await Usuario.deleteOne({ idProfesor: id });
+    profesor.estatus = "Inactivo";
+    await profesor.save();
 
-    res.json({ ok: true, mensaje: "Profesor eliminado" });
+    const usuario = await Usuario.findOne({ idProfesor: id });
+    if (usuario) {
+      usuario.activo = false;
+      await usuario.save();
+    }
+
+    res.json({
+      ok: true,
+      mensaje: "Profesor desactivado. Se conservaron sus grupos, sesiones y registros históricos.",
+      profesor,
+    });
   } catch (error) {
     console.error("❌ DELETE /profesores/:id:", error);
     res.status(500).json({ error: error.message });
