@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireRole } from '../middleware/auth.js';
 import mongoose from 'mongoose';
 import Asistencia from '../models/Asistencia.js';
 import SesionClase from '../models/SesionClase.js';
@@ -297,7 +298,7 @@ router.get('/profesor/:idProfesor', async (req, res) => {
 // Guarda asistencias en lote (compatibilidad con frontend actual).
 // Internamente también actualiza la SesionClase correspondiente.
 // ============================================================
-router.post('/guardar', async (req, res) => {
+router.post('/guardar', requireRole(admin, profesor), async (req, res) => {
   try {
     const { asistencias, estadoSesion, observaciones, registradoPor } = req.body;
 
@@ -530,7 +531,7 @@ router.get('/sesion/:id', async (req, res) => {
 // PUT /sesion/:id/lista
 // Guarda la lista completa de una sesión (reemplaza lo existente).
 // ============================================================
-router.put('/sesion/:id/lista', async (req, res) => {
+router.put('/sesion/:id/lista', requireRole(admin, profesor), async (req, res) => {
   try {
     const { id } = req.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -624,7 +625,7 @@ router.put('/sesion/:id/lista', async (req, res) => {
 // PATCH /sesion/:id/estado
 // Cambia el estado de la sesión (dada / cancelada / no_asistio).
 // ============================================================
-router.patch('/sesion/:id/estado', async (req, res) => {
+router.patch('/sesion/:id/estado', requireRole(admin, profesor), async (req, res) => {
   try {
     const { id } = req.params;
     const { estado, motivo, canceladoPor, observaciones, registradoPor } = req.body;
@@ -662,7 +663,7 @@ router.patch('/sesion/:id/estado', async (req, res) => {
 // Cambia el profesor REAL de UNA sesión (sustituto de un día).
 // No afecta al Grupo.
 // ============================================================
-router.patch('/sesion/:id/sustituto', async (req, res) => {
+router.patch('/sesion/:id/sustituto', requireRole(admin, profesor), async (req, res) => {
   try {
     const { id } = req.params;
     const { idProfesorReal, nombreProfesorReal, motivoSustitucion } = req.body;
