@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
-import { ArrowLeft, User, Trash2, Plus, Calendar, Clock, DollarSign, Users, UserPlus } from 'lucide-react';
+import { ArrowLeft, User, Trash2, Plus, Calendar, Clock, Users, UserPlus } from 'lucide-react';
 import { AsignacionProfesorVeranoForm } from './AsignacionProfesorVeranoForm';
 import { InscripcionVeranoForm } from './InscripcionVeranoForm';
 import { formatearFechaDisplay } from '../../utils/fechas';
@@ -13,7 +13,6 @@ interface Asignacion {
   nombreProfesor: string;
   dias: number[];
   horasPorDia: number;
-  costoHora: number;
   semanas: number;
 }
 
