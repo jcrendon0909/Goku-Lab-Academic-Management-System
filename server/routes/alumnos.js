@@ -106,6 +106,13 @@ router.patch("/:idAlumno", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno } = req.params;
     const { nombreAlumno, telefono, tutor, observaciones, estatus } = req.body;
+    const alumnoActual = await Alumno.findOne({ idAlumno });
+    if (!alumnoActual) return res.status(404).json({ error: "Alumno no encontrado" });
+    if (estatus !== undefined && estatus !== alumnoActual.estatus) {
+      return res.status(400).json({
+        error: "El estatus se cambia mediante las acciones Desactivar o Activar para conservar el historial.",
+      });
+    }
 
     const updateData = {};
     if (nombreAlumno !== undefined) updateData.nombreAlumno = nombreAlumno.trim();
