@@ -128,6 +128,7 @@ router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
       const pagosConAbonos = await Abono.distinct("pagoId", {
         idAlumno: idAlumno.trim(),
         grupoId: grupoActualId.trim(),
+        activo: { $ne: false },
       }).session(session);
       const pagosCancelados = await Pago.updateMany(
         {
