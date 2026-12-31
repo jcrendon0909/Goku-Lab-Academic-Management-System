@@ -14,7 +14,7 @@ async function generarIdCursoVeranoSeguro() {
   const cursos = await CursoVerano.find().select("idCursoVerano").lean();
   let maxActual = 0;
   for (const curso of cursos) {
-    const match = String(curso.idCursoVerano || "").match(/(\\d+)\\s*$/);
+    const match = String(curso.idCursoVerano || "").match(/(\d+)\s*$/);
     if (match) maxActual = Math.max(maxActual, parseInt(match[1], 10));
   }
 
