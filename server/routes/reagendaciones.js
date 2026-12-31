@@ -225,25 +225,41 @@ router.post("/", async (req, res) => {
       estatus: "reagendado",
     });
 
-    await nuevaReagendacion.save();
-    console.log("✅ Reagendación guardada en MongoDB");
-
     // La asistencia guarda solo el día civil, no la hora del evento.
     const fechaNuevaDia = parseFechaCalendario(fechaCalendarioMexico(fechaNuevaObj));
     const rangoNuevaDia = rangoDiaCalendario(fechaNuevaDia);
+    let asistenciaOriginal = null;
+    let fechaOriginalDia = null;
 
     if (fechaOriginalObj) {
-      const fechaOriginalDia = parseFechaCalendario(fechaCalendarioMexico(fechaOriginalObj));
+      fechaOriginalDia = parseFechaCalendario(fechaCalendarioMexico(fechaOriginalObj));
       const rangoOriginalDia = rangoDiaCalendario(fechaOriginalDia);
-      const asistenciaOriginal = await Asistencia.findOne({
+      asistenciaOriginal = await Asistencia.findOne({
         idAlumno,
         idGrupo: idGrupoOrigen,
         fecha: { $gte: rangoOriginalDia.inicio, $lt: rangoOriginalDia.fin },
+        tipoRegistro: "regular",
       });
-      const comentarioOriginal = `Reagendado a ${formatearFechaHoraMexico(fechaNuevaObj)}`;
+
+      nuevaReagendacion.asistenciaOriginalExistia = Boolean(asistenciaOriginal);
+      if (asistenciaOriginal) {
+        nuevaReagendacion.estadoOriginalAsistencia = asistenciaOriginal.estado;
+        nuevaReagendacion.comentarioOriginalAsistencia = asistenciaOriginal.comentario || "";
+        nuevaReagendacion.horaInicioOriginal = asistenciaOriginal.horaInicio || "";
+        nuevaReagendacion.horaFinOriginal = asistenciaOriginal.horaFin || "";
+        nuevaReagendacion.registradoPorOriginal = asistenciaOriginal.registradoPor || "";
+      }
+    }
+
+    await nuevaReagendacion.save();
+    console.log("✅ Reagendación guardada en MongoDB");
+
+    if (fechaOriginalObj && fechaOriginalDia) {
+      const comentarioOriginal = "Reagendado a " + formatearFechaHoraMexico(fechaNuevaObj);
       if (asistenciaOriginal) {
         asistenciaOriginal.estado = "justificado";
         asistenciaOriginal.comentario = comentarioOriginal;
+        asistenciaOriginal.idReagendacion = reagendacionId;
         await asistenciaOriginal.save();
       } else {
         await Asistencia.create({
@@ -253,6 +269,9 @@ router.post("/", async (req, res) => {
           fecha: fechaOriginalDia,
           estado: "justificado",
           comentario: comentarioOriginal,
+          tipoRegistro: "regular",
+          idReagendacion: reagendacionId,
+          registradoPor: req.user?.usuario || "admin",
         });
       }
     }
@@ -264,8 +283,12 @@ router.post("/", async (req, res) => {
       fecha: fechaNuevaDia,
       estado: "pendiente",
       comentario: fechaOriginalObj
-        ? `Reagendado desde ${formatearFechaHoraMexico(fechaOriginalObj)}`
+        ? "Reagendado desde " + formatearFechaHoraMexico(fechaOriginalObj)
         : "Clase reagendada",
+      tipoRegistro: "reagendacion",
+      idGrupoRegular: idGrupoOrigen,
+      idReagendacion: reagendacionId,
+      registradoPor: req.user?.usuario || "admin",
     });
     console.log("✅ Asistencia de reagendación creada con fecha calendario UTC");
 
