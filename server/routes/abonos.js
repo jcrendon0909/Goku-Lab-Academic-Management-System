@@ -254,13 +254,26 @@ router.post("/", async (req, res) => {
           const fechaInicioFuturos = new Date(Date.UTC(anioSig, mesSig - 1, 1));
 
           // Buscar TODOS los pagos futuros pendientes/parciales
+          const pagosConAbonos = await Abono.distinct("pagoId", {
+            idAlumno,
+            grupoId,
+            activo: { $ne: false },
+          });
           const pagosFuturos = await Pago.find({
             idAlumno,
             grupoId,
             fechaInicioPago: { $gte: fechaInicioFuturos },
-            estatus: { $in: ["Pendiente", "Parcial"] },
+            estatus: "Pendiente",
             activo: true,
+            pagoId: { $nin: pagosConAbonos },
           }).sort({ fechaInicioPago: 1 });
+          const pagosConAbonosPendientesRevision = await Pago.countDocuments({
+            idAlumno,
+            grupoId,
+            fechaInicioPago: { $gte: fechaInicioFuturos },
+            activo: true,
+            pagoId: { $in: pagosConAbonos },
+          });
 
           console.log(
             `💱 Aplicando nueva tarifa $${nuevaTarifa} a ${pagosFuturos.length} meses futuros`
@@ -311,6 +324,8 @@ router.post("/", async (req, res) => {
       return res.status(201).json({
         message: "Abono registrado",
         abonos: [nuevoAbono],
+        pagosFuturosActualizados: pagosFuturos.length,
+        pagosConAbonosPendientesRevision: pagosConAbonosPendientesRevision || 0,
       });
     }
 
