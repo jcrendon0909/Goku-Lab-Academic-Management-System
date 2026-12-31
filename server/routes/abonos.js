@@ -34,30 +34,36 @@ async function recalcularPagoDesdeAbonos(pagoId) {
     };
   }
 
-  const abonos = await Abono.find({ pagoId }).lean();
+  const abonos = await Abono.find({
+    pagoId,
+    activo: { $ne: false },
+  }).lean();
   const tieneAbonos = abonos.length > 0;
   const totalAbonado = abonos.reduce((s, a) => s + (a.montoAbono || 0), 0);
+  const descuentoAplicado = abonos.reduce(
+    (maximo, abono) => abono.esDescuento
+      ? Math.max(maximo, Number(abono.descuentoPorcentaje) || 0)
+      : maximo,
+    0
+  );
+  const montoObjetivo = pago.montoPago * (1 - descuentoAplicado / 100);
 
-  let nuevoEstatus;
+  let nuevoEstatus = "Pendiente";
   let nuevaFechaPago = null;
 
-  if (!tieneAbonos) {
-    nuevoEstatus = 'Pendiente';
-  } else if (totalAbonado >= pago.montoPago) {
-    nuevoEstatus = 'Pagado';
-    const ultimo = abonos.sort(
+  if (tieneAbonos && totalAbonado >= montoObjetivo) {
+    nuevoEstatus = "Pagado";
+    const ultimo = [...abonos].sort(
       (a, b) => new Date(b.fechaAbono).getTime() - new Date(a.fechaAbono).getTime()
     )[0];
     nuevaFechaPago = ultimo.fechaAbono;
   } else if (totalAbonado > 0) {
-    nuevoEstatus = 'Parcial';
-  } else {
-    nuevoEstatus = 'Pagado';
-    nuevaFechaPago = abonos[0].fechaAbono;
+    nuevoEstatus = "Parcial";
   }
 
   pago.estatus = nuevoEstatus;
   pago.fechaPago = nuevaFechaPago;
+  pago.descuentoAplicado = descuentoAplicado;
   await pago.save();
 
   return {
@@ -407,7 +413,7 @@ router.put("/:abonoId", async (req, res) => {
     const { abonoId } = req.params;
     const { montoAbono, fechaAbono, metodoAbono, notas } = req.body;
 
-    const abono = await Abono.findOne({ abonoId });
+    const abono = await Abono.findOne({ abonoId, activo: { $ne: false } });
     if (!abono) {
       return res.status(404).json({ error: "Abono no encontrado" });
     }
@@ -456,42 +462,41 @@ router.put("/:abonoId", async (req, res) => {
 });
 
 // ============================================================
-// DELETE /:abonoId – ELIMINAR ABONO
-// ============================================================
+// DELETE /:abonoId — anulación auditada, sin borrar el movimiento original.
 router.delete("/:abonoId", async (req, res) => {
   try {
     const { abonoId } = req.params;
-
-    const abono = await Abono.findOne({ abonoId });
+    const abono = await Abono.findOne({ abonoId, activo: { $ne: false } });
     if (!abono) {
-      return res.status(404).json({ error: "Abono no encontrado" });
+      return res.status(404).json({ error: "Abono activo no encontrado" });
     }
 
-    const pagoId = abono.pagoId;
-
-    const pago = await Pago.findOne({ pagoId });
-    if (pago && pago.tipoPago === "adelantado") {
-      console.warn(
-        `⚠️ Eliminando abono de un Pago marcado como anticipo: ${abonoId} | ${pagoId}`
-      );
+    const pago = await Pago.findOne({ pagoId: abono.pagoId });
+    if (pago?.tipoPago === "adelantado") {
+      return res.status(409).json({
+        error: "La anulación de un abono de anticipo requiere una conciliación específica. El movimiento se conservó sin cambios.",
+      });
     }
 
-    await Abono.deleteOne({ _id: abono._id });
+    abono.activo = false;
+    abono.fechaAnulacion = new Date();
+    abono.usuarioAnulacion = req.user?.usuario || "admin";
+    abono.motivoAnulacion = String(req.body?.motivo || "Anulación administrativa").trim();
+    await abono.save();
 
-    const resultado = await recalcularPagoDesdeAbonos(pagoId);
-
+    const resultado = await recalcularPagoDesdeAbonos(abono.pagoId);
     cache.flushAll();
 
-    console.log(`🗑️ Abono eliminado: ${abonoId} | pagoId: ${pagoId}`);
-
+    console.log("↩️ Abono anulado: " + abonoId + " | pagoId: " + abono.pagoId);
     res.json({
-      message: "Abono eliminado",
+      ok: true,
+      message: "Abono anulado. Se conservó el registro original y se recalculó el cargo.",
       abonoId,
-      pagoId,
+      pagoId: abono.pagoId,
       recalculo: resultado,
     });
   } catch (error) {
-    console.error("❌ Error al eliminar abono:", error);
+    console.error("❌ Error al anular abono:", error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -502,7 +507,7 @@ router.delete("/:abonoId", async (req, res) => {
 router.get("/pago/:pagoId", async (req, res) => {
   try {
     const { pagoId } = req.params;
-    const abonos = await Abono.find({ pagoId }).sort({ fechaAbono: -1 });
+    const abonos = await Abono.find({ pagoId, activo: { $ne: false } }).sort({ fechaAbono: -1 });
     res.json(abonos);
   } catch (error) {
     console.error("❌ Error al obtener abonos:", error);
@@ -516,7 +521,7 @@ router.get("/pago/:pagoId", async (req, res) => {
 router.get("/alumno/:idAlumno", async (req, res) => {
   try {
     const { idAlumno } = req.params;
-    const abonos = await Abono.find({ idAlumno }).sort({ fechaAbono: -1 });
+    const abonos = await Abono.find({ idAlumno, activo: { $ne: false } }).sort({ fechaAbono: -1 });
     res.json(abonos);
   } catch (error) {
     console.error("❌ Error al obtener abonos del alumno:", error);
