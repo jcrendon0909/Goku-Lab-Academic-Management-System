@@ -44,7 +44,7 @@ export function ReciboPago({ pagoId, onClose }: ReciboPagoProps) {
 
           <div className="grid grid-cols-2 gap-2 my-4">
             <p><strong>Folio:</strong> {pago.folio || 'AL/CF/2026-6-R036'}</p>
-            <p><strong>Fecha de pago:</strong> {formatearFechaDisplay(pago.fechaPago || Date.now())}</p>
+            <p><strong>Fecha de pago:</strong> {formatearFechaDisplay(pago.fechaPago || fechaHoyMexico())}</p>
             <p><strong>Fecha de consulta:</strong> {formatearFechaHoraMexico(new Date())}</p>
           </div>
 
