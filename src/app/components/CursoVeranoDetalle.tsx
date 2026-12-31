@@ -33,6 +33,8 @@ interface PagoExperience {
   metodoPago?: string;
   referencia?: string;
   notas?: string;
+  activo?: boolean;
+  motivoEliminacion?: string;
 }
 
 interface Inscripcion {
@@ -567,7 +569,7 @@ export function CursoVeranoDetalle() {
                                       {ins.montoTotal !== undefined ? ` · Saldo: ${Number(ins.saldoPendiente || 0).toFixed(2)}` : ' · Total acordado no definido'}
                                     </p>
                                   </div>
-                                  <span className="text-xs text-gray-500">{ins.pagos?.length || 0} movimiento(s) activo(s)</span>
+                                  <span className="text-xs text-gray-500">{ins.pagos?.filter((pago) => pago.activo !== false).length || 0} movimiento(s) activo(s)</span>
                                 </div>
                                 {ins.pagos && ins.pagos.length > 0 ? (
                                   <div className="overflow-x-auto">
@@ -575,14 +577,20 @@ export function CursoVeranoDetalle() {
                                       <thead><tr className="text-left text-xs text-gray-500"><th className="py-1">Fecha efectiva</th><th>Importe</th><th>Método</th><th>Referencia / notas</th><th>Acciones</th></tr></thead>
                                       <tbody>
                                         {ins.pagos.map((pago) => (
-                                          <tr key={pago._id} className="border-t border-amber-200">
+                                          <tr key={pago._id} className={`border-t border-amber-200 ${pago.activo === false ? "opacity-60" : ""}`}>
                                             <td className="py-2">{formatFechaLocal(pago.fechaPago)}</td>
-                                            <td className="font-semibold">${Number(pago.montoPago).toFixed(2)}</td>
+                                            <td className="font-semibold">${Number(pago.montoPago).toFixed(2)}{pago.activo === false && <span className="ml-2 text-xs text-red-700">Anulado</span>}</td>
                                             <td>{pago.metodoPago || 'Efectivo'}</td>
                                             <td>{[pago.referencia, pago.notas].filter(Boolean).join(' · ') || '—'}</td>
                                             <td className="space-x-2 whitespace-nowrap">
-                                              <button onClick={() => editarPagoExperience(ins, pago)} className="text-blue-700 hover:underline">Editar</button>
-                                              <button onClick={() => anularPagoExperience(ins, pago)} className="text-red-700 hover:underline">Anular</button>
+                                              {pago.activo !== false ? (
+                                                <>
+                                                  <button onClick={() => editarPagoExperience(ins, pago)} className="text-blue-700 hover:underline">Editar</button>
+                                                  <button onClick={() => anularPagoExperience(ins, pago)} className="text-red-700 hover:underline">Anular</button>
+                                                </>
+                                              ) : (
+                                                <span className="text-xs text-gray-500">{pago.motivoEliminacion || 'Movimiento anulado'}</span>
+                                              )}
                                             </td>
                                           </tr>
                                         ))}
