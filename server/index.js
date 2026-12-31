@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import { connectDB } from "./config/db.js";
+import { verifyToken, requireRole } from "./middleware/auth.js";
 
 console.log("🔍 [1] Iniciando servidor...");
 
@@ -119,6 +120,14 @@ console.log("🔍 [8] Montando rutas...");
 app.use("/auth", authRoutes);
 console.log("  ✅ /auth montada");
 
+// Health check público; el resto de la API exige JWT válido.
+app.get("/", (req, res) => {
+  res.send("API de Goku Lab funcionando");
+});
+
+app.use(verifyToken);
+console.log("  🔐 Verificación JWT aplicada a la API");
+
 app.use("/alumnos", alumnosRoutes);
 console.log("  ✅ /alumnos montada");
 
@@ -172,12 +181,9 @@ console.log("  ✅ /pagos-profesores montada");
 // RUTAS ADICIONALES
 // ============================================================
 console.log("🔍 [9] Configurando rutas adicionales...");
-app.get("/", (req, res) => {
-  res.send("API de Goku Lab funcionando");
-});
-console.log("  ✅ / configurada");
+console.log("  ✅ / configurada antes de proteger la API");
 
-app.get("/test-whatsapp", async (req, res) => {
+app.get("/test-whatsapp", requireRole("admin"), async (req, res) => {
   try {
     const result = await Promise.race([
       (async () => {
