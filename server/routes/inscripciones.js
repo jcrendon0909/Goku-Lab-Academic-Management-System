@@ -6,7 +6,6 @@ import Pago from "../models/Pago.js";
 import Abono from "../models/Abono.js";
 import mongoose from "mongoose";
 import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
-import { generarPagosHistoricos } from "../utils/pagosHelper.js";
 import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
@@ -170,11 +169,6 @@ router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
       };
     });
 
-    await generarPagosHistoricos(
-      await Inscripcion.findById(resultado.inscripcionNuevaId),
-      false,
-      12
-    );
     await sincronizarPagosDesdeInscripciones();
     cache.flushAll();
 
@@ -258,19 +252,6 @@ router.post("/", requireRole("admin"), async (req, res) => {
     await nuevaInscripcion.save();
 
     await sincronizarPagosDesdeInscripciones();
-
-    try {
-      const pagosGenerados = await generarPagosHistoricos(
-        nuevaInscripcion,
-        false,
-        12
-      );
-      console.log(
-        `✅ ${pagosGenerados.length} pagos generados para ${nuevaInscripcion.idAlumno}-${nuevaInscripcion.grupoId}`
-      );
-    } catch (err) {
-      console.error("❌ Error generando pagos:", err);
-    }
 
     cache.flushAll();
 
@@ -386,12 +367,9 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
     await inscripcion.save();
 
     let pagosActualizados = 0;
-    let pagosRegenerados = 0;
 
     // La fecha base solo cambia si no había cargos previos; nunca se borran movimientos.
     if (cambios.fechaInicioPago !== undefined) {
-      const regenerados = await generarPagosHistoricos(inscripcion, false, 12);
-      pagosRegenerados = regenerados.length;
       await sincronizarPagosDesdeInscripciones();
     } else if (
       cambios.montoMensualidad !== undefined ||
@@ -435,7 +413,6 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
       mensaje: "Inscripción actualizada",
       inscripcion,
       pagosActualizados,
-      pagosRegenerados,
     });
   } catch (error) {
     console.error("Error PATCH /inscripciones:", error);
