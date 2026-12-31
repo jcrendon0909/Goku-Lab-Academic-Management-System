@@ -43,7 +43,7 @@ jobs:
         continue-on-error: true
 
       - name: Commit dependency lockfile updates
-        if: always() && github.ref_name != 'main' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always() && github.event_name == 'push' && github.ref_name != 'main'
         run: |
           TARGET_BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
           if ! git diff --quiet -- package.json package-lock.json; then
