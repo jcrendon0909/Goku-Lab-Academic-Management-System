@@ -230,42 +230,32 @@ router.patch("/:idCurso/estatus", requireRole("admin"), async (req, res) => {
   }
 });
 
-// Borrar un curso
+// Baja lógica del curso: conservar grupos y referencias históricas.
 router.delete("/:idCurso", requireRole("admin"), async (req, res) => {
   try {
     const { idCurso } = req.params;
-
     const curso = await Curso.findOne({ idCurso });
     if (!curso) {
       return res.status(404).json({ error: "Curso no encontrado" });
     }
 
-    const filtroGrupos = {
+    curso.estatus = "Inactivo";
+    await curso.save();
+
+    const gruposVinculados = await Grupo.countDocuments({
       $or: [{ idCurso }, { nombreCurso: curso.nombreCurso }],
-    };
-
-    const gruposAfectados = await Grupo.find(filtroGrupos)
-      .select("IdGrupo nombreCurso diaClase horaClase")
-      .lean();
-
-    if (gruposAfectados.length > 0) {
-      await Grupo.updateMany(filtroGrupos, {
-        $set: { idCurso: "", nombreCurso: "" },
-      });
-    }
-
-    await Curso.deleteOne({ idCurso });
+    });
 
     res.status(200).json({
       ok: true,
-      eliminado: idCurso,
-      gruposAfectados: gruposAfectados.length,
-      grupos: gruposAfectados,
+      mensaje: "Curso desactivado. Se conservaron grupos e historial académico.",
+      desactivado: idCurso,
+      gruposVinculados,
     });
   } catch (error) {
     console.error("ERROR DELETE CURSO:", error);
     res.status(500).json({
-      error: "Error al borrar el curso",
+      error: "Error al desactivar el curso",
       detalle: error.message,
     });
   }
