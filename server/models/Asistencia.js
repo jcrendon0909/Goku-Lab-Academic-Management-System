@@ -50,7 +50,6 @@ const asistenciaSchema = new mongoose.Schema(
 // ===== Índices =====
 asistenciaSchema.index({ idAlumno: 1, fecha: 1 });
 asistenciaSchema.index({ idGrupo: 1, fecha: 1 });
-asistenciaSchema.index({ idSesion: 1 });
 asistenciaSchema.index({ idAlumno: 1, tipoRegistro: 1, fecha: -1 });
 // Índice NO único por ahora (evita romper datos históricos).
 // Después de correr el script de migración, se puede volver único.
