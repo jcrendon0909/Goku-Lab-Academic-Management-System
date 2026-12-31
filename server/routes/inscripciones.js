@@ -396,29 +396,7 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
     ) {
       // Solo cargos futuros pendientes y sin abonos: no alterar pagos parciales ni históricos.
       const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
-      if (!["Activa", "activa", "ACTIVA", "Inactiva", "inactiva"].includes(inscripcion.estatus)) {
-      return res.status(409).json({
-        error: "Solo se puede dar de baja una inscripción activa o inactiva. Las finalizadas conservan su estado.",
-      });
-    }
-    const fechaInicioInscripcion = parseFechaCalendario(
-      inscripcion.fechaInicioPago || inscripcion.fechaInscripcion
-    );
-    if (fechaInicioInscripcion && fechaEfectiva < fechaInicioInscripcion) {
-      return res.status(400).json({ error: "La fecha de baja no puede ser anterior al inicio de la inscripción." });
-    }
 
-    inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
-    inscripcion.historialModificaciones.push({
-      fecha: new Date(),
-      usuario: req.user?.usuario || "admin",
-      cambios: {
-        estatus: { de: inscripcion.estatus, a: "Baja" },
-        fechaBaja: fechaEfectiva,
-        motivoBaja: motivo,
-      },
-    });
-    await inscripcion.save();
 
     const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId, activo: { $ne: false } });
       const pagosAfectados = await Pago.find({
@@ -491,6 +469,17 @@ router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
       return res.status(400).json({ error: "La fecha efectiva de baja es inválida." });
     }
     const motivoBaja = String(req.body?.motivoBaja || "Baja de inscripción").trim();
+    if (!["Activa", "activa", "ACTIVA", "Inactiva", "inactiva"].includes(inscripcion.estatus)) {
+      return res.status(409).json({
+        error: "Solo se puede dar de baja una inscripción activa o inactiva. Las finalizadas conservan su estado.",
+      });
+    }
+    const fechaInicioInscripcion = parseFechaCalendario(
+      inscripcion.fechaInicioPago || inscripcion.fechaInscripcion
+    );
+    if (fechaInicioInscripcion && fechaEfectiva < fechaInicioInscripcion) {
+      return res.status(400).json({ error: "La fecha de baja no puede ser anterior al inicio de la inscripción." });
+    }
 
     inscripcion.estatus = "Baja";
     inscripcion.fechaBaja = fechaEfectiva;
@@ -500,7 +489,7 @@ router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
       fecha: new Date(),
       usuario: req.user?.usuario || "admin",
       cambios: {
-        estatus: { de: "Activa", a: "Baja" },
+        estatus: { de: inscripcion.estatus, a: "Baja" },
         fechaBaja: fechaEfectiva,
         motivoBaja,
       },
