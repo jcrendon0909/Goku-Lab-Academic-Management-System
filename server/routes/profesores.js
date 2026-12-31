@@ -14,7 +14,13 @@ const router = express.Router();
 // ============================================================
 router.get("/", async (req, res) => {
   try {
-    const profesores = await Profesor.find().lean();
+    const esAdmin = String(req.user?.rol || "").toLowerCase() === "admin";
+    const profesores = esAdmin
+      ? await Profesor.find().sort({ nombre: 1 }).lean()
+      : await Profesor.find({ estatus: "Activo" })
+          .select("idProfesor nombre estatus")
+          .sort({ nombre: 1 })
+          .lean();
     res.json(profesores);
   } catch (error) {
     console.error("❌ GET /profesores:", error);
@@ -28,6 +34,10 @@ router.get("/", async (req, res) => {
 router.get("/:id", async (req, res) => {
   try {
     const { id } = req.params;
+    if (String(req.user?.rol || "").toLowerCase() !== "admin" &&
+        String(req.user?.idProfesor || "") !== String(id)) {
+      return res.status(403).json({ error: "Solo puedes consultar tu propio perfil." });
+    }
     const profesor = await Profesor.findOne({ idProfesor: id }).lean();
     if (!profesor) {
       return res.status(404).json({ error: "Profesor no encontrado" });
