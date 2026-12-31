@@ -5,6 +5,7 @@ import Inscripcion from "../models/Inscripcion.js";
 import Pago from "../models/Pago.js";
 import Abono from "../models/Abono.js";
 import { generarId } from "../utils/generarId.js";
+import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -142,24 +143,30 @@ router.patch("/:idAlumno", requireRole("admin"), async (req, res) => {
   }
 });
 
-// DELETE /:idAlumno - Eliminar alumno (con validación de inscripciones activas)
+// DELETE /:idAlumno - Desactivación lógica; nunca borrar alumno con historial.
 router.delete("/:idAlumno", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno } = req.params;
-    // Verificar si tiene inscripciones activas
-    const activas = await Inscripcion.countDocuments({ idAlumno, estatus: "Activa" });
+    const activas = await Inscripcion.countDocuments({
+      idAlumno,
+      estatus: { $in: ["Activa", "activa", "ACTIVA"] },
+    });
     if (activas > 0) {
       return res.status(409).json({
-        error: "No se puede eliminar porque tiene inscripciones activas",
-        inscripcionesActivas: activas
+        error: "Primero da de baja los cursos activos del alumno.",
+        inscripcionesActivas: activas,
       });
     }
-    // Eliminar el alumno
-    const alumno = await Alumno.findOneAndDelete({ idAlumno });
-    if (!alumno) {
-      return res.status(404).json({ error: "Alumno no encontrado" });
-    }
-    res.json({ ok: true, mensaje: "Alumno eliminado" });
+
+    const alumno = await Alumno.findOne({ idAlumno });
+    if (!alumno) return res.status(404).json({ error: "Alumno no encontrado" });
+
+    alumno.estatus = "Inactivo";
+    await alumno.save();
+    res.json({
+      ok: true,
+      mensaje: "Alumno desactivado. Se conservaron inscripciones, cargos y abonos históricos.",
+    });
   } catch (error) {
     console.error("❌ DELETE /alumnos/:idAlumno:", error);
     res.status(500).json({ error: error.message });
@@ -170,35 +177,84 @@ router.delete("/:idAlumno", requireRole("admin"), async (req, res) => {
 router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno } = req.params;
-    const { motivo } = req.body;
-
-    // Buscar el alumno
     const alumno = await Alumno.findOne({ idAlumno });
     if (!alumno) {
       return res.status(404).json({ error: "Alumno no encontrado" });
     }
 
-    // Cambiar estatus a Inactivo
+    const fechaEfectiva = parseFechaCalendario(
+      req.body?.fechaBaja || fechaHoyCalendarioMexico()
+    );
+    if (!fechaEfectiva) {
+      return res.status(400).json({ error: "La fecha efectiva de baja es inválida." });
+    }
+    const motivo = String(req.body?.motivo || "Alumno desactivado").trim();
+
+    const inscripcionesActivas = await Inscripcion.find({
+      idAlumno,
+      estatus: { $in: ["Activa", "activa", "ACTIVA"] },
+    });
+
+    let pagosFuturosCancelados = 0;
+    let pagosConAbonosPendientesRevision = 0;
+    for (const inscripcion of inscripcionesActivas) {
+      inscripcion.estatus = "Baja";
+      inscripcion.fechaBaja = fechaEfectiva;
+      inscripcion.motivoBaja = motivo;
+      inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
+      inscripcion.historialModificaciones.push({
+        fecha: new Date(),
+        usuario: req.user?.usuario || "admin",
+        cambios: {
+          estatus: { de: "Activa", a: "Baja" },
+          fechaBaja: fechaEfectiva,
+          motivoBaja: motivo,
+        },
+      });
+      await inscripcion.save();
+
+      const pagosConAbonos = await Abono.distinct("pagoId", {
+        idAlumno,
+        grupoId: inscripcion.grupoId,
+      });
+      const filtroFuturos = {
+        idAlumno,
+        grupoId: inscripcion.grupoId,
+        activo: true,
+        fechaInicioPago: { $gt: fechaEfectiva },
+      };
+      const cancelados = await Pago.updateMany(
+        {
+          ...filtroFuturos,
+          estatus: "Pendiente",
+          pagoId: { $nin: pagosConAbonos },
+        },
+        {
+          $set: {
+            activo: false,
+            estatus: "Cancelado",
+            fechaBaja: new Date(),
+            notas: "Cargo futuro cancelado por desactivación del alumno efectiva " +
+              fechaEfectiva.toISOString().slice(0, 10),
+          },
+        }
+      );
+      pagosFuturosCancelados += cancelados.modifiedCount || 0;
+      pagosConAbonosPendientesRevision += await Pago.countDocuments({
+        ...filtroFuturos,
+        pagoId: { $in: pagosConAbonos },
+      });
+    }
+
     alumno.estatus = "Inactivo";
-    alumno.updatedAt = new Date();
     await alumno.save();
 
-    // Dar de baja todas sus inscripciones activas
-    await Inscripcion.updateMany(
-      { idAlumno, estatus: "Activa" },
-      { 
-        $set: { 
-          estatus: "Inactiva", 
-          fechaBaja: new Date(),
-          motivoBaja: motivo || "Alumno desactivado"
-        } 
-      }
-    );
-
-    res.json({ 
-      ok: true, 
-      mensaje: "Alumno desactivado correctamente",
-      data: alumno
+    res.json({
+      ok: true,
+      mensaje: "Alumno desactivado; se conservaron los movimientos históricos.",
+      inscripcionesDadasDeBaja: inscripcionesActivas.length,
+      pagosFuturosCancelados,
+      pagosConAbonosPendientesRevision,
     });
   } catch (error) {
     console.error("❌ PATCH /alumnos/:idAlumno/desactivar:", error);
