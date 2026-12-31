@@ -28,6 +28,9 @@ jobs:
       - name: Run calendar tests
         run: npm run test:fechas
 
+      - name: Run authentication tests
+        run: node --test server/middleware/auth.test.js
+
       - name: Check server JavaScript syntax
         run: |
           node --check server/index.js
