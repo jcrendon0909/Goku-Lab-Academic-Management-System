@@ -481,6 +481,7 @@ router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
       return res.status(400).json({ error: "La fecha de baja no puede ser anterior al inicio de la inscripción." });
     }
 
+    const estatusAnterior = inscripcion.estatus;
     inscripcion.estatus = "Baja";
     inscripcion.fechaBaja = fechaEfectiva;
     inscripcion.motivoBaja = motivoBaja;
@@ -489,7 +490,7 @@ router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
       fecha: new Date(),
       usuario: req.user?.usuario || "admin",
       cambios: {
-        estatus: { de: inscripcion.estatus, a: "Baja" },
+        estatus: { de: estatusAnterior, a: "Baja" },
         fechaBaja: fechaEfectiva,
         motivoBaja,
       },
