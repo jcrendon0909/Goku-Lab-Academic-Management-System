@@ -118,7 +118,7 @@ export function CursosVeranoPage() {
             className="px-4 py-2 bg-gradient-to-r from-yellow-400 to-orange-500 text-white rounded-xl hover:scale-105 transition-all font-bold shadow-lg flex items-center gap-2"
           >
             <Plus className="h-5 w-5" />
-            Nuevo Curso
+            Nuevo programa
           </Link>
         </div>
 
