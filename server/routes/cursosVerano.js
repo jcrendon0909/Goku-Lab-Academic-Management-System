@@ -368,7 +368,7 @@ router.post("/inscripciones/:inscripcionId/pagos", async (req, res) => {
     if (!inscripcion.usaHistorialPagos) {
       // Guardar el estado después de crear el movimiento. Los reportes también detectan
       // la existencia del movimiento para evitar doble conteo ante una interrupción.
-      if (convertirHistorico) {
+      if (inscripcion.montoPagoHistoricoSnapshot === undefined) {
         inscripcion.montoPagoHistoricoSnapshot = inscripcion.montoPago;
         inscripcion.fechaPagoHistoricoSnapshot = inscripcion.fechaPago;
       }
@@ -506,7 +506,7 @@ router.get("/:id/rentabilidad", async (req, res) => {
         inscripciones: inscripciones.map(ins => ({
           id: ins._id,
           alumno: ins.nombreAlumno || ins.idAlumno || 'Sin nombre',
-          monto: ins.usaHistorialPagos ? (pagosPorInscripcion.get(String(ins._id)) || 0) : ins.montoPago,
+          monto: (ins.usaHistorialPagos || pagosPorInscripcion.has(String(ins._id))) ? (pagosPorInscripcion.get(String(ins._id)) || 0) : ins.montoPago,
           semanas: ins.semanasPagadas,
           fechaInicio: ins.fechaInicio,
           fechaFin: ins.fechaFin
