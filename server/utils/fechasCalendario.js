@@ -166,3 +166,18 @@ export function formatearFechaHoraMexico(valor) {
 export function fechaHoyCalendarioMexicoDate() {
   return parseFechaCalendario(fechaHoyCalendarioMexico());
 }
+
+/** Rango [inicio, fin) de un mes civil en la zona America/Mexico_City. */
+export function rangoMesMexico(anio, mes) {
+  const y = Number(anio);
+  const m = Number(mes);
+  const siguiente = new Date(Date.UTC(y, m, 1));
+  return {
+    inicio: mexicoLocalAUTC(y, m, 1),
+    fin: mexicoLocalAUTC(
+      siguiente.getUTCFullYear(),
+      siguiente.getUTCMonth() + 1,
+      1
+    ),
+  };
+}

@@ -10,7 +10,7 @@ import PagoProfesor from "../models/PagoProfesor.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import CursoVerano from "../models/CursoVerano.js";
-import { rangoMesCalendario, fechaHoyCalendarioMexico, parseFechaCalendario } from "../utils/fechasCalendario.js";
+import { rangoMesCalendario, rangoMesMexico, fechaHoyCalendarioMexico, parseFechaCalendario } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -19,11 +19,8 @@ const MESES_LABEL = [
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
 ];
 
-// Los rangos se calculan en hora de Ciudad de México (UTC-6) y usan fin exclusivo.
-const getRangoFechasMexico = (anio, mes) => ({
-  inicio: new Date(Date.UTC(anio, mes - 1, 1, 6, 0, 0, 0)),
-  fin: new Date(Date.UTC(anio, mes, 1, 6, 0, 0, 0)),
-});
+// Los rangos de timestamps reales se calculan en America/Mexico_City.
+const getRangoFechasMexico = (anio, mes) => rangoMesMexico(anio, mes);
 
 const redondear = (valor) => Math.round((valor || 0) * 100) / 100;
 
