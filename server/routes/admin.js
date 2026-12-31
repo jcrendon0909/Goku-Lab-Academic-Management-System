@@ -5,6 +5,7 @@ import Abono from "../models/Abono.js";
 import cache from "../utils/cache.js";
 import { requireRole } from "../middleware/auth.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { generarPagosHistoricos } from "../utils/pagosHelper.js";
 
 const router = express.Router();
 
@@ -161,6 +162,9 @@ async function actualizarInscripcion(id, payload, usuario = "admin") {
     cambios,
   });
   await inscripcion.save();
+  if (cambiosAplicados.fechaInicioPago !== undefined) {
+    await generarPagosHistoricos(inscripcion, false, 12);
+  }
   cache.flushAll();
 
   return {
