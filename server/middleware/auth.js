@@ -23,12 +23,12 @@ export async function verifyToken(req, res, next) {
   try {
     // Consultar el estado y rol vigentes permite revocar sesiones y cambios de permisos
     // sin esperar a que expire el JWT (8 horas).
-    const usuario = await Usuario.findById(payload.id).select("rol activo");
+    const usuario = await Usuario.findById(payload.id).select("rol activo idProfesor");
     if (!usuario || usuario.activo === false) {
       return res.status(401).json({ error: "La cuenta está inactiva o ya no existe." });
     }
 
-    req.user = { ...payload, rol: usuario.rol };
+    req.user = { ...payload, rol: usuario.rol, idProfesor: usuario.idProfesor || "" };
     return next();
   } catch (error) {
     return next(error);
