@@ -1,4 +1,5 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Alumno from "../models/Alumno.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Pago from "../models/Pago.js";
@@ -59,7 +60,7 @@ router.get("/", async (req, res) => {
 });
 
 // POST / - Crear un alumno
-router.post("/", async (req, res) => {
+router.post("/", requireRole("admin"), async (req, res) => {
   try {
     const { nombreAlumno, telefono, tutor, observaciones, email, fechaNacimiento, descuento, notasInternas } = req.body;
     if (!nombreAlumno) {
@@ -100,7 +101,7 @@ router.get("/:idAlumno", async (req, res) => {
 });
 
 // PATCH /:idAlumno - Actualizar alumno (incluye nombre y cascada)
-router.patch("/:idAlumno", async (req, res) => {
+router.patch("/:idAlumno", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno } = req.params;
     const { nombreAlumno, telefono, tutor, observaciones, estatus } = req.body;
@@ -142,7 +143,7 @@ router.patch("/:idAlumno", async (req, res) => {
 });
 
 // DELETE /:idAlumno - Eliminar alumno (con validación de inscripciones activas)
-router.delete("/:idAlumno", async (req, res) => {
+router.delete("/:idAlumno", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno } = req.params;
     // Verificar si tiene inscripciones activas
@@ -166,7 +167,7 @@ router.delete("/:idAlumno", async (req, res) => {
 });
 
 // ✅ PATCH /:idAlumno/desactivar - Desactivar un alumno (baja lógica)
-router.patch("/:idAlumno/desactivar", async (req, res) => {
+router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => {
   try {
     const { idAlumno } = req.params;
     const { motivo } = req.body;
