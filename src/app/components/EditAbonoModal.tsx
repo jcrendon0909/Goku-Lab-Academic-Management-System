@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { X } from 'lucide-react';
+import { fechaHoyMexico } from '../../utils/fechas';
 
 interface EditAbonoModalProps {
   abono: any;
@@ -12,7 +13,7 @@ export function EditAbonoModal({ abono, onClose, onConfirm }: EditAbonoModalProp
   const [monto, setMonto] = useState<number | string>(abono.montoAbono || 0);
   const [metodo, setMetodo] = useState<string>(abono.metodoAbono || 'Efectivo');
   const [fecha, setFecha] = useState<string>(
-    abono.fechaAbono ? new Date(abono.fechaAbono).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]
+    abono.fechaAbono ? String(abono.fechaAbono).slice(0, 10) : fechaHoyMexico()
   );
   const [notas, setNotas] = useState<string>(abono.notas || '');
   const [cargando, setCargando] = useState(false);

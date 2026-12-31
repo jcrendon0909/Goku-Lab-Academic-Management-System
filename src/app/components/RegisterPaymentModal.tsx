@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
+import { fechaHoyMexico } from '../../utils/fechas';
 
 interface RegisterPaymentModalProps {
     payment: any;
@@ -23,7 +24,7 @@ interface RegisterPaymentModalProps {
 export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPaymentModalProps) {
     const [monto, setMonto] = useState<number | string>(payment.saldo || 0);
     const [metodo, setMetodo] = useState<string>('Efectivo');
-    const [fechaAbono, setFechaAbono] = useState<string>(new Date().toISOString().substring(0, 10));
+    const [fechaAbono, setFechaAbono] = useState<string>(fechaHoyMexico());
     const [esDescuento, setEsDescuento] = useState<boolean>(false);
     const [descuentoPorcentaje, setDescuentoPorcentaje] = useState<number>(0);
     const [mesesCubiertos, setMesesCubiertos] = useState<number>(1);

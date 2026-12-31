@@ -1,9 +1,9 @@
 import * as React from "react";
+import { fechaHoyMexico, formatearFechaDisplay } from "../../utils/fechas";
 
 const formatearFecha = (fechaIso: string) => {
     if (!fechaIso) return "Sin fecha";
-    const opciones: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
-    return new Date(fechaIso).toLocaleDateString('es-ES', opciones);
+    return formatearFechaDisplay(fechaIso);
 };
 
 const formatearMonto = (monto: number) => {
@@ -12,8 +12,8 @@ const formatearMonto = (monto: number) => {
 
 const estaVencido = (fechaIso: string, status: string) => {
     if (!fechaIso) return false;
-    const hoy = new Date();
-    const limite = new Date(fechaIso);
+    const hoy = fechaHoyMexico();
+    const limite = String(fechaIso).slice(0, 10);
     return limite < hoy && status !== "Pagado";
 };
 
@@ -38,13 +38,14 @@ export function PaymentRow({
     const esProgramado = payment.status === "Programado" || payment.cobroProgramado;
     const periodosRaw = payment.periodosMensuales || [];
 
-    const hoy = new Date();
-    const totalMesesHoy = hoy.getFullYear() * 12 + hoy.getMonth();
+    const hoy = fechaHoyMexico();
+    const [anioHoy, mesHoy] = hoy.split("-").map(Number);
+    const totalMesesHoy = anioHoy * 12 + mesHoy - 1;
 
     const sumMontoReal = periodosRaw.reduce((sum: number, m: any) => {
         if (!m.vencimiento || m.status === "Programado") return sum;
-        const v = new Date(m.vencimiento);
-        const totalMesesVence = v.getFullYear() * 12 + v.getMonth();
+        const [anioVence, mesVence] = String(m.vencimiento).slice(0, 7).split("-").map(Number);
+        const totalMesesVence = anioVence * 12 + mesVence - 1;
         if (totalMesesVence <= totalMesesHoy) {
             return sum + (m.monto || 0);
         }
@@ -57,8 +58,8 @@ export function PaymentRow({
 
     const mesesAMostrar = periodosRaw.filter((m: any) => {
         if (!m.vencimiento) return false;
-        const v = new Date(m.vencimiento);
-        const totalMesesVence = v.getFullYear() * 12 + v.getMonth();
+        const [anioVence, mesVence] = String(m.vencimiento).slice(0, 7).split("-").map(Number);
+        const totalMesesVence = anioVence * 12 + mesVence - 1;
 
         if (vista === 'registro') {
             return m.status === "Pagado";

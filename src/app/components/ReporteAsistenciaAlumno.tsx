@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
+import { formatearFechaDisplay, formatearFechaHoraMexico } from '../../utils/fechas';
 
 // ============================================================
 // TIPOS
@@ -223,7 +224,7 @@ export function ReporteAsistenciaAlumno() {
       'Comentario',
     ];
     const rows = timeline.map((a) => [
-      new Date(a.fecha + 'T12:00:00').toLocaleDateString('es-ES'),
+      formatearFechaDisplay(a.fecha),
       a.idGrupo,
       a.idGrupoRegular,
       a.tipoRegistro,
@@ -434,14 +435,10 @@ export function ReporteAsistenciaAlumno() {
                         <div className="flex items-center gap-3 flex-wrap flex-1 min-w-0">
                           <div className="flex flex-col">
                             <span className="text-white font-bold text-lg">
-                              {new Date(a.fecha + 'T12:00:00').toLocaleDateString('es-ES', {
-                                weekday: 'short',
-                                day: 'numeric',
-                                month: 'short',
-                              })}
+                              {formatearFechaDisplay(a.fecha)}
                             </span>
                             <span className="text-white/50 text-xs">
-                              {new Date(a.fecha + 'T12:00:00').getFullYear()}
+                              {String(a.fecha).slice(0, 4)}
                             </span>
                           </div>
 
@@ -520,12 +517,7 @@ export function ReporteAsistenciaAlumno() {
                                   {a.reagendacion.fechaHoraOriginal && (
                                     <>
                                       {' · '}
-                                      {new Date(a.reagendacion.fechaHoraOriginal).toLocaleString('es-ES', {
-                                        day: 'numeric',
-                                        month: 'short',
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                      })}
+                                      {formatearFechaHoraMexico(a.reagendacion.fechaHoraOriginal)}
                                     </>
                                   )}
                                 </div>
@@ -535,12 +527,7 @@ export function ReporteAsistenciaAlumno() {
                                   {a.reagendacion.fechaHoraNueva && (
                                     <>
                                       {' · '}
-                                      {new Date(a.reagendacion.fechaHoraNueva).toLocaleString('es-ES', {
-                                        day: 'numeric',
-                                        month: 'short',
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                      })}
+                                      {formatearFechaHoraMexico(a.reagendacion.fechaHoraNueva)}
                                     </>
                                   )}
                                 </div>

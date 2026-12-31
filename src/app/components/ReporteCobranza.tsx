@@ -3,6 +3,7 @@ import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import BackgroundVideo from './BackgroundVideo';
+import { fechaCalendarioDesdeInstant, formatearFechaDisplay } from '../../utils/fechas';
 
 interface Abono {
   abonoId?: string;
@@ -108,7 +109,7 @@ export function ReporteCobranza() {
 
   const exportarExcel = () => {
     const data = abonosOrdenados.map(a => ({
-      Fecha: new Date(a.fecha).toLocaleDateString(),
+      Fecha: formatearFechaDisplay(fechaCalendarioDesdeInstant(a.fecha)),
       Estudiante: a.estudiante,
       Monto: a.monto,
       'Método de Pago': a.metodoPago,
@@ -139,7 +140,7 @@ export function ReporteCobranza() {
   // Handlers de edición
   // ─────────────────────────────────────────────────────────
   const abrirEditar = (abono: Abono) => {
-    const fechaISO = new Date(abono.fecha).toISOString().slice(0, 10);
+    const fechaISO = fechaCalendarioDesdeInstant(abono.fecha);
     setEditandoAbono(abono);
     setFormData({
       monto: abono.monto,
@@ -434,7 +435,7 @@ export function ReporteCobranza() {
                         }`}
                       >
                         <td className="px-4 py-2.5 whitespace-nowrap text-sm text-gray-700">
-                          {new Date(a.fecha).toLocaleDateString()}
+                          {formatearFechaDisplay(fechaCalendarioDesdeInstant(a.fecha))}
                         </td>
                         <td className="px-4 py-2.5 whitespace-nowrap font-medium text-gray-900">
                           {a.estudiante}
@@ -627,7 +628,7 @@ export function ReporteCobranza() {
               <div className="flex justify-between">
                 <span className="text-gray-600">Fecha:</span>
                 <span className="font-semibold text-gray-900">
-                  {new Date(eliminandoAbono.fecha).toLocaleDateString()}
+                  {formatearFechaDisplay(fechaCalendarioDesdeInstant(eliminandoAbono.fecha))}
                 </span>
               </div>
               <div className="flex justify-between">
