@@ -11,6 +11,7 @@ const usuarioSchema = new mongoose.Schema(
       default: "profesor",
     },
     idProfesor: { type: String, default: "" }, // Vinculación con profesor
+    activo: { type: Boolean, default: true, index: true },
 
     // ===== CAMPOS PARA RESET DE CONTRASEÑA =====
     resetPasswordToken: { type: String, default: null },
