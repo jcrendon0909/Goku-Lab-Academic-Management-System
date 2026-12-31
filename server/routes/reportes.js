@@ -106,7 +106,7 @@ router.get("/pagos", async (req, res) => {
   try {
     const { mes, anio } = req.query;
 
-    const filtro = {};
+    const filtro = { activo: { $ne: false } };
     if (mes && anio) {
       const rangoAbonos = rangoMesCalendario(Number(anio), Number(mes));
       filtro.fechaAbono = { $gte: rangoAbonos.inicio, $lt: rangoAbonos.fin };
@@ -179,6 +179,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
 
     const filtroAbonos = {
       fechaAbono: { $gte: rangoCalendario.inicio, $lt: rangoCalendario.fin },
+      activo: { $ne: false },
     };
 
     const abonos = await Abono.aggregate([
@@ -430,7 +431,7 @@ router.get("/rentabilidad-global", async (req, res) => {
     const mesLabel = MESES_LABEL[mes - 1];
 
     const [abonos, inscripcionesVerano, gastos, pagosProfesores, profesores, todasInscripciones] = await Promise.all([
-      Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
+      Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin }, activo: { $ne: false } }).lean(),
       // La fecha de cobro explícita manda; createdAt solo respalda registros históricos.
       obtenerIngresosExperience(rangoPagos.inicio, rangoPagos.fin, inicio, fin),
       Gasto.find({
@@ -530,7 +531,7 @@ router.get("/utilidad-mensual", async (req, res) => {
       const mesLabel = MESES_LABEL[mes - 1];
 
       const [abonos, inscripcionesVerano, gastos, pagosProfesores] = await Promise.all([
-        Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
+        Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin }, activo: { $ne: false } }).lean(),
         // La fecha de cobro explícita manda; createdAt solo respalda registros históricos.
         obtenerIngresosExperience(rangoPagos.inicio, rangoPagos.fin, inicio, fin),
         Gasto.find({
