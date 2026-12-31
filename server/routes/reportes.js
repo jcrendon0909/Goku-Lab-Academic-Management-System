@@ -38,7 +38,7 @@ const filtroFechaCobroExperiencias = (inicioCalendario, finCalendario, inicioCap
 // Devuelve movimientos cobrados en el periodo. Las inscripciones legacy siguen
 // usando fechaPago/createdAt hasta que el usuario active explícitamente su historial.
 async function obtenerIngresosExperience(inicioCalendario, finCalendario, inicioCaptura, finCaptura) {
-  const [pagos, legacy] = await Promise.all([
+  const [pagos, legacy, inscripcionesConMovimientos] = await Promise.all([
     PagoExperience.find({
       fechaPago: { $gte: inicioCalendario, $lt: finCalendario },
       activo: { $ne: false },
@@ -47,6 +47,9 @@ async function obtenerIngresosExperience(inicioCalendario, finCalendario, inicio
       usaHistorialPagos: { $ne: true },
       ...filtroFechaCobroExperiencias(inicioCalendario, finCalendario, inicioCaptura, finCaptura),
     }).lean(),
+    // La existencia de cualquier movimiento marca la conversión, incluso si el proceso
+    // se interrumpió antes de guardar el indicador en la inscripción.
+    PagoExperience.distinct("inscripcionId"),
   ]);
 
   const movimientos = pagos.map((pago) => ({
@@ -59,7 +62,9 @@ async function obtenerIngresosExperience(inicioCalendario, finCalendario, inicio
     fechaPago: pago.fechaPago,
     tipoMovimiento: "pago",
   }));
+  const idsConMovimientos = new Set(inscripcionesConMovimientos.map((id) => String(id)));
   for (const inscripcion of legacy) {
+    if (idsConMovimientos.has(String(inscripcion._id))) continue;
     movimientos.push({
       _id: inscripcion._id,
       inscripcionId: inscripcion._id,
