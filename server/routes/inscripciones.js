@@ -580,10 +580,27 @@ router.patch("/:idAlumno/:grupoId/finalizar", requireRole("admin"), async (req, 
     if (!inscripcion) {
       return res.status(404).json({ error: "Inscripción no encontrada" });
     }
-    if (inscripcion.estatus === "Finalizada") {
-      return res.status(400).json({ error: "El curso ya está finalizado" });
+    if (!["Activa", "activa", "ACTIVA"].includes(inscripcion.estatus)) {
+      return res.status(409).json({
+        error: "Solo se puede finalizar una inscripción activa. Las bajas se conservan como Baja.",
+      });
+    }
+    const fechaInicio = parseFechaCalendario(
+      inscripcion.fechaInicioPago || inscripcion.fechaInscripcion
+    );
+    if (fechaInicio && fechaCorte < fechaInicio) {
+      return res.status(400).json({ error: "La fecha de finalización no puede ser anterior al inicio de la inscripción." });
     }
 
+    inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
+    inscripcion.historialModificaciones.push({
+      fecha: new Date(),
+      usuario: req.user?.usuario || "admin",
+      cambios: {
+        estatus: { de: inscripcion.estatus, a: "Finalizada" },
+        fechaFin: fechaCorte,
+      },
+    });
     inscripcion.estatus = "Finalizada";
     inscripcion.fechaFin = fechaCorte;
     await inscripcion.save();
