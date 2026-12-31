@@ -324,7 +324,10 @@ router.post("/", requireRole("admin"), async (req, res) => {
         idAlumno,
         idGrupo: idGrupoOrigen,
         fecha: { $gte: rangoOriginalDia.inicio, $lt: rangoOriginalDia.fin },
-        tipoRegistro: "regular",
+        $or: [
+          { tipoRegistro: "regular" },
+          { tipoRegistro: { $exists: false } },
+        ],
       });
 
       nuevaReagendacion.asistenciaOriginalExistia = Boolean(asistenciaOriginal);
