@@ -138,7 +138,7 @@ export function ReporteCobranza() {
       .map(fila => fila.map(escaparCsv).join(","))
       .join("\r\n");
 
-    const blob = new Blob(["\\uFEFF", contenidoCsv], {
+    const blob = new Blob(["\uFEFF", contenidoCsv], {
       type: "text/csv;charset=utf-8;",
     });
     const url = URL.createObjectURL(blob);
