@@ -1,4 +1,5 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Reagendacion from "../models/Reagendacion.js";
 import Grupo from "../models/Grupo.js";
 import Inscripcion from "../models/Inscripcion.js";
@@ -10,6 +11,9 @@ import {
 } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
+
+// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
+router.use(requireRole("admin"));
 
 // ============================================================
 // UTILIDAD: Generar ID de reagendación
