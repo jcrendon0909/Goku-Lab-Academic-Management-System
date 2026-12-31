@@ -1,145 +1,244 @@
 import express from "express";
 import Inscripcion from "../models/Inscripcion.js";
 import Pago from "../models/Pago.js";
-import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
+import Abono from "../models/Abono.js";
+import cache from "../utils/cache.js";
+import { verifyToken, requireRole } from "../middleware/auth.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
-// ============================================================
-// GET /admin/inscripciones - Listado paginado con filtros
-// ============================================================
-router.get("/inscripciones", async (req, res) => {
-  // ... (código existente sin cambios)
-});
+// Estas operaciones contienen datos personales y financieros: solo administradores.
+router.use(verifyToken, requireRole("admin"));
 
-// ============================================================
-// PATCH /admin/inscripciones/:id - Actualización individual CON SINCRONIZACIÓN
-// ============================================================
-router.patch("/inscripciones/:id", async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { montoMensualidad, diaPago, fechaInicioPago, modalidad, comentarios } = req.body;
+function escaparRegex(valor) {
+  const especiales = new Set([".", "*", "+", "?", "^", "$", "{", "}", "(", ")", "|", "[", "]", "\\"]);
+  return String(valor).split("").map((caracter) =>
+    especiales.has(caracter) ? "\\" + caracter : caracter
+  ).join("");
+}
 
-    const inscripcion = await Inscripcion.findById(id);
-    if (!inscripcion) {
-      return res.status(404).json({ error: "Inscripción no encontrada" });
-    }
+function validarNumero(valor, nombre, minimo, maximo = Infinity) {
+  const numero = Number(valor);
+  if (!Number.isFinite(numero) || numero < minimo || numero > maximo) {
+    throw new Error(nombre + " debe ser un número entre " + minimo + " y " + maximo + ".");
+  }
+  return numero;
+}
 
-    // Guardar cambios en inscripción
-    const cambios = {};
-    if (montoMensualidad !== undefined && montoMensualidad !== inscripcion.montoMensualidad) {
-      cambios.montoMensualidad = { old: inscripcion.montoMensualidad, new: montoMensualidad };
-      inscripcion.montoMensualidad = montoMensualidad;
-    }
-    if (diaPago !== undefined && diaPago !== inscripcion.diaPago) {
-      cambios.diaPago = { old: inscripcion.diaPago, new: diaPago };
-      inscripcion.diaPago = diaPago;
-    }
-    if (fechaInicioPago !== undefined) {
-      const nuevaFecha = parseFechaCalendario(fechaInicioPago);
-      if (nuevaFecha && nuevaFecha.getTime() !== parseFechaCalendario(inscripcion.fechaInicioPago)?.getTime()) {
-        cambios.fechaInicioPago = { old: inscripcion.fechaInicioPago, new: nuevaFecha };
-        inscripcion.fechaInicioPago = nuevaFecha;
-      }
-    }
-    if (modalidad !== undefined && modalidad !== inscripcion.modalidad) {
-      cambios.modalidad = { old: inscripcion.modalidad, new: modalidad };
-      inscripcion.modalidad = modalidad;
-    }
-    if (comentarios !== undefined && comentarios !== inscripcion.comentarios) {
-      cambios.comentarios = { old: inscripcion.comentarios, new: comentarios };
-      inscripcion.comentarios = comentarios;
-    }
+function fechaPagoConDia(fechaOriginal, dia) {
+  const fecha = parseFechaCalendario(fechaOriginal);
+  if (!fecha) throw new Error("Uno de los cargos tiene una fecha inválida.");
+  const anio = fecha.getUTCFullYear();
+  const mes = fecha.getUTCMonth();
+  const ultimoDia = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(anio, mes, Math.min(dia, ultimoDia)));
+}
 
-    if (Object.keys(cambios).length === 0) {
-      return res.json({ ok: true, mensaje: "Sin cambios" });
+async function actualizarInscripcion(id, payload) {
+  const inscripcion = await Inscripcion.findById(id);
+  if (!inscripcion) throw new Error("Inscripción no encontrada.");
+
+  const cambios = {};
+  const cambiosAplicados = {};
+
+  if (payload.montoMensualidad !== undefined) {
+    const nuevo = validarNumero(payload.montoMensualidad, "La mensualidad", 0);
+    if (nuevo !== inscripcion.montoMensualidad) {
+      cambios.montoMensualidad = { old: inscripcion.montoMensualidad, new: nuevo };
+      inscripcion.montoMensualidad = nuevo;
+      cambiosAplicados.montoMensualidad = nuevo;
     }
+  }
 
-    // Guardar historial
-    inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
-    inscripcion.historialModificaciones.push({
-      fecha: new Date(),
-      usuario: "admin",
-      cambios,
-    });
-    await inscripcion.save();
-    await sincronizarPagosDesdeInscripciones();
-    cache.flushAll();
-    // ============================================================
-    // 🔥 SINCRONIZAR PAGOS
-    // ============================================================
+  if (payload.diaPago !== undefined) {
+    const nuevo = validarNumero(payload.diaPago, "El día de pago", 1, 31);
+    if (!Number.isInteger(nuevo)) throw new Error("El día de pago debe ser un entero.");
+    if (nuevo !== inscripcion.diaPago) {
+      cambios.diaPago = { old: inscripcion.diaPago, new: nuevo };
+      inscripcion.diaPago = nuevo;
+      cambiosAplicados.diaPago = nuevo;
+    }
+  }
 
-    const { idAlumno, grupoId } = inscripcion;
-    const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
-
-    // 1. Actualizar el pago activo (acuerdo base) si existe
-    const pagoActivo = await Pago.findOne({ idAlumno, grupoId, activo: true });
-    if (pagoActivo) {
-      const updates = {};
-      if (montoMensualidad !== undefined) updates.montoPago = montoMensualidad;
-      if (diaPago !== undefined) updates.diaPago = diaPago;
-      if (fechaInicioPago !== undefined) updates.fechaInicioPago = parseFechaCalendario(fechaInicioPago);
-      if (Object.keys(updates).length > 0) {
-        await Pago.updateOne(
-          { _id: pagoActivo._id },
-          { $set: { ...updates, updatedAt: new Date() } }
+  if (payload.fechaInicioPago !== undefined) {
+    const nueva = parseFechaCalendario(payload.fechaInicioPago);
+    if (!nueva) throw new Error("La fecha de inicio de pago es inválida.");
+    const actual = parseFechaCalendario(inscripcion.fechaInicioPago);
+    if (nueva.getTime() !== actual?.getTime()) {
+      // No mover meses ni regenerar cargos existentes: pagoId identifica el periodo.
+      const cargosExistentes = await Pago.countDocuments({
+        idAlumno: inscripcion.idAlumno,
+        grupoId: inscripcion.grupoId,
+      });
+      if (cargosExistentes > 0) {
+        throw new Error(
+          "No se puede cambiar la fecha de inicio porque ya existen cargos asociados. " +
+          "Los cargos y abonos históricos se conservan; para cambiar un vencimiento usa la edición del cargo correspondiente."
         );
-        // Registrar historial en el pago (opcional)
       }
+      cambios.fechaInicioPago = { old: actual, new: nueva };
+      inscripcion.fechaInicioPago = nueva;
+      cambiosAplicados.fechaInicioPago = nueva;
     }
+  }
 
-    // 2. Actualizar pagos futuros (con fechaInicioPago > hoy)
-    if (montoMensualidad !== undefined) {
-      await Pago.updateMany(
-        {
-          idAlumno,
-          grupoId,
-          activo: true,
-          fechaInicioPago: { $gt: hoy }
-        },
-        {
-          $set: {
-            montoPago: montoMensualidad,
-            diaPago: diaPago !== undefined ? diaPago : undefined,
-            updatedAt: new Date()
-          }
-        }
-      );
-    } else if (diaPago !== undefined) {
-      // Si solo cambió el día de pago, actualizar solo ese campo en futuros pagos
-      await Pago.updateMany(
-        {
-          idAlumno,
-          grupoId,
-          activo: true,
-          fechaInicioPago: { $gt: hoy }
-        },
-        {
-          $set: {
-            diaPago: diaPago,
-            updatedAt: new Date()
-          }
-        }
-      );
+  if (payload.modalidad !== undefined) {
+    if (typeof payload.modalidad !== "string" || !payload.modalidad.trim()) {
+      throw new Error("La modalidad no es válida.");
     }
+    const nuevo = payload.modalidad.trim();
+    if (nuevo !== inscripcion.modalidad) {
+      cambios.modalidad = { old: inscripcion.modalidad, new: nuevo };
+      inscripcion.modalidad = nuevo;
+      cambiosAplicados.modalidad = nuevo;
+    }
+  }
+
+  if (payload.comentarios !== undefined) {
+    if (typeof payload.comentarios !== "string") {
+      throw new Error("Los comentarios deben ser texto.");
+    }
+    if (payload.comentarios !== inscripcion.comentarios) {
+      cambios.comentarios = { old: inscripcion.comentarios, new: payload.comentarios };
+      inscripcion.comentarios = payload.comentarios;
+      cambiosAplicados.comentarios = payload.comentarios;
+    }
+  }
+
+  if (Object.keys(cambios).length === 0) {
+    return { ok: true, id, mensaje: "Sin cambios." };
+  }
+
+  // Solo cargos futuros pendientes sin abonos: jamás reescribir pagados o parciales.
+  const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+  const pagosConAbonos = await Abono.distinct("pagoId", {
+    idAlumno: inscripcion.idAlumno,
+    grupoId: inscripcion.grupoId,
+  });
+  const pagosFuturos = await Pago.find({
+    idAlumno: inscripcion.idAlumno,
+    grupoId: inscripcion.grupoId,
+    activo: true,
+    estatus: "Pendiente",
+    fechaInicioPago: { $gt: hoy },
+    pagoId: { $nin: pagosConAbonos },
+  });
+
+  for (const pago of pagosFuturos) {
+    let modificado = false;
+    if (cambiosAplicados.montoMensualidad !== undefined) {
+      pago.montoPago = cambiosAplicados.montoMensualidad;
+      modificado = true;
+    }
+    if (cambiosAplicados.diaPago !== undefined) {
+      pago.diaPago = cambiosAplicados.diaPago;
+      pago.fechaInicioPago = fechaPagoConDia(pago.fechaInicioPago, cambiosAplicados.diaPago);
+      modificado = true;
+    }
+    if (modificado) await pago.save();
+  }
+
+  inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
+  inscripcion.historialModificaciones.push({
+    fecha: new Date(),
+    usuario: "admin",
+    cambios,
+  });
+  await inscripcion.save();
+  cache.flushAll();
+
+  return {
+    ok: true,
+    id,
+    mensaje: "Inscripción actualizada.",
+    cargosFuturosActualizados: pagosFuturos.length,
+    cambios: Object.keys(cambios),
+    data: inscripcion,
+  };
+}
+
+// GET /admin/inscripciones — listado paginado con filtros.
+router.get("/inscripciones", async (req, res) => {
+  try {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+    const filtro = String(req.query.filtro || "").trim();
+    const grupo = String(req.query.grupo || "").trim();
+    const query = {};
+
+    if (filtro) {
+      const regex = new RegExp(escaparRegex(filtro), "i");
+      query.$or = [{ nombreAlumno: regex }, { idAlumno: regex }];
+    }
+    if (grupo) query.grupoId = new RegExp("^" + escaparRegex(grupo) + "$", "i");
+
+    const [inscripciones, total] = await Promise.all([
+      Inscripcion.find(query)
+        .sort({ nombreAlumno: 1, idAlumno: 1, grupoId: 1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Inscripcion.countDocuments(query),
+    ]);
 
     res.json({
-      ok: true,
-      mensaje: "Inscripción actualizada y pagos sincronizados",
-      data: inscripcion
+      inscripciones,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
     });
   } catch (error) {
-    console.error("❌ Error PATCH /admin/inscripciones/:id:", error);
-    res.status(500).json({ error: error.message });
+    console.error("Error GET /admin/inscripciones:", error);
+    res.status(500).json({ error: "No fue posible consultar las inscripciones." });
   }
 });
 
-// ============================================================
-// POST /admin/inscripciones/actualizar-multiples - Lote (similar)
-// ============================================================
+// PATCH /admin/inscripciones/:id — edición individual.
+router.patch("/inscripciones/:id", async (req, res) => {
+  try {
+    const resultado = await actualizarInscripcion(req.params.id, req.body || {});
+    res.json(resultado);
+  } catch (error) {
+    const status = error.message === "Inscripción no encontrada." ? 404 : 400;
+    res.status(status).json({ ok: false, error: error.message });
+  }
+});
+
+// POST /admin/inscripciones/actualizar-multiples — lote con resultado por registro.
 router.post("/inscripciones/actualizar-multiples", async (req, res) => {
-  // ... (puedes implementar la misma lógica de sincronización)
+  const updates = req.body?.updates;
+  if (!Array.isArray(updates) || updates.length === 0) {
+    return res.status(400).json({ ok: false, error: "Debes enviar una lista de actualizaciones." });
+  }
+  if (updates.length > 100) {
+    return res.status(400).json({ ok: false, error: "El máximo por lote es de 100 inscripciones." });
+  }
+
+  const resultados = [];
+  for (const update of updates) {
+    if (!update?.id) {
+      resultados.push({ id: null, ok: false, error: "Falta el identificador de la inscripción." });
+      continue;
+    }
+    try {
+      resultados.push(await actualizarInscripcion(update.id, update));
+    } catch (error) {
+      resultados.push({ id: update.id, ok: false, error: error.message });
+    }
+  }
+
+  cache.flushAll();
+  const exitosos = resultados.filter((r) => r.ok).length;
+  const fallidos = resultados.length - exitosos;
+  res.status(fallidos ? 207 : 200).json({
+    ok: fallidos === 0,
+    mensaje: exitosos + " actualizadas; " + fallidos + " con error.",
+    exitosos,
+    fallidos,
+    resultados,
+  });
 });
 
 export default router;
