@@ -80,6 +80,7 @@ export function EditorInscripciones() {
           fechaInicioPago: cambios.fechaInicioPago,
           modalidad: cambios.modalidad,
           comentarios: cambios.comentarios,
+          correcto: cambios.correcto,
         }),
       });
       const resultado = await res.json();
@@ -112,6 +113,7 @@ export function EditorInscripciones() {
         fechaInicioPago: cambios.fechaInicioPago,
         modalidad: cambios.modalidad,
         comentarios: cambios.comentarios,
+        correcto: cambios.correcto,
       };
     });
 
