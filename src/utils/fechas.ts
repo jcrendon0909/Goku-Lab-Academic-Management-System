@@ -31,13 +31,13 @@ export function formatearFechaDisplay(fechaRaw: string | Date | undefined | null
 }
 
 /**
- * Convierte a un Date LOCAL al mediodía. Solo se usa para cálculos internos
- * (como saber qué día de la semana es), NUNCA para mostrar en pantalla.
+ * Convierte una fecha civil a un Date UTC al mediodía para cálculos internos.
+ * Así conserva el día calendario aunque el navegador use otra zona horaria.
  */
 export function parsearFechaLocal(fechaRaw: string | Date | undefined | null): Date {
   const fechaStr = extraerFechaString(fechaRaw);
-  if (!fechaStr) return new Date();
-  return new Date(fechaStr + 'T12:00:00');
+  if (!fechaStr) return new Date(`${fechaHoyMexico()}T12:00:00.000Z`);
+  return new Date(`${fechaStr}T12:00:00.000Z`);
 }
 
 /** Fecha de hoy en el calendario operativo de GōkuLab (Ciudad de México). */
