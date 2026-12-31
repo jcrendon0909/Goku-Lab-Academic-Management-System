@@ -24,6 +24,14 @@ const abonoSchema = new mongoose.Schema(
     fechaAnulacion: { type: Date, default: null },
     usuarioAnulacion: { type: String, default: "" },
     motivoAnulacion: { type: String, default: "" },
+    historialModificaciones: {
+      type: [{
+        fecha: { type: Date, default: Date.now },
+        usuario: { type: String, default: "admin" },
+        cambios: { type: mongoose.Schema.Types.Mixed, default: {} },
+      }],
+      default: [],
+    },
   },
   {
     collection: "abonos",
