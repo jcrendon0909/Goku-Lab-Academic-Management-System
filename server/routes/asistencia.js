@@ -74,6 +74,39 @@ function calcularHoraFin(horaInicio, duracion) {
  * Regla: inscripción con estatus 'Activa' O ('Finalizada' pero fechaFin >= fecha).
  * También excluye 'Baja' e 'Inactiva'.
  */
+async function puedeAccederGrupo(req, idGrupo) {
+  if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
+  const idProfesor = String(req.user?.idProfesor || "");
+  if (!idProfesor) return false;
+  const grupo = await Grupo.findOne({ IdGrupo: idGrupo }).select("idProfesor").lean();
+  return Boolean(grupo && String(grupo.idProfesor || "") === idProfesor);
+}
+
+async function puedeAccederSesion(req, sesion) {
+  if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
+  const idProfesor = String(req.user?.idProfesor || "");
+  if (!idProfesor) return false;
+  if (
+    String(sesion.idProfesorTitular || "") === idProfesor ||
+    String(sesion.idProfesorReal || "") === idProfesor
+  ) return true;
+  return puedeAccederGrupo(req, sesion.idGrupo);
+}
+
+async function puedeAccederAlumno(req, idAlumno) {
+  if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
+  const idProfesor = String(req.user?.idProfesor || "");
+  if (!idProfesor) return false;
+  const grupos = await Grupo.find({ idProfesor, Estatus: "Activo" }).select("IdGrupo").lean();
+  const idsGrupo = grupos.map((grupo) => grupo.IdGrupo);
+  if (!idsGrupo.length) return false;
+  return Boolean(await Inscripcion.exists({
+    idAlumno,
+    grupoId: { $in: idsGrupo },
+    estatus: { $in: ["Activa", "Finalizada"] },
+  }));
+}
+
 async function alumnosVigentesEnGrupo(idGrupo, fecha) {
   const inscripciones = await Inscripcion.find({
     grupoId: idGrupo,
