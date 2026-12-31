@@ -56,7 +56,14 @@ const inscripcionCuentaParaCalendario = (ins) => {
 // ===== GET / =====
 router.get("/", async (req, res) => {
   try {
-    const grupos = await Grupo.find().lean();
+    const esAdmin = String(req.user?.rol || "").toLowerCase() === "admin";
+    const filtro = esAdmin
+      ? {}
+      : { idProfesor: String(req.user?.idProfesor || ""), Estatus: "Activo" };
+    if (!esAdmin && !filtro.idProfesor) {
+      return res.status(403).json({ error: "La cuenta de profesor no tiene un profesor vinculado." });
+    }
+    const grupos = await Grupo.find(filtro).lean();
     res.json(grupos);
   } catch (error) {
     console.error("ERROR GET GRUPOS:", error);
@@ -67,7 +74,14 @@ router.get("/", async (req, res) => {
 // ===== GET /con-ocupacion =====
 router.get("/con-ocupacion", async (req, res) => {
   try {
-    const grupos = await Grupo.find({ Estatus: "Activo" }).lean();
+    const esAdmin = String(req.user?.rol || "").toLowerCase() === "admin";
+    const filtro = esAdmin
+      ? { Estatus: "Activo" }
+      : { Estatus: "Activo", idProfesor: String(req.user?.idProfesor || "") };
+    if (!esAdmin && !filtro.idProfesor) {
+      return res.status(403).json({ error: "La cuenta de profesor no tiene un profesor vinculado." });
+    }
+    const grupos = await Grupo.find(filtro).lean();
     const ids = grupos.map(g => g.IdGrupo);
     const inscripciones = await Inscripcion.aggregate([
       { $match: { grupoId: { $in: ids }, estatus: "Activa" } },
