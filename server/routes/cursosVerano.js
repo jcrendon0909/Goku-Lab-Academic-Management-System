@@ -4,8 +4,28 @@ import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
 import { parseFechaCalendario } from "../utils/fechasCalendario.js";
 import Profesor from "../models/Profesor.js";
+import Counter from "../models/Counter.js";
+import { generarId } from "../utils/generarId.js";
 
 const router = express.Router();
+
+// Asegura que el contador arranque después del último ID ya existente.
+async function generarIdCursoVeranoSeguro() {
+  const cursos = await CursoVerano.find().select("idCursoVerano").lean();
+  let maxActual = 0;
+  for (const curso of cursos) {
+    const match = String(curso.idCursoVerano || "").match(/(\\d+)\\s*$/);
+    if (match) maxActual = Math.max(maxActual, parseInt(match[1], 10));
+  }
+
+  await Counter.findOneAndUpdate(
+    { nombre: "cursoVerano" },
+    { $max: { secuencia: maxActual } },
+    { upsert: true }
+  );
+
+  return generarId("cursoVerano");
+}
 
 // ============================================================
 // CURSOS
@@ -37,7 +57,11 @@ router.get("/:id", async (req, res) => {
 
 router.post("/", async (req, res) => {
   try {
-    const nuevoCurso = new CursoVerano(req.body);
+    const idCursoVerano = await generarIdCursoVeranoSeguro();
+    const nuevoCurso = new CursoVerano({
+      ...req.body,
+      idCursoVerano,
+    });
     await nuevoCurso.save();
     res.status(201).json(nuevoCurso);
   } catch (error) {
