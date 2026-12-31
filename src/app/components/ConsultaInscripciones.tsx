@@ -3,7 +3,7 @@ import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { Search, RefreshCw, Eye, Edit2, Trash2 } from 'lucide-react';
-import { formatearFechaDisplay } from '../../utils/fechas';
+import { formatearFechaDisplay, formatearFechaHoraMexico } from '../../utils/fechas';
 
 interface Inscripcion {
   _id: string;
@@ -375,7 +375,7 @@ export function ConsultaInscripciones() {
 
         <div className="mt-2 flex justify-between items-center text-xs text-white/50 flex-shrink-0">
           <span>📋 {inscripcionesOrdenadas.length} inscripciones</span>
-          <span>🔄 {new Date().toLocaleString()}</span>
+          <span>🔄 {formatearFechaHoraMexico(new Date())}</span>
         </div>
       </div>
 

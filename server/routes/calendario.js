@@ -37,14 +37,14 @@ const parseFechaFlexible = (valor) => {
   );
 
   if (matchRaro) {
-    const fechaTexto = matchRaro[1];
-    const horaTexto = matchRaro[2];
-    const base = new Date(fechaTexto);
-
-    if (!isNaN(base.getTime())) {
-      const [h, m] = horaTexto.split(":").map(Number);
-      base.setHours(h, m, 0, 0);
-      return base;
+    const [ , , mesTexto, diaTexto, anioTexto ] = matchRaro[1].split(/\\s+/);
+    const meses = {
+      Jan: "01", Feb: "02", Mar: "03", Apr: "04", May: "05", Jun: "06",
+      Jul: "07", Aug: "08", Sep: "09", Oct: "10", Nov: "11", Dec: "12",
+    };
+    const mes = meses[mesTexto];
+    if (mes && anioTexto && diaTexto) {
+      return parseFechaHoraMexico(`${anioTexto}-${mes}-${diaTexto.padStart(2, "0")}T${horaTexto}`);
     }
   }
 

@@ -74,15 +74,16 @@ export function CalendarioProfesor() {
         const reagendaciones = data.reagendaciones || [];
 
         const clasesBaseMapeadas = clasesBase.map((grupo: any) => {
-          const hoy = new Date();
-          const diaSemana = obtenerDiaSemana(hoy);
+          const [anioHoy, mesHoy, diaHoy] = fechaHoyMexico().split('-').map(Number);
+          const hoy = new Date(anioHoy, mesHoy - 1, diaHoy, 12, 0, 0);
+          const hoyUTC = new Date(Date.UTC(anioHoy, mesHoy - 1, diaHoy));
           const diaClase = grupo.diaClase?.toLowerCase() || '';
           let fecha = new Date(hoy);
           if (diaClase) {
             const diasSemana = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
             const idx = diasSemana.indexOf(diaClase);
             if (idx !== -1) {
-              const diff = idx - hoy.getDay();
+              const diff = idx - hoyUTC.getUTCDay();
               fecha.setDate(hoy.getDate() + diff);
               if (diff < 0) {
                 fecha.setDate(fecha.getDate() + 7);
@@ -214,7 +215,7 @@ export function CalendarioProfesor() {
 
   // ✅ Manejador para abrir asistencia con fecha correcta (sin desfase UTC)
   const handleAbrirAsistencia = (clase: Clase) => {
-    const fecha = clase.date || new Date();
+    const fecha = clase.date || new Date(`${fechaHoyMexico()}T12:00:00`);
     const fechaStr = fechaCalendarioDesdeInstant(fecha);
     navigate(`/asistencia?fecha=${fechaStr}`);
   };
@@ -362,7 +363,7 @@ export function CalendarioProfesor() {
                 <User className="h-4 w-4" />
                 {user.nombreCompleto || 'Profesor'}
                 <span className="text-white/60 text-xs ml-2">
-                  {new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                  {new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())}
                 </span>
               </span>
             </div>
