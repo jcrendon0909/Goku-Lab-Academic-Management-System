@@ -51,6 +51,14 @@ jobs:
           node --check server/routes/asistencia.js
           node --check server/utils/pagosHelper.js
           node --check server/models/Inscripcion.js
+          node --check server/middleware/auth.js
+          node --check server/models/Abono.js
+          node --check server/routes/auth.js
+          node --check server/routes/abonos.js
+          node --check server/routes/reportes.js
+          node --check server/routes/profesores.js
+          node --check server/routes/usuarios.js
+          node --check server/routes/cursos.js
 
       - name: Build frontend
         run: npm run build
