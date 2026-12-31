@@ -26,7 +26,8 @@ router.get("/", async (req, res) => {
       if (mesIndex < 0 || !Number.isInteger(anioNum)) {
         return res.status(400).json({ error: "Mes o año inválido" });
       }
-      filtro.fecha = rangoMesCalendario(anioNum, mesIndex + 1);
+      const rango = rangoMesCalendario(anioNum, mesIndex + 1);
+      filtro.fecha = { $gte: rango.inicio, $lt: rango.fin };
     } else {
       if (mes) filtro.mes = mes;
       if (anio) filtro.anio = Number.parseInt(anio, 10);
