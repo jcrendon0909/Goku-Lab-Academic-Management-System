@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
-import { ArrowLeft, Users, User, Clock } from 'lucide-react';
+import { ArrowLeft, Users, User } from 'lucide-react';
 import { formatearFechaDisplay } from '../../utils/fechas';
 
 interface RentabilidadData {
