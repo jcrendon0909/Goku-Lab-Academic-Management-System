@@ -42,6 +42,8 @@ jobs:
           node --check server/routes/usuarios.js
           node --check server/routes/profesores.js
           node --check server/routes/reagendaciones.js
+          node --check server/routes/calendario.js
+          node --check server/routes/asistencia.js
           node --check server/routes/cursosVerano.js
           node --check server/routes/pagosProfesores.js
           node --check server/routes/inscripciones.js
