@@ -20,20 +20,20 @@ export function parseFechaFlexible(valor) {
   const str = String(valor).trim();
   if (!str) return null;
 
-  const mes = str.match(/^(\\d{4})-(\\d{2})$/);
+  const mes = str.match(/^(\d{4})-(\d{2})$/);
   if (mes) return parseFechaCalendario(`${mes[1]}-${mes[2]}-01`);
 
-  const soloDia = str.match(/^\\d{4}-\\d{2}-\\d{2}$/);
+  const soloDia = str.match(/^\d{4}-\d{2}-\d{2}$/);
   if (soloDia) return parseFechaCalendario(str);
 
   // Los ISO con zona horaria explícita representan instantes absolutos.
-  if (/(Z|[+-]\\d{2}:?\\d{2})$/i.test(str)) {
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(str)) {
     const fecha = new Date(str);
     return Number.isNaN(fecha.getTime()) ? null : fecha;
   }
 
   // Los datetime sin offset son horas civiles de Ciudad de México.
-  if (/^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}/.test(str)) {
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(str)) {
     return parseFechaHoraMexico(str);
   }
 
@@ -93,7 +93,7 @@ export function extraerDia(fecha) {
   if (isNaN(d.getTime())) return "";
   
   const texto = String(fecha).trim();
-  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(texto)) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) {
     const calendario = parseFechaCalendario(texto);
     const dias = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
     return dias[calendario.getUTCDay()];
