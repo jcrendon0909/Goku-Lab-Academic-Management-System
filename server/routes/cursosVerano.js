@@ -177,7 +177,7 @@ router.get("/:id/inscripciones", async (req, res) => {
 router.post("/:id/inscripciones", async (req, res) => {
   try {
     const { id } = req.params;
-    const { idAlumno, nombreAlumno, montoPago, semanasPagadas, fechaInicio, fechaFin, notas } = req.body;
+    const { idAlumno, nombreAlumno, montoPago, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body;
 
     if (!idAlumno || !nombreAlumno || !montoPago || !semanasPagadas || !fechaInicio || !fechaFin) {
       return res.status(400).json({ error: "Faltan campos obligatorios" });
@@ -193,11 +193,14 @@ router.post("/:id/inscripciones", async (req, res) => {
     if (!fechaInicioObj || !fechaFinObj || fechaFinObj < fechaInicioObj) {
       return res.status(400).json({ error: "Rango de fechas inválido" });
     }
+    const fechaPagoObj = parseFechaCalendario(fechaPago);
+    if (!fechaPagoObj) return res.status(400).json({ error: "La fecha de cobro es obligatoria y debe ser válida" });
     const nuevaInscripcion = new InscripcionVerano({
       idCursoVerano: id,
       idAlumno,
       nombreAlumno: nombreAlumno.trim(),
       montoPago: parseFloat(montoPago),
+      fechaPago: fechaPagoObj,
       semanasPagadas: parseInt(semanasPagadas),
       fechaInicio: fechaInicioObj,
       fechaFin: fechaFinObj,
@@ -215,7 +218,7 @@ router.post("/:id/inscripciones", async (req, res) => {
 router.put("/inscripciones/:inscripcionId", async (req, res) => {
   try {
     const { inscripcionId } = req.params;
-    const { nombreAlumno, montoPago, semanasPagadas, fechaInicio, fechaFin, notas } = req.body;
+    const { nombreAlumno, montoPago, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body;
 
     const inscripcion = await InscripcionVerano.findById(inscripcionId);
     if (!inscripcion) {
@@ -225,6 +228,11 @@ router.put("/inscripciones/:inscripcionId", async (req, res) => {
     if (nombreAlumno !== undefined) inscripcion.nombreAlumno = nombreAlumno.trim();
     if (montoPago !== undefined) inscripcion.montoPago = parseFloat(montoPago);
     if (semanasPagadas !== undefined) inscripcion.semanasPagadas = parseInt(semanasPagadas);
+    if (fechaPago !== undefined) {
+      const parsed = parseFechaCalendario(fechaPago);
+      if (!parsed) return res.status(400).json({ error: "Fecha de cobro inválida" });
+      inscripcion.fechaPago = parsed;
+    }
     if (fechaInicio) {
       const parsed = parseFechaCalendario(fechaInicio);
       if (!parsed) return res.status(400).json({ error: "Fecha de inicio inválida" });
@@ -284,19 +292,26 @@ router.get("/:id/rentabilidad", async (req, res) => {
     const asignaciones = await AsignacionProfesorVerano.find({ idCursoVerano: id });
     const inscripciones = await InscripcionVerano.find({ idCursoVerano: id });
 
-    const ingresos = inscripciones.reduce((sum, ins) => sum + ins.montoPago, 0);
-    const costos = asignaciones.reduce((sum, asig) => {
-      const totalHoras = asig.dias.length * asig.horasPorDia * asig.semanas;
-      return sum + (totalHoras * asig.costoHora);
-    }, 0);
-    const utilidad = ingresos - costos;
+    // Esta vista es operativa: la nómina real se registra exclusivamente en Pago Profesores.
+    // No estimamos costos a partir de la asignación para evitar presentarlos como egresos contables.
+    const ingresos = inscripciones.reduce((sum, ins) => sum + (ins.montoPago || 0), 0);
+    const resumenAsignaciones = asignaciones.map(asig => {
+      const dias = Array.isArray(asig.dias) ? asig.dias : [];
+      return {
+        profesor: asig.nombreProfesor || profesoresMap.get(asig.idProfesor) || asig.idProfesor || 'Sin nombre',
+        dias,
+        horasPorDia: asig.horasPorDia,
+        semanas: asig.semanas,
+        horasProgramadas: dias.length * (asig.horasPorDia || 0) * (asig.semanas || 1),
+      };
+    });
 
     res.json({
       idCursoVerano: id,
       nombre: curso.nombre,
       ingresos,
-      costos,
-      utilidad,
+      costos: null,
+      utilidad: null,
       alumnosInscritos: inscripciones.length,
       profesoresAsignados: asignaciones.length,
       detalle: {
@@ -308,17 +323,7 @@ router.get("/:id/rentabilidad", async (req, res) => {
           fechaInicio: ins.fechaInicio,
           fechaFin: ins.fechaFin
         })),
-        asignaciones: asignaciones.map(asig => {
-          const nombreProfesor = asig.nombreProfesor || profesoresMap.get(asig.idProfesor) || asig.idProfesor || 'Sin nombre';
-          return {
-            profesor: nombreProfesor,
-            dias: asig.dias,
-            horasPorDia: asig.horasPorDia,
-            costoHora: asig.costoHora,
-            semanas: asig.semanas,
-            costoTotal: asig.dias.length * asig.horasPorDia * asig.semanas * asig.costoHora
-          };
-        })
+        asignaciones: resumenAsignaciones
       }
     });
   } catch (error) {

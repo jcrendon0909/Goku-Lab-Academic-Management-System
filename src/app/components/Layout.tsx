@@ -51,7 +51,7 @@ export function Layout() {
         { path: '/maestros', icon: <UserCog className="w-5 h-5" />, label: 'Maestros', roles: ['admin'] },
         { path: '/grupos', icon: <BookOpen className="w-5 h-5" />, label: 'Grupos', roles: ['admin', 'profesor'] },
         { path: '/cursos', icon: <BookOpen className="w-5 h-5" />, label: 'Cursos Regulares', roles: ['admin', 'profesor'] },
-        { path: '/cursos-verano', icon: <Award className="w-5 h-5 text-orange-500" />, label: 'Cursos Extras', roles: ['admin'] },
+        { path: '/cursos-verano', icon: <Award className="w-5 h-5 text-orange-500" />, label: 'GōkuLab Experiences', roles: ['admin'] },
       ]
     },
     {

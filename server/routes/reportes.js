@@ -24,6 +24,16 @@ const getRangoFechasMexico = (anio, mes) => rangoMesMexico(anio, mes);
 
 const redondear = (valor) => Math.round((valor || 0) * 100) / 100;
 
+// Los registros nuevos usan fechaPago; createdAt solo respalda registros históricos.
+const filtroFechaCobroExperiencias = (inicioCalendario, finCalendario, inicioCaptura, finCaptura) => ({
+  $or: [
+    // fechaPago es un día civil almacenado a medianoche UTC.
+    { fechaPago: { $gte: inicioCalendario, $lt: finCalendario } },
+    // Solo los documentos históricos sin fechaPago usan createdAt como respaldo.
+    { fechaPago: { $exists: false }, createdAt: { $gte: inicioCaptura, $lt: finCaptura } },
+  ],
+});
+
 // Conserva la proyección de mensualidades regulares del reporte existente.
 // El fin del periodo es exclusivo para mantener consistencia con los filtros contables.
 const calcularProyeccionMes = (inscripciones, rangoMexico, rangoCalendario) => {
@@ -217,12 +227,10 @@ router.get("/rentabilidad-profesores", async (req, res) => {
       costosPorProfesor[profesorId].pagos.push(pago);
     }
 
-    // 3. INGRESOS DE CURSOS DE VERANO.
-    // createdAt es la fecha efectiva de recepción del pago, confirmada por GōkuLab.
+    // 3. INGRESOS DE PROGRAMAS ESPECIALES.
+    // La fechaPago determina el mes contable de los ingresos nuevos.
     // Las asignaciones solo distribuyen ingresos; nunca generan costos.
-    const inscripcionesVeranoMes = await InscripcionVerano.find({
-      createdAt: { $gte: fechaInicio, $lt: fechaFin },
-    }).lean();
+    const inscripcionesVeranoMes = await InscripcionVerano.find(filtroFechaCobroExperiencias(rangoCalendario.inicio, rangoCalendario.fin, fechaInicio, fechaFin)).lean();
 
     const idsCursosVeranoMes = [...new Set(
       inscripcionesVeranoMes.map((inscripcion) => inscripcion.idCursoVerano).filter(Boolean)
@@ -277,7 +285,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
         if (!profesor.grupos[idCursoVerano]) {
           profesor.grupos[idCursoVerano] = {
             idGrupo: idCursoVerano,
-            nombreCurso: curso?.nombre || "Curso de verano",
+            nombreCurso: curso?.nombre || "Programa especial",
             ingresosGrupo: 0,
             alumnos: new Set(),
           };
@@ -374,8 +382,8 @@ router.get("/rentabilidad-global", async (req, res) => {
 
     const [abonos, inscripcionesVerano, gastos, pagosProfesores, profesores, todasInscripciones] = await Promise.all([
       Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
-      // createdAt es la fecha efectiva de recepción del pago de verano.
-      InscripcionVerano.find({ createdAt: { $gte: inicio, $lt: fin } }).lean(),
+      // La fecha de cobro explícita manda; createdAt solo respalda registros históricos.
+      InscripcionVerano.find(filtroFechaCobroExperiencias(rangoPagos.inicio, rangoPagos.fin, inicio, fin)).lean(),
       Gasto.find({
         // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
         fecha: { $gte: rangoGastos.inicio, $lt: rangoGastos.fin },
@@ -425,7 +433,7 @@ router.get("/rentabilidad-global", async (req, res) => {
 
     const fuentesIngreso = [
       { id: "regular", label: "Mensualidades Cobradas", monto: ingresosRegulares },
-      { id: "extras", label: "Cursos Extras / Eventos", monto: ingresosVerano },
+      { id: "extras", label: "GōkuLab Experiences", monto: ingresosVerano },
     ].filter((fuente) => fuente.monto > 0);
 
     const fuentesEgreso = [
@@ -474,8 +482,8 @@ router.get("/utilidad-mensual", async (req, res) => {
 
       const [abonos, inscripcionesVerano, gastos, pagosProfesores] = await Promise.all([
         Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
-        // createdAt es la fecha efectiva de recepción del pago de verano.
-        InscripcionVerano.find({ createdAt: { $gte: inicio, $lt: fin } }).lean(),
+        // La fecha de cobro explícita manda; createdAt solo respalda registros históricos.
+        InscripcionVerano.find(filtroFechaCobroExperiencias(rangoPagos.inicio, rangoPagos.fin, inicio, fin)).lean(),
         Gasto.find({
           // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
         fecha: { $gte: rangoGastos.inicio, $lt: rangoGastos.fin },

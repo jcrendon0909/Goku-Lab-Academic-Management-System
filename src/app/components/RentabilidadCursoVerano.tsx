@@ -3,15 +3,15 @@ import { useParams, Link } from 'react-router-dom';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
-import { ArrowLeft, DollarSign, Users, User, TrendingUp, TrendingDown } from 'lucide-react';
+import { ArrowLeft, Users, User } from 'lucide-react';
 import { formatearFechaDisplay } from '../../utils/fechas';
 
 interface RentabilidadData {
   idCursoVerano: string;
   nombre: string;
   ingresos: number;
-  costos: number;
-  utilidad: number;
+  costos: null;
+  utilidad: null;
   alumnosInscritos: number;
   profesoresAsignados: number;
   detalle: {
@@ -27,9 +27,8 @@ interface RentabilidadData {
       profesor: string;
       dias: number[];
       horasPorDia: number;
-      costoHora: number;
       semanas: number;
-      costoTotal: number;
+      horasProgramadas: number;
     }>;
   };
 }
@@ -98,11 +97,8 @@ export function RentabilidadCursoVerano() {
   }
 
   const ingresos = data.ingresos || 0;
-  const costos = data.costos || 0;
-  const utilidad = data.utilidad || 0;
   const alumnosInscritos = data.alumnosInscritos || 0;
   const profesoresAsignados = data.profesoresAsignados || 0;
-  const margen = ingresos > 0 ? (utilidad / ingresos) * 100 : 0;
 
   return (
     <BackgroundVideo
@@ -119,31 +115,13 @@ export function RentabilidadCursoVerano() {
         </Link>
 
         <div className="bg-white/80 backdrop-blur-md rounded-3xl shadow-2xl border-2 border-yellow-200 p-6">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">💰 Rentabilidad</h1>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">Resumen del programa</h1>
           <p className="text-gray-600 mb-6">{data.nombre}</p>
 
-          {/* Resumen */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            <div className="bg-green-50 rounded-xl p-4 border border-green-200">
-              <p className="text-sm text-gray-600">Ingresos</p>
-              <p className="text-2xl font-bold text-green-700">{formatearMoneda(ingresos)}</p>
-            </div>
-            <div className="bg-red-50 rounded-xl p-4 border border-red-200">
-              <p className="text-sm text-gray-600">Costos</p>
-              <p className="text-2xl font-bold text-red-700">{formatearMoneda(costos)}</p>
-            </div>
-            <div className={`rounded-xl p-4 border ${utilidad >= 0 ? 'bg-blue-50 border-blue-200' : 'bg-orange-50 border-orange-200'}`}>
-              <p className="text-sm text-gray-600">Utilidad</p>
-              <p className={`text-2xl font-bold ${utilidad >= 0 ? 'text-blue-700' : 'text-orange-700'}`}>
-                {formatearMoneda(utilidad)}
-              </p>
-            </div>
-            <div className="bg-purple-50 rounded-xl p-4 border border-purple-200">
-              <p className="text-sm text-gray-600">Margen</p>
-              <p className="text-2xl font-bold text-purple-700">
-                {margen.toFixed(1)}%
-              </p>
-            </div>
+          <div className="bg-green-50 rounded-xl p-4 border border-green-200 mb-6">
+            <p className="text-sm text-gray-600">Ingresos registrados del programa</p>
+            <p className="text-2xl font-bold text-green-700">{formatearMoneda(ingresos)}</p>
+            <p className="text-xs text-gray-600 mt-2">La nómina no se estima aquí. Registra los pagos efectivos en Nómina Profesores; se reflejan en los reportes financieros y de rentabilidad por profesor.</p>
           </div>
 
           {/* Detalle de alumnos */}
@@ -198,9 +176,8 @@ export function RentabilidadCursoVerano() {
                       <th className="px-4 py-2 text-left">Profesor</th>
                       <th className="px-4 py-2 text-left">Días</th>
                       <th className="px-4 py-2 text-left">Horas/día</th>
-                      <th className="px-4 py-2 text-left">Costo/hora</th>
                       <th className="px-4 py-2 text-left">Semanas</th>
-                      <th className="px-4 py-2 text-left">Costo total</th>
+                      <th className="px-4 py-2 text-left">Horas programadas</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -209,9 +186,8 @@ export function RentabilidadCursoVerano() {
                         <td className="px-4 py-2">{asig.profesor}</td>
                         <td className="px-4 py-2">{asig.dias.join(', ')}</td>
                         <td className="px-4 py-2">{asig.horasPorDia}</td>
-                        <td className="px-4 py-2">{formatearMoneda(asig.costoHora)}</td>
                         <td className="px-4 py-2">{asig.semanas}</td>
-                        <td className="px-4 py-2 font-bold text-red-700">{formatearMoneda(asig.costoTotal)}</td>
+                        <td className="px-4 py-2">{asig.horasProgramadas} h</td>
                       </tr>
                     ))}
                   </tbody>
