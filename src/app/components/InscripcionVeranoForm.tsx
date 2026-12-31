@@ -30,6 +30,7 @@ export function InscripcionVeranoForm({
     telefono: '',
     tutor: '',
     montoPago: 0,
+    fechaPago: fechaHoyMexico(),
     semanasPagadas: 1,
     fechaInicio: cursoFechaInicio || fechaHoyMexico(),
     fechaFin: cursoFechaFin || fechaHoyMexico(),
@@ -114,6 +115,7 @@ export function InscripcionVeranoForm({
         idAlumno,
         nombreAlumno: formData.nombreAlumno.trim(),
         montoPago: parseFloat(formData.montoPago as any),
+        fechaPago: formData.fechaPago,
         semanasPagadas: parseInt(formData.semanasPagadas as any),
         fechaInicio: formData.fechaInicio, // ✅ CORREGIDO
         fechaFin: formData.fechaFin,       // ✅ CORREGIDO
@@ -273,6 +275,12 @@ export function InscripcionVeranoForm({
               className="w-full border-2 border-yellow-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400 bg-white/80"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Fecha de cobro efectivo *</label>
+          <input type="date" required value={formData.fechaPago} onChange={(e) => setFormData({ ...formData, fechaPago: e.target.value })} className="w-full border-2 border-yellow-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400 bg-white/80" />
+          <p className="text-xs text-gray-500 mt-1">El ingreso se contabilizará en el mes de esta fecha, independientemente del periodo del programa.</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
