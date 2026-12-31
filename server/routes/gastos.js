@@ -1,6 +1,6 @@
 import express from "express";
 import Gasto from "../models/Gasto.js";
-import { mesAnioDesdeFecha } from "../utils/periodos.js";
+import { MESES_LABEL, mesAnioDesdeFecha } from "../utils/periodos.js";
 
 const router = express.Router();
 
@@ -16,8 +16,22 @@ router.get("/", async (req, res) => {
     if (incluirEliminados !== "true") {
       filtro.activo = { $ne: false };
     }
-    if (mes) filtro.mes = mes;
-    if (anio) filtro.anio = parseInt(anio);
+    // Si se solicita un periodo, filtrar por fecha (fuente contable de verdad),
+    // no por mes/anio legacy, que pueden estar desincronizados en registros históricos.
+    if (mes && anio) {
+      const mesIndex = MESES_LABEL.indexOf(String(mes));
+      const anioNum = Number.parseInt(anio, 10);
+      if (mesIndex < 0 || !Number.isInteger(anioNum)) {
+        return res.status(400).json({ error: "Mes o año inválido" });
+      }
+      filtro.fecha = {
+        $gte: new Date(Date.UTC(anioNum, mesIndex, 1, 6, 0, 0, 0)),
+        $lt: new Date(Date.UTC(anioNum, mesIndex + 1, 1, 6, 0, 0, 0)),
+      };
+    } else {
+      if (mes) filtro.mes = mes;
+      if (anio) filtro.anio = parseInt(anio, 10);
+    }
     if (categoria) filtro.categoria = categoria;
 
     const gastos = await Gasto.find(filtro).sort({ fecha: -1 });
