@@ -43,17 +43,21 @@ jobs:
         continue-on-error: true
 
       - name: Commit dependency lockfile updates
-        if: always() && github.event_name == 'push' && github.ref_name != 'main'
+        if: always() && github.ref_name != 'main' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
         run: |
           TARGET_BRANCH="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
+          cp package.json /tmp/gokulab-package.json
+          cp package-lock.json /tmp/gokulab-package-lock.json
+          git fetch origin "${TARGET_BRANCH}:refs/remotes/origin/${TARGET_BRANCH}"
+          git checkout -B "${TARGET_BRANCH}" "origin/${TARGET_BRANCH}"
+          cp /tmp/gokulab-package.json package.json
+          cp /tmp/gokulab-package-lock.json package-lock.json
           if ! git diff --quiet -- package.json package-lock.json; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package.json package-lock.json
             git commit -m "chore: update vulnerable dependency lockfile"
-            git fetch origin "${TARGET_BRANCH}"
-            git rebase "origin/${TARGET_BRANCH}"
-            git push origin "HEAD:${TARGET_BRANCH}"
+            git push origin "${TARGET_BRANCH}"
           fi
 
       - name: Run calendar tests
