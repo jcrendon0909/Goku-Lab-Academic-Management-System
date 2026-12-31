@@ -30,6 +30,7 @@ export function InscripcionVeranoForm({
     telefono: '',
     tutor: '',
     montoPago: 0,
+    montoTotal: "",
     fechaPago: fechaHoyMexico(),
     semanasPagadas: 1,
     fechaInicio: cursoFechaInicio || fechaHoyMexico(),
@@ -115,6 +116,7 @@ export function InscripcionVeranoForm({
         idAlumno,
         nombreAlumno: formData.nombreAlumno.trim(),
         montoPago: parseFloat(formData.montoPago as any),
+        ...(formData.montoTotal !== "" ? { montoTotal: parseFloat(formData.montoTotal as any) } : {}),
         fechaPago: formData.fechaPago,
         semanasPagadas: parseInt(formData.semanasPagadas as any),
         fechaInicio: formData.fechaInicio, // ✅ CORREGIDO
@@ -259,6 +261,20 @@ export function InscripcionVeranoForm({
               min="0"
               value={formData.montoPago}
               onChange={(e) => setFormData({ ...formData, montoPago: parseFloat(e.target.value) || 0 })}
+              className="w-full border-2 border-yellow-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400 bg-white/80"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Total acordado del programa ($) (opcional)
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={formData.montoTotal}
+              onChange={(e) => setFormData({ ...formData, montoTotal: e.target.value })}
+              placeholder="Déjalo vacío si no aplica"
               className="w-full border-2 border-yellow-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400 bg-white/80"
             />
           </div>

@@ -8,6 +8,7 @@ import Inscripcion from "../models/Inscripcion.js";
 import Gasto from "../models/Gasto.js";
 import PagoProfesor from "../models/PagoProfesor.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
+import PagoExperience from "../models/PagoExperience.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import CursoVerano from "../models/CursoVerano.js";
 import { rangoMesCalendario, rangoMesMexico, fechaHoyCalendarioMexico, parseFechaCalendario } from "../utils/fechasCalendario.js";
@@ -33,6 +34,50 @@ const filtroFechaCobroExperiencias = (inicioCalendario, finCalendario, inicioCap
     { fechaPago: { $exists: false }, createdAt: { $gte: inicioCaptura, $lt: finCaptura } },
   ],
 });
+
+// Devuelve movimientos cobrados en el periodo. Las inscripciones legacy siguen
+// usando fechaPago/createdAt hasta que el usuario active explícitamente su historial.
+async function obtenerIngresosExperience(inicioCalendario, finCalendario, inicioCaptura, finCaptura) {
+  const [pagos, legacy, inscripcionesConMovimientos] = await Promise.all([
+    PagoExperience.find({
+      fechaPago: { $gte: inicioCalendario, $lt: finCalendario },
+      activo: { $ne: false },
+    }).lean(),
+    InscripcionVerano.find({
+      usaHistorialPagos: { $ne: true },
+      ...filtroFechaCobroExperiencias(inicioCalendario, finCalendario, inicioCaptura, finCaptura),
+    }).lean(),
+    // La existencia de cualquier movimiento marca la conversión, incluso si el proceso
+    // se interrumpió antes de guardar el indicador en la inscripción.
+    PagoExperience.distinct("inscripcionId"),
+  ]);
+
+  const movimientos = pagos.map((pago) => ({
+    _id: pago._id,
+    inscripcionId: pago.inscripcionId,
+    idCursoVerano: pago.idCursoVerano,
+    idAlumno: pago.idAlumno,
+    nombreAlumno: pago.nombreAlumno,
+    montoPago: pago.montoPago || 0,
+    fechaPago: pago.fechaPago,
+    tipoMovimiento: "pago",
+  }));
+  const idsConMovimientos = new Set(inscripcionesConMovimientos.map((id) => String(id)));
+  for (const inscripcion of legacy) {
+    if (idsConMovimientos.has(String(inscripcion._id))) continue;
+    movimientos.push({
+      _id: inscripcion._id,
+      inscripcionId: inscripcion._id,
+      idCursoVerano: inscripcion.idCursoVerano,
+      idAlumno: inscripcion.idAlumno,
+      nombreAlumno: inscripcion.nombreAlumno,
+      montoPago: inscripcion.montoPago || 0,
+      fechaPago: inscripcion.fechaPago || inscripcion.createdAt,
+      tipoMovimiento: "legacy",
+    });
+  }
+  return movimientos;
+}
 
 // Conserva la proyección de mensualidades regulares del reporte existente.
 // El fin del periodo es exclusivo para mantener consistencia con los filtros contables.
@@ -230,7 +275,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
     // 3. INGRESOS DE PROGRAMAS ESPECIALES.
     // La fechaPago determina el mes contable de los ingresos nuevos.
     // Las asignaciones solo distribuyen ingresos; nunca generan costos.
-    const inscripcionesVeranoMes = await InscripcionVerano.find(filtroFechaCobroExperiencias(rangoCalendario.inicio, rangoCalendario.fin, fechaInicio, fechaFin)).lean();
+    const inscripcionesVeranoMes = await obtenerIngresosExperience(rangoCalendario.inicio, rangoCalendario.fin, fechaInicio, fechaFin);
 
     const idsCursosVeranoMes = [...new Set(
       inscripcionesVeranoMes.map((inscripcion) => inscripcion.idCursoVerano).filter(Boolean)
@@ -383,7 +428,7 @@ router.get("/rentabilidad-global", async (req, res) => {
     const [abonos, inscripcionesVerano, gastos, pagosProfesores, profesores, todasInscripciones] = await Promise.all([
       Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
       // La fecha de cobro explícita manda; createdAt solo respalda registros históricos.
-      InscripcionVerano.find(filtroFechaCobroExperiencias(rangoPagos.inicio, rangoPagos.fin, inicio, fin)).lean(),
+      obtenerIngresosExperience(rangoPagos.inicio, rangoPagos.fin, inicio, fin),
       Gasto.find({
         // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
         fecha: { $gte: rangoGastos.inicio, $lt: rangoGastos.fin },
@@ -483,7 +528,7 @@ router.get("/utilidad-mensual", async (req, res) => {
       const [abonos, inscripcionesVerano, gastos, pagosProfesores] = await Promise.all([
         Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
         // La fecha de cobro explícita manda; createdAt solo respalda registros históricos.
-        InscripcionVerano.find(filtroFechaCobroExperiencias(rangoPagos.inicio, rangoPagos.fin, inicio, fin)).lean(),
+        obtenerIngresosExperience(rangoPagos.inicio, rangoPagos.fin, inicio, fin),
         Gasto.find({
           // La fecha es la fuente de verdad; mes/anio son campos derivados y legacy.
         fecha: { $gte: rangoGastos.inicio, $lt: rangoGastos.fin },

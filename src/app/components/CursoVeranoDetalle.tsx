@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, User, Trash2, Plus, Calendar, Clock, Users, UserPlus } from 'lucide-react';
 import { AsignacionProfesorVeranoForm } from './AsignacionProfesorVeranoForm';
 import { InscripcionVeranoForm } from './InscripcionVeranoForm';
-import { formatearFechaDisplay } from '../../utils/fechas';
+import { formatearFechaDisplay, fechaHoyMexico } from '../../utils/fechas';
 
 interface Asignacion {
   _id: string;
@@ -26,11 +26,27 @@ interface Curso {
   estatus: string;
 }
 
+interface PagoExperience {
+  _id: string;
+  montoPago: number;
+  fechaPago: string;
+  metodoPago?: string;
+  referencia?: string;
+  notas?: string;
+  activo?: boolean;
+  motivoEliminacion?: string;
+}
+
 interface Inscripcion {
   _id: string;
   idAlumno: string;
   nombreAlumno: string;
   montoPago: number;
+  totalPagado?: number;
+  montoTotal?: number;
+  saldoPendiente?: number | null;
+  usaHistorialPagos?: boolean;
+  pagos?: PagoExperience[];
   fechaPago?: string;
   createdAt?: string;
   semanasPagadas: number;
@@ -51,12 +67,20 @@ export function CursoVeranoDetalle() {
   const [mostrarFormAsignacion, setMostrarFormAsignacion] = useState(false);
   const [mostrarFormInscripcion, setMostrarFormInscripcion] = useState(false);
   const [asignacionEditando, setAsignacionEditando] = useState<Asignacion | null>(null);
+  const [mostrarPagosId, setMostrarPagosId] = useState<string | null>(null);
+  const [pagoMonto, setPagoMonto] = useState('');
+  const [pagoFecha, setPagoFecha] = useState(fechaHoyMexico());
+  const [pagoMetodo, setPagoMetodo] = useState('Efectivo');
+  const [pagoReferencia, setPagoReferencia] = useState('');
+  const [pagoNotas, setPagoNotas] = useState('');
+  const [guardandoPago, setGuardandoPago] = useState(false);
 
   // Estados para edición inline de inscripciones
   const [inscripcionEditando, setInscripcionEditando] = useState<string | null>(null);
   const [formularioInscripcion, setFormularioInscripcion] = useState({
     nombreAlumno: '',
     montoPago: 0,
+    montoTotal: '',
     fechaPago: '',
     semanasPagadas: 0,
     fechaInicio: '',
@@ -137,6 +161,7 @@ export function CursoVeranoDetalle() {
     setFormularioInscripcion({
       nombreAlumno: inscripcion.nombreAlumno || '',
       montoPago: inscripcion.montoPago || 0,
+      montoTotal: inscripcion.montoTotal !== undefined ? String(inscripcion.montoTotal) : '',
       fechaPago: inscripcion.fechaPago ? String(inscripcion.fechaPago).slice(0, 10) : (inscripcion.createdAt ? String(inscripcion.createdAt).slice(0, 10) : ''),
       semanasPagadas: inscripcion.semanasPagadas || 0,
       fechaInicio: inscripcion.fechaInicio ? String(inscripcion.fechaInicio).slice(0, 10) : '',
@@ -147,10 +172,16 @@ export function CursoVeranoDetalle() {
 
   const guardarInscripcion = async () => {
     try {
+      const inscripcionActual = inscripciones.find((item) => item._id === inscripcionEditando);
+      const payload: any = { ...formularioInscripcion };
+      if (inscripcionActual?.usaHistorialPagos) {
+        delete payload.montoPago;
+        delete payload.fechaPago;
+      }
       const res = await apiFetch(`/cursos-verano/inscripciones/${inscripcionEditando}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formularioInscripcion)
+        body: JSON.stringify(payload)
       });
       if (!res.ok) throw new Error('Error al actualizar');
       toast.success('Inscripción actualizada');
@@ -159,6 +190,86 @@ export function CursoVeranoDetalle() {
     } catch (error) {
       toast.error('Error al guardar cambios');
       console.error(error);
+    }
+  };
+
+  const registrarPagoExperience = async (ins: Inscripcion) => {
+    const monto = Number(pagoMonto);
+    if (!Number.isFinite(monto) || monto <= 0 || !pagoFecha) {
+      toast.error('Captura un importe y una fecha de cobro válidos');
+      return;
+    }
+    if (!ins.usaHistorialPagos && !confirm(
+      'Este alumno tiene un monto histórico que actualmente se contabiliza como un solo cobro. Al continuar, ese monto dejará de contabilizarse y será sustituido por los pagos reales que registres. ¿Deseas continuar?'
+    )) return;
+
+    setGuardandoPago(true);
+    try {
+      const res = await apiFetch(`/cursos-verano/inscripciones/${ins._id}/pagos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          montoPago: monto,
+          fechaPago: pagoFecha,
+          metodoPago: pagoMetodo,
+          referencia: pagoReferencia,
+          notas: pagoNotas,
+          reemplazarHistorico: !ins.usaHistorialPagos,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo registrar el pago');
+      toast.success('Pago registrado con su fecha efectiva');
+      setPagoMonto('');
+      setPagoReferencia('');
+      setPagoNotas('');
+      await cargarDatos();
+    } catch (error: any) {
+      toast.error(error.message || 'Error al registrar pago');
+    } finally {
+      setGuardandoPago(false);
+    }
+  };
+
+  const editarPagoExperience = async (ins: Inscripcion, pago: PagoExperience) => {
+    const montoTexto = prompt('Nuevo importe del pago:', String(pago.montoPago));
+    if (montoTexto === null) return;
+    const fecha = prompt('Fecha efectiva (AAAA-MM-DD):', String(pago.fechaPago).slice(0, 10));
+    if (fecha === null) return;
+    const monto = Number(montoTexto);
+    if (!Number.isFinite(monto) || monto <= 0 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(fecha)) {
+      toast.error('Importe o fecha inválidos');
+      return;
+    }
+    try {
+      const res = await apiFetch(`/cursos-verano/inscripciones/${ins._id}/pagos/${pago._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ montoPago: monto, fechaPago: fecha }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo editar el pago');
+      toast.success('Pago actualizado');
+      cargarDatos();
+    } catch (error: any) {
+      toast.error(error.message || 'Error al editar pago');
+    }
+  };
+
+  const anularPagoExperience = async (ins: Inscripcion, pago: PagoExperience) => {
+    if (!confirm('¿Anular este movimiento? Se conservará en el historial de auditoría y dejará de sumar en los reportes.')) return;
+    try {
+      const res = await apiFetch(`/cursos-verano/inscripciones/${ins._id}/pagos/${pago._id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ motivo: 'Anulado desde el detalle de Experiences' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'No se pudo anular el pago');
+      toast.success('Movimiento anulado');
+      cargarDatos();
+    } catch (error: any) {
+      toast.error(error.message || 'Error al anular pago');
     }
   };
 
@@ -327,7 +438,7 @@ export function CursoVeranoDetalle() {
                     {inscripciones.map((ins) => {
                       const esEditando = inscripcionEditando === ins._id;
                       return (
-                        <tr key={ins._id} className="hover:bg-gray-50">
+                        <React.Fragment key={ins._id}><tr className="hover:bg-gray-50">
                           <td className="px-4 py-2 text-sm">
                             {esEditando ? (
                               <input
@@ -342,21 +453,37 @@ export function CursoVeranoDetalle() {
                           </td>
                           <td className="px-4 py-2 text-sm">
                             {esEditando ? (
-                              <input
+                              <>
+                                <input
+                                  type="number"
+                                  value={formularioInscripcion.montoPago}
+                                  onChange={(e) => setFormularioInscripcion({...formularioInscripcion, montoPago: Number(e.target.value)})}
+                                  className="border rounded px-2 py-1 w-24 text-sm"
+                                  disabled={ins.usaHistorialPagos}
+                                  title={ins.usaHistorialPagos ? "Edita los importes desde Historial de pagos" : ""}
+                                />
+                                <input
                                 type="number"
-                                value={formularioInscripcion.montoPago}
-                                onChange={(e) => setFormularioInscripcion({...formularioInscripcion, montoPago: Number(e.target.value)})}
-                                className="border rounded px-2 py-1 w-24 text-sm"
-                              />
+                                min="0"
+                                step="0.01"
+                                placeholder="Total acordado (opcional)"
+                                value={formularioInscripcion.montoTotal}
+                                onChange={(e) => setFormularioInscripcion({...formularioInscripcion, montoTotal: e.target.value})}
+                                className="mt-1 border rounded px-2 py-1 w-32 text-xs"
+                                />
+                              </>
                             ) : (
-                              <span className="text-gray-600">${ins.montoPago}</span>
+                              <>
+                                <span className="text-gray-700 font-semibold">${Number(ins.totalPagado ?? ins.montoPago).toFixed(2)}</span>
+                                {ins.montoTotal !== undefined && <span className="block text-xs text-gray-500">Saldo: ${Number(ins.saldoPendiente || 0).toFixed(2)}</span>}
+                              </>
                             )}
                           </td>
                           <td className="px-4 py-2 text-sm">
                             {esEditando ? (
-                              <input type="date" value={formularioInscripcion.fechaPago} onChange={(e) => setFormularioInscripcion({...formularioInscripcion, fechaPago: e.target.value})} className="border rounded px-2 py-1 text-sm" />
+                              <input type="date" value={formularioInscripcion.fechaPago} onChange={(e) => setFormularioInscripcion({...formularioInscripcion, fechaPago: e.target.value})} className="border rounded px-2 py-1 text-sm" disabled={ins.usaHistorialPagos} title={ins.usaHistorialPagos ? "Edita las fechas desde Historial de pagos" : ""} />
                             ) : (
-                              <span className="text-gray-600">{formatFechaLocal(ins.fechaPago || ins.createdAt || '')}</span>
+                              <span className="text-gray-600">{ins.usaHistorialPagos ? 'Ver historial de pagos' : formatFechaLocal(ins.fechaPago || ins.createdAt || '')}</span>
                             )}
                           </td>
                           <td className="px-4 py-2 text-sm">
@@ -420,8 +547,16 @@ export function CursoVeranoDetalle() {
                                   ✏️ Editar
                                 </button>
                                 <button
+                                  onClick={() => setMostrarPagosId(mostrarPagosId === ins._id ? null : ins._id)}
+                                  className="text-amber-700 hover:text-amber-900 font-medium mr-2"
+                                >
+                                  💳 Pagos
+                                </button>
+                                <button
                                   onClick={() => eliminarInscripcion(ins._id)}
-                                  className="text-red-600 hover:text-red-800 transition"
+                                  disabled={ins.usaHistorialPagos || (ins.pagos?.length || 0) > 0}
+                                  title={ins.usaHistorialPagos || (ins.pagos?.length || 0) > 0 ? "No se puede eliminar una inscripción con historial de pagos" : "Eliminar inscripción"}
+                                  className="text-red-600 hover:text-red-800 transition disabled:opacity-30 disabled:cursor-not-allowed"
                                 >
                                   <Trash2 className="h-4 w-4 inline" />
                                 </button>
@@ -429,6 +564,76 @@ export function CursoVeranoDetalle() {
                             )}
                           </td>
                         </tr>
+                        {mostrarPagosId === ins._id && (
+                          <tr className="bg-amber-50/70">
+                            <td colSpan={7} className="px-4 py-4">
+                              <div className="space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div>
+                                    <p className="font-semibold text-gray-800">Historial de pagos</p>
+                                    <p className="text-xs text-gray-600">
+                                      Total cobrado: ${Number(ins.totalPagado ?? ins.montoPago).toFixed(2)}
+                                      {ins.montoTotal !== undefined ? ` · Saldo: ${Number(ins.saldoPendiente || 0).toFixed(2)}` : ' · Total acordado no definido'}
+                                    </p>
+                                  </div>
+                                  <span className="text-xs text-gray-500">{ins.pagos?.filter((pago) => pago.activo !== false).length || 0} movimiento(s) activo(s)</span>
+                                </div>
+                                {ins.pagos && ins.pagos.length > 0 ? (
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                      <thead><tr className="text-left text-xs text-gray-500"><th className="py-1">Fecha efectiva</th><th>Importe</th><th>Método</th><th>Referencia / notas</th><th>Acciones</th></tr></thead>
+                                      <tbody>
+                                        {ins.pagos.map((pago) => (
+                                          <tr key={pago._id} className={`border-t border-amber-200 ${pago.activo === false ? "opacity-60" : ""}`}>
+                                            <td className="py-2">{formatFechaLocal(pago.fechaPago)}</td>
+                                            <td className="font-semibold">${Number(pago.montoPago).toFixed(2)}{pago.activo === false && <span className="ml-2 text-xs text-red-700">Anulado</span>}</td>
+                                            <td>{pago.metodoPago || 'Efectivo'}</td>
+                                            <td>{[pago.referencia, pago.notas].filter(Boolean).join(' · ') || '—'}</td>
+                                            <td className="space-x-2 whitespace-nowrap">
+                                              {pago.activo !== false ? (
+                                                <>
+                                                  <button onClick={() => editarPagoExperience(ins, pago)} className="text-blue-700 hover:underline">Editar</button>
+                                                  <button onClick={() => anularPagoExperience(ins, pago)} className="text-red-700 hover:underline">Anular</button>
+                                                </>
+                                              ) : (
+                                                <span className="text-xs text-gray-500">{pago.motivoEliminacion || 'Movimiento anulado'}</span>
+                                              )}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                ) : (
+                                  <p className="text-sm text-amber-800">No hay movimientos separados. El importe histórico se conserva hasta que registres los cobros reales.</p>
+                                )}
+                                <div className="grid grid-cols-1 md:grid-cols-5 gap-2 items-end border-t border-amber-200 pt-3">
+                                  <label className="text-xs text-gray-600">Importe
+                                    <input type="number" min="0.01" step="0.01" value={pagoMonto} onChange={(e) => setPagoMonto(e.target.value)} className="mt-1 w-full rounded-lg border px-2 py-2 text-sm" placeholder="0.00" />
+                                  </label>
+                                  <label className="text-xs text-gray-600">Fecha de cobro
+                                    <input type="date" value={pagoFecha} onChange={(e) => setPagoFecha(e.target.value)} className="mt-1 w-full rounded-lg border px-2 py-2 text-sm" />
+                                  </label>
+                                  <label className="text-xs text-gray-600">Método
+                                    <select value={pagoMetodo} onChange={(e) => setPagoMetodo(e.target.value)} className="mt-1 w-full rounded-lg border px-2 py-2 text-sm">
+                                      <option>Efectivo</option><option>Transferencia</option><option>Tarjeta</option><option>Depósito</option><option>Otro</option>
+                                    </select>
+                                  </label>
+                                  <label className="text-xs text-gray-600">Referencia
+                                    <input value={pagoReferencia} onChange={(e) => setPagoReferencia(e.target.value)} className="mt-1 w-full rounded-lg border px-2 py-2 text-sm" placeholder="Opcional" />
+                                  </label>
+                                  <button disabled={guardandoPago} onClick={() => registrarPagoExperience(ins)} className="rounded-lg bg-green-600 px-3 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50">
+                                    {guardandoPago ? 'Guardando…' : ins.usaHistorialPagos ? 'Agregar abono' : 'Convertir y registrar'}
+                                  </button>
+                                </div>
+                                <label className="block text-xs text-gray-600">Notas del movimiento
+                                  <input value={pagoNotas} onChange={(e) => setPagoNotas(e.target.value)} className="mt-1 w-full rounded-lg border px-2 py-2 text-sm" placeholder="Opcional" />
+                                </label>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
                       );
                     })}
                   </tbody>
