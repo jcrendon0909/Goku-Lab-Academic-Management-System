@@ -526,6 +526,7 @@ router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
       pagoId: { $in: pagosConAbonos },
     });
 
+    await sincronizarPagosDesdeInscripciones();
     cache.flushAll();
     res.json({
       ok: true,
