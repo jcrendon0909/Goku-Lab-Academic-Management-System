@@ -3,6 +3,11 @@ import Reagendacion from "../models/Reagendacion.js";
 import Grupo from "../models/Grupo.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Asistencia from "../models/Asistencia.js";
+import {
+  parseFechaHoraMexico, parseFechaCalendario, fechaCalendarioMexico,
+  diaSemanaMexico, horaMexico, rangoDiaMexico, rangoDiaCalendario,
+  formatearFechaHoraMexico,
+} from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -26,9 +31,12 @@ async function verificarConflictosHorario({
   idGrupoOrigen,
 }) {
   const conflictos = { profesor: false, alumno: false, mensaje: "" };
-  const fecha = new Date(fechaHoraNueva);
-  const diaSemana = fecha.toLocaleDateString('es-ES', { weekday: 'long' });
+  const fecha = parseFechaHoraMexico(fechaHoraNueva);
+  if (!fecha) throw new Error("Fecha de reagendación inválida");
+  const diaSemana = diaSemanaMexico(fecha);
   const diaSemanaCapitalized = diaSemana.charAt(0).toUpperCase() + diaSemana.slice(1);
+  const horaNueva = horaMexico(fecha);
+  const rangoDia = rangoDiaMexico(fecha);
 
   // 1. Verificar conflicto del profesor
   if (idProfesor) {
@@ -40,7 +48,6 @@ async function verificarConflictosHorario({
     }).lean();
 
     // Verificar si alguno coincide en horario
-    const horaNueva = fecha.toTimeString().slice(0, 5);
     for (const grupo of gruposProfesor) {
       if (grupo.horaClase === horaNueva) {
         conflictos.profesor = true;
@@ -54,14 +61,11 @@ async function verificarConflictosHorario({
       const reagendacionesProfesor = await Reagendacion.find({
         idProfesor,
         estatus: "reagendado",
-        fechaHoraNueva: {
-          $gte: new Date(fecha.setHours(0,0,0,0)),
-          $lt: new Date(fecha.setHours(23,59,59,999))
-        }
+        fechaHoraNueva: { $gte: rangoDia.inicio, $lt: rangoDia.fin }
       }).lean();
       for (const reag of reagendacionesProfesor) {
         const fechaReag = new Date(reag.fechaHoraNueva);
-        if (fechaReag.toTimeString().slice(0,5) === horaNueva) {
+        if (horaMexico(fechaReag) === horaNueva) {
           conflictos.profesor = true;
           conflictos.mensaje = `El profesor ya tiene una clase reagendada en ese horario.`;
           break;
@@ -86,7 +90,6 @@ async function verificarConflictosHorario({
       diaClase: diaSemanaCapitalized,
     }).lean();
 
-    const horaNueva = fecha.toTimeString().slice(0,5);
     for (const grupo of gruposAlumno) {
       if (grupo.horaClase === horaNueva) {
         conflictos.alumno = true;
@@ -100,14 +103,11 @@ async function verificarConflictosHorario({
       const reagendacionesAlumno = await Reagendacion.find({
         idAlumno,
         estatus: "reagendado",
-        fechaHoraNueva: {
-          $gte: new Date(fecha.setHours(0,0,0,0)),
-          $lt: new Date(fecha.setHours(23,59,59,999))
-        }
+        fechaHoraNueva: { $gte: rangoDia.inicio, $lt: rangoDia.fin }
       }).lean();
       for (const reag of reagendacionesAlumno) {
         const fechaReag = new Date(reag.fechaHoraNueva);
-        if (fechaReag.toTimeString().slice(0,5) === horaNueva) {
+        if (horaMexico(fechaReag) === horaNueva) {
           conflictos.alumno = true;
           conflictos.mensaje = `El alumno ya tiene una clase reagendada en ese horario.`;
           break;
@@ -192,6 +192,13 @@ router.post("/", async (req, res) => {
     // Generar ID
     const reagendacionId = await generarId("REA");
 
+    // Las horas de clase se almacenan como instantes UTC, con semántica CDMX.
+    const fechaNuevaObj = parseFechaHoraMexico(fechaHoraNueva);
+    const fechaOriginalObj = fechaHoraOriginal ? parseFechaHoraMexico(fechaHoraOriginal) : null;
+    if (!fechaNuevaObj || (fechaHoraOriginal && !fechaOriginalObj)) {
+      return res.status(400).json({ error: "Fecha u hora de reagendación inválida" });
+    }
+
     // Crear objeto de reagendación
     const nuevaReagendacion = new Reagendacion({
       ReagendacionId: reagendacionId,
@@ -204,8 +211,8 @@ router.post("/", async (req, res) => {
       profesorNuevo: profesorNuevoNombre,
       idProfesorOriginal: idProfesorOriginal,
       idProfesorNuevo: idProfesorNuevo,
-      fechaHoraOriginal: new Date(fechaHoraOriginal),
-      fechaHoraNueva: new Date(fechaHoraNueva),
+      fechaHoraOriginal: fechaOriginalObj,
+      fechaHoraNueva: fechaNuevaObj,
       tipoReagendacion: tipoReagendacion || "temporal",
       comentario: comentario || `Reagendado por ${nombreAlumno}`,
       duracion: duracion,
@@ -217,45 +224,46 @@ router.post("/", async (req, res) => {
     await nuevaReagendacion.save();
     console.log("✅ Reagendación guardada en MongoDB");
 
-    // ✅ ACTUALIZAR ASISTENCIA
-    // 1. Marcar la asistencia original como "reagendada" (si existe)
-    const fechaOriginal = new Date(fechaHoraOriginal);
-    const asistenciaOriginal = await Asistencia.findOne({
-      idAlumno,
-      idGrupo: idGrupoOrigen,
-      fecha: {
-        $gte: new Date(fechaOriginal.setHours(0,0,0,0)),
-        $lt: new Date(fechaOriginal.setHours(23,59,59,999))
-      }
-    });
-    if (asistenciaOriginal) {
-      asistenciaOriginal.estado = "justificado"; // o "reagendado" si lo agregas al enum
-      asistenciaOriginal.comentario = `Reagendado a ${new Date(fechaHoraNueva).toLocaleString()}`;
-      await asistenciaOriginal.save();
-      console.log("✅ Asistencia original actualizada a 'justificado'");
-    } else {
-      // Si no existe, crear una para dejar registro
-      await Asistencia.create({
+    // La asistencia guarda solo el día civil, no la hora del evento.
+    const fechaNuevaDia = parseFechaCalendario(fechaCalendarioMexico(fechaNuevaObj));
+    const rangoNuevaDia = rangoDiaCalendario(fechaNuevaDia);
+
+    if (fechaOriginalObj) {
+      const fechaOriginalDia = parseFechaCalendario(fechaCalendarioMexico(fechaOriginalObj));
+      const rangoOriginalDia = rangoDiaCalendario(fechaOriginalDia);
+      const asistenciaOriginal = await Asistencia.findOne({
         idAlumno,
         idGrupo: idGrupoOrigen,
-        idProfesor: idProfesorOriginal,
-        fecha: new Date(fechaHoraOriginal),
-        estado: "justificado",
-        comentario: `Reagendado a ${new Date(fechaHoraNueva).toLocaleString()}`,
+        fecha: { $gte: rangoOriginalDia.inicio, $lt: rangoOriginalDia.fin },
       });
-      console.log("✅ Asistencia original creada con estado 'justificado'");
+      const comentarioOriginal = `Reagendado a ${formatearFechaHoraMexico(fechaNuevaObj)}`;
+      if (asistenciaOriginal) {
+        asistenciaOriginal.estado = "justificado";
+        asistenciaOriginal.comentario = comentarioOriginal;
+        await asistenciaOriginal.save();
+      } else {
+        await Asistencia.create({
+          idAlumno,
+          idGrupo: idGrupoOrigen,
+          idProfesor: idProfesorOriginal,
+          fecha: fechaOriginalDia,
+          estado: "justificado",
+          comentario: comentarioOriginal,
+        });
+      }
     }
 
-    // 2. Crear un registro de asistencia para la nueva fecha (estado "pendiente" o "programado")
     await Asistencia.create({
       idAlumno,
       idGrupo: idGrupoNuevo || idGrupoOrigen,
       idProfesor: idProfesorNuevo,
-      fecha: new Date(fechaHoraNueva),
-      estado: "pendiente", // o "programado" si lo agregas
-      comentario: `Reagendado desde ${new Date(fechaHoraOriginal).toLocaleString()}`,
+      fecha: fechaNuevaDia,
+      estado: "pendiente",
+      comentario: fechaOriginalObj
+        ? `Reagendado desde ${formatearFechaHoraMexico(fechaOriginalObj)}`
+        : "Clase reagendada",
     });
-    console.log("✅ Asistencia para nueva fecha creada con estado 'pendiente'");
+    console.log("✅ Asistencia de reagendación creada con fecha calendario UTC");
 
     res.status(201).json(nuevaReagendacion);
   } catch (error) {

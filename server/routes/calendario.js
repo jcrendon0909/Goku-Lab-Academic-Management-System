@@ -6,6 +6,7 @@ import ClaseCancelada from "../models/ClaseCancelada.js";
 import Profesor from "../models/Profesor.js";
 import Curso from "../models/Curso.js";
 import { extraerFecha } from "../utils/parseFechas.js";
+import { parseFechaHoraMexico, horaMexico, diaSemanaMexico, fechaCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -23,6 +24,11 @@ const limpiarFecha = (valor) => {
 const parseFechaFlexible = (valor) => {
   if (!valor) return null;
 
+  const texto = String(valor).trim();
+  const matchSql = texto.match(/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?$/);
+  if (matchSql && !/(Z|[+-]\\d{2}:?\\d{2})$/i.test(texto)) {
+    return parseFechaHoraMexico(texto);
+  }
   const directa = new Date(valor);
   if (!isNaN(directa.getTime())) return directa;
 
@@ -66,27 +72,14 @@ const obtenerHoraDesdeFecha = (valor) => {
   const fecha = parseFechaFlexible(valor);
   if (!fecha) return "";
 
-  return `${fecha.getHours().toString().padStart(2, "0")}:${fecha
-    .getMinutes()
-    .toString()
-    .padStart(2, "0")}`;
+  return horaMexico(fecha);
 };
 
 const obtenerDiaDesdeFecha = (valor) => {
   const fecha = parseFechaFlexible(valor);
   if (!fecha) return "";
 
-  const dias = [
-    "domingo",
-    "lunes",
-    "martes",
-    "miércoles",
-    "jueves",
-    "viernes",
-    "sábado",
-  ];
-
-  return dias[fecha.getDay()];
+  return diaSemanaMexico(fecha);
 };
 
 // Calcular hora de fin basada en duración
@@ -399,21 +392,21 @@ router.get("/", async (req, res) => {
       const horaClaseNueva =
         (grupoNuevo &&
           (grupoNuevo.horaClase || grupoNuevo["horaClase "])) ||
-        (fechaNuevaObj && !isNaN(fechaNuevaObj.getTime()) 
-          ? `${String(fechaNuevaObj.getHours()).padStart(2, "0")}:${String(fechaNuevaObj.getMinutes()).padStart(2, "0")}`
+        (fechaNuevaObj && !isNaN(fechaNuevaObj.getTime())
+          ? horaMexico(fechaNuevaObj)
           : "") ||
         "";
 
       const diaClaseNueva =
         (grupoNuevo && grupoNuevo.diaClase) ||
         (fechaNuevaObj && !isNaN(fechaNuevaObj.getTime())
-          ? ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"][fechaNuevaObj.getDay()]
+          ? diaSemanaMexico(fechaNuevaObj)
           : "") ||
         "";
 
       const fechaKey =
         fechaNuevaObj && !isNaN(fechaNuevaObj.getTime())
-          ? `${fechaNuevaObj.getFullYear()}-${String(fechaNuevaObj.getMonth() + 1).padStart(2, "0")}-${String(fechaNuevaObj.getDate()).padStart(2, "0")}`
+          ? fechaCalendarioMexico(fechaNuevaObj)
           : "";
 
       const key = `${normalizar(idGrupoNuevo)}|${fechaKey}|${horaClaseNueva}`;
@@ -516,8 +509,8 @@ router.get("/", async (req, res) => {
           horaClaseOriginal:
             (grupoOrigen &&
               (grupoOrigen.horaClase || grupoOrigen["horaClase "])) ||
-            (r.fechaHoraOriginal && new Date(r.fechaHoraOriginal) 
-              ? `${String(new Date(r.fechaHoraOriginal).getHours()).padStart(2, "0")}:${String(new Date(r.fechaHoraOriginal).getMinutes()).padStart(2, "0")}`
+            (r.fechaHoraOriginal
+              ? horaMexico(r.fechaHoraOriginal)
               : "") ||
             "",
         },

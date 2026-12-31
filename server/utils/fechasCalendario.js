@@ -57,3 +57,107 @@ export function rangoDiaCalendario(fecha) {
     fin: new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth(), dia.getUTCDate() + 1)),
   };
 }
+
+const ZONA_MEXICO = "America/Mexico_City";
+
+function partesEnMexico(valor) {
+  const fecha = valor instanceof Date ? valor : new Date(valor);
+  if (Number.isNaN(fecha.getTime())) return null;
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ZONA_MEXICO,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    weekday: "long",
+    hourCycle: "h23",
+  }).formatToParts(fecha);
+  return Object.fromEntries(partes.map((p) => [p.type, p.value]));
+}
+
+/** Convierte una hora civil de CDMX a un instante UTC sin usar TZ del servidor. */
+function mexicoLocalAUTC(anio, mes, dia, hora = 0, minuto = 0, segundo = 0) {
+  const objetivo = Date.UTC(anio, mes - 1, dia, hora, minuto, segundo);
+  let candidato = objetivo;
+  for (let i = 0; i < 4; i++) {
+    const p = partesEnMexico(new Date(candidato));
+    if (!p) break;
+    const representado = Date.UTC(
+      Number(p.year), Number(p.month) - 1, Number(p.day),
+      Number(p.hour), Number(p.minute), Number(p.second)
+    );
+    const diferencia = objetivo - representado;
+    candidato += diferencia;
+    if (diferencia === 0) break;
+  }
+  return new Date(candidato);
+}
+
+/** Parsea un datetime-local como hora CDMX; ISO con Z/offset conserva su instante. */
+export function parseFechaHoraMexico(valor) {
+  if (!valor) return null;
+  if (valor instanceof Date) return Number.isNaN(valor.getTime()) ? null : new Date(valor);
+  const texto = String(valor).trim();
+  if (/(Z|[+-]\\d{2}:?\\d{2})$/i.test(texto)) {
+    const fecha = new Date(texto);
+    return Number.isNaN(fecha.getTime()) ? null : fecha;
+  }
+  const match = texto.match(/^(\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{2}):(\\d{2})(?::(\\d{2}))?/);
+  if (match) {
+    return mexicoLocalAUTC(
+      Number(match[1]), Number(match[2]), Number(match[3]),
+      Number(match[4]), Number(match[5]), Number(match[6] || 0)
+    );
+  }
+  const fecha = new Date(texto);
+  return Number.isNaN(fecha.getTime()) ? null : fecha;
+}
+
+/** YYYY-MM-DD de un instante visto en Ciudad de México. */
+export function fechaCalendarioMexico(valor) {
+  const texto = typeof valor === "string" ? valor.trim() : "";
+  const dateOnly = texto.match(/^(\\d{4}-\\d{2}-\\d{2})$/);
+  if (dateOnly) return dateOnly[1];
+  const p = partesEnMexico(valor);
+  return p ? `${p.year}-${p.month}-${p.day}` : "";
+}
+
+export function horaMexico(valor) {
+  const p = partesEnMexico(valor);
+  return p ? `${p.hour}:${p.minute}` : "";
+}
+
+export function diaSemanaMexico(valor) {
+  const p = partesEnMexico(valor);
+  if (!p) return "";
+  const dias = {
+    sunday: "domingo", monday: "lunes", tuesday: "martes",
+    wednesday: "miércoles", thursday: "jueves", friday: "viernes",
+    saturday: "sábado",
+  };
+  return dias[p.weekday] || "";
+}
+
+/** Rango UTC [inicio, fin) que corresponde a un día local de CDMX. */
+export function rangoDiaMexico(valor) {
+  const p = partesEnMexico(valor);
+  if (!p) throw new Error("Fecha/hora inválida");
+  const anio = Number(p.year), mes = Number(p.month), dia = Number(p.day);
+  const siguiente = new Date(Date.UTC(anio, mes - 1, dia + 1));
+  return {
+    inicio: mexicoLocalAUTC(anio, mes, dia),
+    fin: mexicoLocalAUTC(siguiente.getUTCFullYear(), siguiente.getUTCMonth() + 1, siguiente.getUTCDate()),
+  };
+}
+
+export function formatearFechaHoraMexico(valor) {
+  const fecha = valor instanceof Date ? valor : new Date(valor);
+  if (Number.isNaN(fecha.getTime())) return "";
+  return new Intl.DateTimeFormat("es-MX", {
+    timeZone: ZONA_MEXICO,
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(fecha);
+}
