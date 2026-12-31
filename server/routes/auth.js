@@ -105,8 +105,12 @@ router.post('/forgot-password', async (req, res) => {
         user.resetPasswordExpires = new Date(expires);
         await user.save();
 
-        // Enviar correo
-        await enviarCorreoReset(user.usuario, token);
+        // Enviar correo sin revelar al solicitante si la cuenta existe.
+        try {
+            await enviarCorreoReset(user.usuario, token);
+        } catch (emailError) {
+            console.error("No fue posible enviar el correo de recuperación:", emailError.message);
+        }
 
         res.json({
             ok: true,
