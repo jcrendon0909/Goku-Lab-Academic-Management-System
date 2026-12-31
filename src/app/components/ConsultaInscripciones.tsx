@@ -39,12 +39,10 @@ export function ConsultaInscripciones() {
     diaPago: 1,
     fechaInicioPago: '',
     comentarios: '',
-    estatus: 'Activa',
   });
 
   // Eliminar
   const [eliminando, setEliminando] = useState<Inscripcion | null>(null);
-  const [modoBorrado, setModoBorrado] = useState<'pending' | 'full'>('pending');
 
   const [guardando, setGuardando] = useState(false);
 
@@ -76,7 +74,6 @@ export function ConsultaInscripciones() {
         ? new Date(ins.fechaInicioPago).toISOString().slice(0, 10)
         : '',
       comentarios: ins.comentarios || '',
-      estatus: ins.estatus || 'Activa',
     });
   };
 
@@ -95,7 +92,6 @@ export function ConsultaInscripciones() {
             diaPago: form.diaPago,
             fechaInicioPago: form.fechaInicioPago,
             comentarios: form.comentarios,
-            estatus: form.estatus,
           }),
         }
       );
@@ -121,7 +117,6 @@ export function ConsultaInscripciones() {
 
   const abrirEliminar = (ins: Inscripcion) => {
     setEliminando(ins);
-    setModoBorrado('pending');
   };
 
   const confirmarEliminar = async () => {
@@ -129,16 +124,17 @@ export function ConsultaInscripciones() {
     setGuardando(true);
     try {
       const res = await apiFetch(
-        `/inscripciones/${eliminando.idAlumno}/${eliminando.grupoId}?mode=${modoBorrado}`,
+        `/inscripciones/${eliminando.idAlumno}/${eliminando.grupoId}`,
         { method: 'DELETE' }
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error al eliminar');
 
-      toast.success(
-        `Inscripción eliminada · ${data.pagosBorrados || 0} pagos` +
-          (data.abonosBorrados ? ` y ${data.abonosBorrados} abonos` : '')
-      );
+      const detalle = `${data.pagosFuturosCancelados || 0} cargos futuros cancelados`;
+      const revision = data.pagosConAbonosPendientesRevision
+        ? ` · ${data.pagosConAbonosPendientesRevision} cargos con abonos requieren revisión`
+        : '';
+      toast.success(`Baja registrada. ${detalle}${revision}`);
       setEliminando(null);
       cargarInscripciones();
     } catch (error: any) {
@@ -459,20 +455,8 @@ export function ConsultaInscripciones() {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1">
-                  Estatus
-                </label>
-                <select
-                  value={form.estatus}
-                  onChange={(e) => setForm({ ...form, estatus: e.target.value })}
-                  className="w-full border-2 border-gray-200 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-[#26AAA3]"
-                >
-                  <option value="Activa">Activa</option>
-                  <option value="Inactiva">Inactiva</option>
-                  <option value="Baja">Baja</option>
-                  <option value="Finalizada">Finalizada</option>
-                </select>
+              <div className="rounded-lg bg-blue-50 border border-blue-100 p-3 text-xs text-blue-800">
+                El estatus se administra con las acciones específicas de baja o finalización para conservar el historial.
               </div>
 
               <div>
@@ -517,7 +501,7 @@ export function ConsultaInscripciones() {
                 ⚠️
               </div>
               <h3 className="text-lg font-bold text-gray-900">
-                ¿Eliminar esta inscripción?
+                ¿Dar de baja esta inscripción?
               </h3>
             </div>
 
@@ -529,46 +513,10 @@ export function ConsultaInscripciones() {
               <div className="text-gray-600">${eliminando.montoMensualidad}/mes</div>
             </div>
 
-            <div className="space-y-3 mb-4">
-              <label className="block text-sm font-semibold text-gray-700">
-                Modo de eliminación:
-              </label>
-              <div className="space-y-2">
-                <label className="flex items-start gap-2 cursor-pointer p-2 rounded-lg hover:bg-gray-50">
-                  <input
-                    type="radio"
-                    name="modo"
-                    checked={modoBorrado === 'pending'}
-                    onChange={() => setModoBorrado('pending')}
-                    className="mt-1"
-                  />
-                  <div>
-                    <div className="text-sm font-semibold">Solo pendientes</div>
-                    <div className="text-xs text-gray-500">
-                      Borra la inscripción y los pagos Pendientes/Parciales.
-                      Conserva los pagos pagados.
-                    </div>
-                  </div>
-                </label>
-                <label className="flex items-start gap-2 cursor-pointer p-2 rounded-lg hover:bg-gray-50">
-                  <input
-                    type="radio"
-                    name="modo"
-                    checked={modoBorrado === 'full'}
-                    onChange={() => setModoBorrado('full')}
-                    className="mt-1"
-                  />
-                  <div>
-                    <div className="text-sm font-semibold text-rose-700">
-                      Borrado completo
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      Borra TODO: inscripción, todos los pagos y todos los
-                      abonos de este grupo. No se puede deshacer.
-                    </div>
-                  </div>
-                </label>
-              </div>
+            <div className="rounded-lg bg-amber-50 border border-amber-100 p-3 mb-4 text-sm text-amber-900">
+              La inscripción quedará en estatus Baja. Se conservarán todos los cargos y abonos históricos.
+              Solo se cancelarán cargos futuros pendientes que no tengan abonos. Los cargos futuros con movimientos
+              se conservarán para revisión; no se borrará información contable.
             </div>
 
             <div className="flex justify-end gap-2">
@@ -584,7 +532,7 @@ export function ConsultaInscripciones() {
                 disabled={guardando}
                 className="px-4 py-2 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-lg text-sm font-bold hover:scale-105 transition-all disabled:opacity-50"
               >
-                {guardando ? 'Eliminando...' : 'Sí, eliminar'}
+                {guardando ? 'Registrando baja...' : 'Sí, dar de baja'}
               </button>
             </div>
           </div>
