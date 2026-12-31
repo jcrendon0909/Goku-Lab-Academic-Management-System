@@ -387,20 +387,11 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
     let pagosActualizados = 0;
     let pagosRegenerados = 0;
 
-    // Si cambió la FECHA DE INICIO: borrar pagos NO pagados y regenerar
+    // La fecha base solo cambia si no había cargos previos; nunca se borran movimientos.
     if (cambios.fechaInicioPago !== undefined) {
-      const eliminados = await Pago.deleteMany({
-        idAlumno,
-        grupoId,
-        estatus: { $nin: ["Pagado"] },
-      });
-
       const regenerados = await generarPagosHistoricos(inscripcion, false, 12);
       pagosRegenerados = regenerados.length;
-
-      console.log(
-        `🔄 Regenerados pagos por cambio de fecha: ${eliminados.deletedCount} eliminados, ${pagosRegenerados} creados`
-      );
+      await sincronizarPagosDesdeInscripciones();
     } else if (
       cambios.montoMensualidad !== undefined ||
       cambios.diaPago !== undefined
