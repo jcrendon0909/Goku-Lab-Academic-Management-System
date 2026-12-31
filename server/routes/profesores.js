@@ -1,4 +1,5 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Profesor from "../models/Profesor.js";
 import Usuario from "../models/Usuario.js";
 import Grupo from "../models/Grupo.js";
@@ -6,6 +7,9 @@ import Inscripcion from "../models/Inscripcion.js";
 import { generarId } from "../utils/generarId.js";
 
 const router = express.Router();
+
+// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
+router.use(requireRole("admin"));
 
 // ============================================================
 // GET / - Obtener todos los profesores (solo admin)
