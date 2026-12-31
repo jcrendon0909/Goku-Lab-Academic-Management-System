@@ -322,7 +322,7 @@ export async function validarPagoAlCorrienteParaBaja({
   );
 
   if (!pago) {
-    const abonosSinPago = await Abono.find({ pagoId: pagoIdEsperado }).lean();
+    const abonosSinPago = await Abono.find({ pagoId: pagoIdEsperado, activo: { $ne: false } }).lean();
     const totalAbonadoSinPago = abonosSinPago.reduce(
       (total, abono) => total + Number(abono.montoAbono || 0),
       0
@@ -367,7 +367,7 @@ export async function validarPagoAlCorrienteParaBaja({
   }
 
   const montoRequerido = Number(pago.montoPago || 0);
-  const abonos = await Abono.find({ pagoId: pago.pagoId }).lean();
+  const abonos = await Abono.find({ pagoId: pago.pagoId, activo: { $ne: false } }).lean();
   const totalPagado = abonos.reduce(
     (total, abono) => total + Number(abono.montoAbono || 0),
     0
