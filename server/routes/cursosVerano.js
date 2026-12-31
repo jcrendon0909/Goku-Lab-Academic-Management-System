@@ -310,8 +310,8 @@ router.get("/:id/rentabilidad", async (req, res) => {
       idCursoVerano: id,
       nombre: curso.nombre,
       ingresos,
-      costos,
-      utilidad,
+      costos: null,
+      utilidad: null,
       alumnosInscritos: inscripciones.length,
       profesoresAsignados: asignaciones.length,
       detalle: {
