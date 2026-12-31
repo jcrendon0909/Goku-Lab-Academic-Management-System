@@ -2,7 +2,8 @@ import express from "express";
 import ClaseCancelada from "../models/ClaseCancelada.js";
 import Grupo from "../models/Grupo.js";
 import { generarId } from "../utils/generarId.js";
-import { parseFechaFlexible, extraerFecha } from "../utils/parseFechas.js";
+import { extraerFecha } from "../utils/parseFechas.js";
+import { parseFechaCalendario, rangoDiaCalendario } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -74,8 +75,8 @@ router.post("/", async (req, res) => {
     }
 
     // Parsear fecha
-    const fechaParsed = parseFechaFlexible(fecha);
-    if (!fechaParsed || isNaN(fechaParsed.getTime())) {
+    const fechaParsed = parseFechaCalendario(fecha);
+    if (!fechaParsed) {
       return res.status(400).json({ 
         error: "fecha no es válida (usa YYYY-MM-DD o ISO 8601)" 
       });
@@ -96,12 +97,10 @@ router.post("/", async (req, res) => {
     }
 
     // Verificar que no hay ya una cancelación activa para esa fecha
+    const rangoFecha = rangoDiaCalendario(fechaParsed);
     const yaExiste = await ClaseCancelada.findOne({
       idGrupo: String(idGrupo).trim(),
-      fecha: {
-        $gte: new Date(fechaParsed.getFullYear(), fechaParsed.getMonth(), fechaParsed.getDate()),
-        $lt: new Date(fechaParsed.getFullYear(), fechaParsed.getMonth(), fechaParsed.getDate() + 1)
-      },
+      fecha: { $gte: rangoFecha.inicio, $lt: rangoFecha.fin },
       estatus: "activa"
     }).lean();
 

@@ -2,6 +2,7 @@ import express from "express";
 import CursoVerano from "../models/CursoVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
+import { parseFechaCalendario } from "../utils/fechasCalendario.js";
 import Profesor from "../models/Profesor.js";
 
 const router = express.Router();
@@ -187,14 +188,19 @@ router.post("/:id/inscripciones", async (req, res) => {
       return res.status(404).json({ error: "Curso no encontrado" });
     }
 
+    const fechaInicioObj = parseFechaCalendario(fechaInicio);
+    const fechaFinObj = parseFechaCalendario(fechaFin);
+    if (!fechaInicioObj || !fechaFinObj || fechaFinObj < fechaInicioObj) {
+      return res.status(400).json({ error: "Rango de fechas inválido" });
+    }
     const nuevaInscripcion = new InscripcionVerano({
       idCursoVerano: id,
       idAlumno,
       nombreAlumno: nombreAlumno.trim(),
       montoPago: parseFloat(montoPago),
       semanasPagadas: parseInt(semanasPagadas),
-      fechaInicio: new Date(fechaInicio + 'T00:00:00'),
-      fechaFin: new Date(fechaFin + 'T00:00:00'),
+      fechaInicio: fechaInicioObj,
+      fechaFin: fechaFinObj,
       notas: notas || ""
     });
 
@@ -219,8 +225,19 @@ router.put("/inscripciones/:inscripcionId", async (req, res) => {
     if (nombreAlumno !== undefined) inscripcion.nombreAlumno = nombreAlumno.trim();
     if (montoPago !== undefined) inscripcion.montoPago = parseFloat(montoPago);
     if (semanasPagadas !== undefined) inscripcion.semanasPagadas = parseInt(semanasPagadas);
-    if (fechaInicio) inscripcion.fechaInicio = new Date(fechaInicio + 'T00:00:00');
-    if (fechaFin) inscripcion.fechaFin = new Date(fechaFin + 'T00:00:00');
+    if (fechaInicio) {
+      const parsed = parseFechaCalendario(fechaInicio);
+      if (!parsed) return res.status(400).json({ error: "Fecha de inicio inválida" });
+      inscripcion.fechaInicio = parsed;
+    }
+    if (fechaFin) {
+      const parsed = parseFechaCalendario(fechaFin);
+      if (!parsed) return res.status(400).json({ error: "Fecha de fin inválida" });
+      inscripcion.fechaFin = parsed;
+    }
+    if (inscripcion.fechaFin < inscripcion.fechaInicio) {
+      return res.status(400).json({ error: "Rango de fechas inválido" });
+    }
     if (notas !== undefined) inscripcion.notas = notas;
 
     await inscripcion.save();

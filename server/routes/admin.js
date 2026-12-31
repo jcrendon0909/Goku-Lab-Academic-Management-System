@@ -2,6 +2,7 @@ import express from "express";
 import Inscripcion from "../models/Inscripcion.js";
 import Pago from "../models/Pago.js";
 import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
+import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -36,8 +37,8 @@ router.patch("/inscripciones/:id", async (req, res) => {
       inscripcion.diaPago = diaPago;
     }
     if (fechaInicioPago !== undefined) {
-      const nuevaFecha = new Date(fechaInicioPago);
-      if (!isNaN(nuevaFecha) && nuevaFecha.getTime() !== inscripcion.fechaInicioPago?.getTime()) {
+      const nuevaFecha = parseFechaCalendario(fechaInicioPago);
+      if (nuevaFecha && nuevaFecha.getTime() !== parseFechaCalendario(inscripcion.fechaInicioPago)?.getTime()) {
         cambios.fechaInicioPago = { old: inscripcion.fechaInicioPago, new: nuevaFecha };
         inscripcion.fechaInicioPago = nuevaFecha;
       }
@@ -70,7 +71,7 @@ router.patch("/inscripciones/:id", async (req, res) => {
     // ============================================================
 
     const { idAlumno, grupoId } = inscripcion;
-    const hoy = new Date();
+    const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
 
     // 1. Actualizar el pago activo (acuerdo base) si existe
     const pagoActivo = await Pago.findOne({ idAlumno, grupoId, activo: true });
@@ -78,7 +79,7 @@ router.patch("/inscripciones/:id", async (req, res) => {
       const updates = {};
       if (montoMensualidad !== undefined) updates.montoPago = montoMensualidad;
       if (diaPago !== undefined) updates.diaPago = diaPago;
-      if (fechaInicioPago !== undefined) updates.fechaInicioPago = new Date(fechaInicioPago);
+      if (fechaInicioPago !== undefined) updates.fechaInicioPago = parseFechaCalendario(fechaInicioPago);
       if (Object.keys(updates).length > 0) {
         await Pago.updateOne(
           { _id: pagoActivo._id },

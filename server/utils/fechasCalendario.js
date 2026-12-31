@@ -47,3 +47,13 @@ export function fechaHoyCalendarioMexico() {
   const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${values.year}-${values.month}-${values.day}`;
 }
+
+/** Rango [inicio, fin) del día civil UTC correspondiente. */
+export function rangoDiaCalendario(fecha) {
+  const dia = parseFechaCalendario(fecha);
+  if (!dia) throw new Error("Fecha inválida");
+  return {
+    inicio: dia,
+    fin: new Date(Date.UTC(dia.getUTCFullYear(), dia.getUTCMonth(), dia.getUTCDate() + 1)),
+  };
+}

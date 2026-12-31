@@ -4,6 +4,7 @@ import Inscripcion from "../models/Inscripcion.js";
 import Grupo from "../models/Grupo.js";
 import { crearPagoId } from "../utils/pagos.js";
 import cache from "../utils/cache.js";
+import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -32,10 +33,10 @@ export async function sincronizarPagosDesdeInscripciones() {
     const grupoId = String(ins.grupoId || ins.GrupoId || "").trim();
     if (!idAlumno || !grupoId) continue;
 
-    const fechaInicio = ins.fechaInicioPago || ins.fechaInscripcion || new Date();
-    fechaInicio.setHours(12, 0, 0, 0);
-    const mesStr = `${fechaInicio.getFullYear()}-${String(
-      fechaInicio.getMonth() + 1
+    const fechaInicio = parseFechaCalendario(ins.fechaInicioPago || ins.fechaInscripcion || fechaHoyCalendarioMexico());
+    if (!fechaInicio) continue;
+    const mesStr = `${fechaInicio.getUTCFullYear()}-${String(
+      fechaInicio.getUTCMonth() + 1
     ).padStart(2, "0")}`;
     const pagoId = crearPagoId(idAlumno, grupoId, mesStr);
 
@@ -149,10 +150,9 @@ router.get("/lista-completa", async (req, res) => {
       );
     }
 
-    const hoy = new Date();
-    hoy.setHours(12, 0, 0, 0);
-    const mesActual = mes ? parseInt(mes) : hoy.getMonth() + 1;
-    const anioActual = anio ? parseInt(anio) : hoy.getFullYear();
+    const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+    const mesActual = mes ? parseInt(mes) : hoy.getUTCMonth() + 1;
+    const anioActual = anio ? parseInt(anio) : hoy.getUTCFullYear();
     const totalMesesHoy = anioActual * 12 + mesActual;
 
     const resultadoCompleto = [];
@@ -165,8 +165,7 @@ router.get("/lista-completa", async (req, res) => {
       );
 
       const periodosMensuales = pagosOrdenados.map((pago) => {
-        const fechaVencimiento = new Date(pago.fechaInicioPago);
-        fechaVencimiento.setHours(12, 0, 0, 0);
+        const fechaVencimiento = parseFechaCalendario(pago.fechaInicioPago);
 
         const abonosDelPago = pago.historialAbonos || [];
         const totalAbonado = abonosDelPago.reduce(
@@ -192,13 +191,14 @@ router.get("/lista-completa", async (req, res) => {
             : Math.max(0, (pago.montoPago || 0) - totalAbonado);
 
         return {
-          clave: `${fechaVencimiento.getFullYear()}-${String(
-            fechaVencimiento.getMonth() + 1
+          clave: `${fechaVencimiento.getUTCFullYear()}-${String(
+            fechaVencimiento.getUTCMonth() + 1
           ).padStart(2, "0")}`,
-          nombreMes: fechaVencimiento.toLocaleDateString("es-ES", {
+          nombreMes: new Intl.DateTimeFormat("es-ES", {
             month: "long",
             year: "numeric",
-          }),
+            timeZone: "UTC",
+          }).format(fechaVencimiento),
           vencimiento: fechaVencimiento.toISOString(),
           monto: pago.montoPago || 0,
           pagado: status === "Pagado" ? pago.montoPago || 0 : totalAbonado,
@@ -219,17 +219,15 @@ router.get("/lista-completa", async (req, res) => {
 
       const tienePendientesPasados = periodosMensuales.some((m) => {
         const v = new Date(m.vencimiento);
-        v.setHours(12, 0, 0, 0);
         return (
-          v.getFullYear() * 12 + v.getMonth() <= totalMesesHoy &&
+          v.getUTCFullYear() * 12 + v.getUTCMonth() <= totalMesesHoy &&
           m.status !== "Pagado"
         );
       });
       const tieneProximosFuturos = periodosMensuales.some((m) => {
         const v = new Date(m.vencimiento);
-        v.setHours(12, 0, 0, 0);
         return (
-          v.getFullYear() * 12 + v.getMonth() > totalMesesHoy &&
+          v.getUTCFullYear() * 12 + v.getUTCMonth() > totalMesesHoy &&
           m.status !== "Pagado"
         );
       });
@@ -259,9 +257,8 @@ router.get("/lista-completa", async (req, res) => {
       const mesActualObj =
         periodosMensuales.find((m) => {
           const v = new Date(m.vencimiento);
-          v.setHours(12, 0, 0, 0);
-          return (
-            v.getMonth() === mesActual - 1 && v.getFullYear() === anioActual
+            return (
+            v.getUTCMonth() === mesActual - 1 && v.getUTCFullYear() === anioActual
           );
         }) ||
         periodosMensuales.find((m) => m.status !== "Pagado") ||
@@ -314,9 +311,8 @@ router.get("/lista-completa", async (req, res) => {
         const mesEnCurso = (p.periodosMensuales || []).find((m) => {
           if (!m.vencimiento) return false;
           const v = new Date(m.vencimiento);
-          v.setHours(12, 0, 0, 0);
-          return (
-            v.getMonth() === mesActual - 1 && v.getFullYear() === anioActual
+            return (
+            v.getUTCMonth() === mesActual - 1 && v.getUTCFullYear() === anioActual
           );
         });
         return sum + (mesEnCurso ? mesEnCurso.saldo || 0 : 0);
@@ -328,9 +324,8 @@ router.get("/lista-completa", async (req, res) => {
         const mesEnCurso = (p.periodosMensuales || []).find((m) => {
           if (!m.vencimiento) return false;
           const v = new Date(m.vencimiento);
-          v.setHours(12, 0, 0, 0);
-          return (
-            v.getMonth() === mesActual - 1 && v.getFullYear() === anioActual
+            return (
+            v.getUTCMonth() === mesActual - 1 && v.getUTCFullYear() === anioActual
           );
         });
         return sum + (mesEnCurso ? mesEnCurso.pagado || 0 : 0);

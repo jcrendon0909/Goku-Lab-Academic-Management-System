@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
 import { generarPagosHistoricos } from "../utils/pagosHelper.js";
 import cache from "../utils/cache.js";
+import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -158,10 +159,9 @@ router.post("/", async (req, res) => {
       return res.status(404).json({ error: "Grupo no encontrado" });
     }
 
-    const fechaInscripcion = datos.fechaInscripcion
-      ? new Date(datos.fechaInscripcion)
-      : new Date();
-    if (isNaN(fechaInscripcion.getTime())) {
+    const fechaInscripcion = parseFechaCalendario(datos.fechaInscripcion || fechaHoyCalendarioMexico());
+    const fechaInicioPago = parseFechaCalendario(datos.fechaInicioPago || fechaInscripcion);
+    if (!fechaInscripcion || !fechaInicioPago) {
       return res
         .status(400)
         .json({ error: "Fecha de inscripción inválida" });
@@ -175,7 +175,7 @@ router.post("/", async (req, res) => {
       montoMensualidad:
         datos.montoMensualidad || grupo.precioMensualidad || 0,
       diaPago: datos.diaPago || 5,
-      fechaInicioPago: datos.fechaInicioPago || fechaInscripcion,
+      fechaInicioPago,
       comentarios: datos.comentarios || "",
       fechaInscripcion,
       estatus: "Activa",
@@ -262,12 +262,12 @@ router.patch("/:idAlumno/:grupoId", async (req, res) => {
       historial.push({ campo: "diaPago", de: inscripcion.diaPago, a: Number(diaPago) });
     }
     if (fechaInicioPago !== undefined) {
-      const fechaNueva = new Date(fechaInicioPago);
-      const fechaActual = new Date(inscripcion.fechaInicioPago);
-      if (
-        !isNaN(fechaNueva.getTime()) &&
-        fechaNueva.toDateString() !== fechaActual.toDateString()
-      ) {
+      const fechaNueva = parseFechaCalendario(fechaInicioPago);
+      const fechaActual = parseFechaCalendario(inscripcion.fechaInicioPago);
+      if (!fechaNueva) {
+        return res.status(400).json({ error: "Fecha de inicio de pago inválida" });
+      }
+      if (fechaNueva.getTime() !== fechaActual?.getTime()) {
         cambios.fechaInicioPago = fechaNueva;
         historial.push({
           campo: "fechaInicioPago",
@@ -332,17 +332,13 @@ router.patch("/:idAlumno/:grupoId", async (req, res) => {
           pago.montoPago = cambios.montoMensualidad;
         }
         if (cambios.diaPago !== undefined) {
-          const mesActual = new Date(pago.fechaInicioPago);
+          const mesActual = parseFechaCalendario(pago.fechaInicioPago);
           const nuevoDia = cambios.diaPago;
-          const ultimoDiaMes = new Date(
-            mesActual.getFullYear(),
-            mesActual.getMonth() + 1,
-            0
-          ).getDate();
+          const anio = mesActual.getUTCFullYear();
+          const mes = mesActual.getUTCMonth();
+          const ultimoDiaMes = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
           const diaReal = Math.min(nuevoDia, ultimoDiaMes);
-          mesActual.setDate(diaReal);
-          mesActual.setHours(12, 0, 0, 0);
-          pago.fechaInicioPago = mesActual;
+          pago.fechaInicioPago = new Date(Date.UTC(anio, mes, diaReal));
         }
         await pago.save();
         pagosActualizados++;
@@ -451,8 +447,8 @@ router.patch("/:idAlumno/:grupoId/finalizar", async (req, res) => {
         .json({ error: "Debes especificar la fecha de finalización" });
     }
 
-    const fechaCorte = new Date(fechaFin);
-    if (isNaN(fechaCorte.getTime())) {
+    const fechaCorte = parseFechaCalendario(fechaFin);
+    if (!fechaCorte) {
       return res
         .status(400)
         .json({ error: "Fecha de finalización inválida" });
