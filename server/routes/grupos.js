@@ -305,16 +305,15 @@ router.delete("/:grupoId", requireRole("admin"), async (req, res) => {
       });
     }
 
-    if (inscripciones.length > 0) {
-      await Inscripcion.deleteMany(filtroGrupo);
-    }
-
-    await Grupo.deleteOne({ _id: grupo._id });
+    // Baja lógica: no borrar inscripciones históricas ni referencias de pagos.
+    grupo.Estatus = "Inactivo";
+    await grupo.save();
 
     res.status(200).json({
       ok: true,
-      mensaje: "Grupo eliminado correctamente",
-      grupoEliminado: grupo,
+      mensaje: "Grupo desactivado. Se conservaron inscripciones, asistencias, cargos y abonos históricos.",
+      grupoDesactivado: grupo,
+      inscripcionesHistoricasConservadas: inscripciones.length,
     });
   } catch (error) {
     console.error("ERROR DELETE GRUPO:", error);
