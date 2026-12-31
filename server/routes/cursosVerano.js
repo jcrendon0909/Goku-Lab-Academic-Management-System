@@ -224,7 +224,7 @@ router.get("/:id/inscripciones", async (req, res) => {
 router.post("/:id/inscripciones", async (req, res) => {
   try {
     const { id } = req.params;
-    const { idAlumno, nombreAlumno, montoPago, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body;
+    const { idAlumno, nombreAlumno, montoPago, montoTotal, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body;
 
     if (!idAlumno || !nombreAlumno || !montoPago || !semanasPagadas || !fechaInicio || !fechaFin) {
       return res.status(400).json({ error: "Faltan campos obligatorios" });
@@ -247,6 +247,7 @@ router.post("/:id/inscripciones", async (req, res) => {
       idAlumno,
       nombreAlumno: nombreAlumno.trim(),
       montoPago: parseFloat(montoPago),
+      ...(montoTotal !== undefined && montoTotal !== "" ? { montoTotal: Number(montoTotal) } : {}),
       fechaPago: fechaPagoObj,
       semanasPagadas: parseInt(semanasPagadas),
       fechaInicio: fechaInicioObj,
