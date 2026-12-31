@@ -97,7 +97,7 @@ export function CursoVeranoForm() {
       };
 
       const url = esEdicion ? `/cursos-verano/${id}` : '/cursos-verano';
-      const method = esEdicion ? 'PATCH' : 'POST';
+      const method = esEdicion ? 'PUT' : 'POST';
 
       const res = await apiFetch(url, {
         method,
