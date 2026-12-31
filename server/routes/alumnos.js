@@ -74,7 +74,7 @@ router.get("/", async (req, res) => {
           }
         }
       },
-      { $project: { cursosActivosData: 0 } }
+      { $project: gruposPermitidos === null ? { cursosActivosData: 0 } : { cursosActivosData: 0, descuento: 0, notasInternas: 0 } }
     ]);
 
     res.json(alumnos);
@@ -129,7 +129,10 @@ router.get("/:idAlumno", async (req, res) => {
         return res.status(403).json({ error: "No tienes permisos para consultar este alumno." });
       }
     }
-    const alumno = await Alumno.findOne({ idAlumno }).lean();
+    const consultaAlumno = Alumno.findOne({ idAlumno });
+    const alumno = gruposPermitidos === null
+      ? await consultaAlumno.lean()
+      : await consultaAlumno.select("idAlumno nombreAlumno telefono tutor observaciones estatus email fechaNacimiento").lean();
     if (!alumno) return res.status(404).json({ error: "Alumno no encontrado" });
     res.json(alumno);
   } catch (error) {
