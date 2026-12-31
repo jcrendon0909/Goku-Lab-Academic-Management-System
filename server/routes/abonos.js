@@ -171,8 +171,15 @@ router.post("/", async (req, res) => {
     const diaPago = pagoBase.diaPago || 1;
     const fechaInicio = parseFechaCalendario(pagoBase.fechaInicioPago);
 
-    // CASO $0
+    // CASO $0: condonación explícita del 100% para un cargo mensual normal.
     if (montoTotal === 0) {
+      const pagoCero = await Pago.findOne({ pagoId });
+      if (!pagoCero) {
+        return res.status(404).json({ error: "No se encontró el cargo mensual para registrar la condonación." });
+      }
+      if (pagoCero.tipoPago === "adelantado") {
+        return res.status(409).json({ error: "No se puede modificar un anticipo mediante un abono de $0." });
+      }
       const nuevoAbono = new Abono({
         abonoId: await generarId("abono"),
         pagoId,
@@ -350,7 +357,7 @@ router.post("/", async (req, res) => {
       notas: `Anticipo por ${meses} meses (1/${meses})`,
       mesesCubiertos: meses,
       esDescuento,
-      descuentoPorcentaje: esDescuento ? descuentoPorcentaje : 0,
+      descuentoPorcentaje: esDescuento ? descuentoNumerico : 0,
     });
     await abonoPrimero.save();
 
