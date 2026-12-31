@@ -232,18 +232,18 @@ export function AlumnosPage() {
     }
   };
 
-  // ✅ Eliminar alumno (permanentemente)
+  // Desactivar alumno conservando su historial
   const eliminarAlumno = async (idAlumno: string) => {
-    if (!confirm('¿Eliminar este alumno permanentemente? Esta acción no se puede deshacer.')) return;
+    if (!confirm('¿Desactivar este alumno? Se conservarán sus inscripciones, cargos y abonos históricos.')) return;
     try {
       const res = await apiFetch(`/alumnos/${idAlumno}`, {
         method: 'DELETE',
       });
       if (!res.ok) {
         const error = await res.json();
-        throw new Error(error.error || 'Error al eliminar');
+        throw new Error(error.error || 'Error al desactivar');
       }
-      toast.success('✅ Alumno eliminado correctamente');
+      toast.success('✅ Alumno desactivado correctamente');
       cargarAlumnos();
       setAlumnoExpandido(null);
       setInscripciones(prev => {
@@ -591,12 +591,12 @@ export function AlumnosPage() {
                                     🔄
                                   </button>
                                 )}
-                                {/* ✅ Botón Eliminar */}
+                                {/* Botón de desactivación lógica */}
                                 {user.rol === 'admin' && (
                                   <button
                                     onClick={() => eliminarAlumno(alumno.idAlumno)}
                                     className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition-all hover:scale-110 text-sm font-medium"
-                                    title="Eliminar alumno permanentemente"
+                                    title="Desactivar alumno"
                                   >
                                     🗑️
                                   </button>
