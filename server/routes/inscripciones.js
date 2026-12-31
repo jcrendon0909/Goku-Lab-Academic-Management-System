@@ -362,55 +362,87 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
 });
 
 // ============================================================
-// DELETE – Eliminar inscripción
-// Query param: ?mode=pending (default) | full
-//   - pending: borra inscripción + pagos pendientes/parciales
-//   - full:    borra inscripción + TODOS los pagos + TODOS los abonos
-// ============================================================
-router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
+// DELETE – Dar de baja la inscripción sin borrar el historial financiero.
+// El modo "full" queda bloqueado: los cargos y abonos son registros contables.
+router.delete("/:idAlumno/:grupoId", async (req, res) => {
   try {
     const { idAlumno, grupoId } = req.params;
-    const mode = req.query.mode || "pending";
+    if (req.query.mode === "full") {
+      return res.status(409).json({
+        ok: false,
+        error: "El borrado físico de inscripciones, cargos y abonos está deshabilitado para proteger el historial financiero.",
+      });
+    }
 
-    const inscripcion = await Inscripcion.findOneAndDelete({
-      idAlumno,
-      grupoId,
-    });
+    const inscripcion = await Inscripcion.findOne({ idAlumno, grupoId });
     if (!inscripcion) {
       return res.status(404).json({ error: "Inscripción no encontrada" });
     }
-
-    let pagosBorrados = 0;
-    let abonosBorrados = 0;
-
-    if (mode === "full") {
-      // Borrar TODOS los pagos y abonos de este grupo para este alumno
-      const resPagos = await Pago.deleteMany({ idAlumno, grupoId });
-      const resAbonos = await Abono.deleteMany({ idAlumno, grupoId });
-      pagosBorrados = resPagos.deletedCount;
-      abonosBorrados = resAbonos.deletedCount;
-    } else {
-      // Solo borrar pagos Pendiente/Parcial
-      const resPagos = await Pago.deleteMany({
-        idAlumno,
-        grupoId,
-        estatus: { $in: ["Pendiente", "Parcial"] },
-      });
-      pagosBorrados = resPagos.deletedCount;
+    if (inscripcion.estatus === "Baja") {
+      return res.status(409).json({ error: "La inscripción ya está dada de baja." });
     }
 
-    cache.flushAll();
+    const fechaEfectiva = parseFechaCalendario(
+      req.body?.fechaBaja || fechaHoyCalendarioMexico()
+    );
+    if (!fechaEfectiva) {
+      return res.status(400).json({ error: "La fecha efectiva de baja es inválida." });
+    }
+    const motivoBaja = String(req.body?.motivoBaja || "Baja de inscripción").trim();
 
-    console.log(
-      `🗑️ Inscripción eliminada: ${idAlumno}/${grupoId} | mode: ${mode} | pagos: ${pagosBorrados} | abonos: ${abonosBorrados}`
+    inscripcion.estatus = "Baja";
+    inscripcion.fechaBaja = fechaEfectiva;
+    inscripcion.motivoBaja = motivoBaja;
+    inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
+    inscripcion.historialModificaciones.push({
+      fecha: new Date(),
+      usuario: req.user?.usuario || "admin",
+      cambios: {
+        estatus: { de: "Activa", a: "Baja" },
+        fechaBaja: fechaEfectiva,
+        motivoBaja,
+      },
+    });
+    await inscripcion.save();
+
+    const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId });
+    const filtroFuturos = {
+      idAlumno,
+      grupoId,
+      activo: true,
+      fechaInicioPago: { $gt: fechaEfectiva },
+    };
+    const pagosCancelados = await Pago.updateMany(
+      {
+        ...filtroFuturos,
+        estatus: "Pendiente",
+        pagoId: { $nin: pagosConAbonos },
+      },
+      {
+        $set: {
+          activo: false,
+          estatus: "Cancelado",
+          fechaBaja: new Date(),
+          notas: "Cargo futuro cancelado por baja de inscripción efectiva " +
+            fechaEfectiva.toISOString().slice(0, 10),
+        },
+      }
     );
 
+    const pagosConAbonosPendientesRevision = await Pago.countDocuments({
+      ...filtroFuturos,
+      pagoId: { $in: pagosConAbonos },
+    });
+
+    cache.flushAll();
     res.json({
       ok: true,
-      mensaje: "Inscripción eliminada",
-      mode,
-      pagosBorrados,
-      abonosBorrados,
+      mensaje: "Baja registrada. El historial de cargos y abonos se conservó.",
+      fechaEfectiva: fechaEfectiva.toISOString(),
+      pagosFuturosCancelados: pagosCancelados.modifiedCount,
+      pagosConAbonosPendientesRevision,
+      pagosBorrados: 0,
+      abonosBorrados: 0,
     });
   } catch (error) {
     console.error("Error DELETE /inscripciones:", error);
@@ -418,7 +450,6 @@ router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
   }
 });
 
-// ============================================================
 // GET POR GRUPO
 // ============================================================
 router.get("/grupo/:grupoId", async (req, res) => {
