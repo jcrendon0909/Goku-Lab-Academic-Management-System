@@ -1,6 +1,7 @@
 import express from "express";
 import { requireRole } from "../middleware/auth.js";
 import Usuario from "../models/Usuario.js";
+import Profesor from "../models/Profesor.js";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 
@@ -102,6 +103,25 @@ router.delete("/:id", async (req, res) => {
     const usuario = await Usuario.findById(id);
     if (!usuario) {
       return res.status(404).json({ error: "Usuario no encontrado" });
+    }
+
+    if (usuario.rol === "admin") {
+      const adminsActivos = await Usuario.countDocuments({
+        rol: "admin",
+        activo: { $ne: false },
+      });
+      if (adminsActivos <= 1) {
+        return res.status(409).json({ error: "No puedes desactivar la última cuenta administradora activa." });
+      }
+    }
+
+    if (usuario.idProfesor) {
+      const profesor = await Profesor.findOne({ idProfesor: usuario.idProfesor });
+      if (profesor?.estatus === "Activo") {
+        return res.status(409).json({
+          error: "Primero desactiva al profesor después de reasignar sus grupos activos.",
+        });
+      }
     }
 
     usuario.activo = false;
