@@ -1,9 +1,13 @@
 import express from 'express';
+import { requireRole } from '../middleware/auth.js';
 import PagoProfesor from '../models/PagoProfesor.js';
 import Profesor from '../models/Profesor.js';
 import { parseFechaCalendario as parseDiaCalendario, fechaHoyCalendarioMexico } from '../utils/fechasCalendario.js';
 
 const router = express.Router();
+
+// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
+router.use(requireRole("admin"));
 
 // ============================================================
 // HELPERS DE FECHA (evitan corrimiento de timezone)
