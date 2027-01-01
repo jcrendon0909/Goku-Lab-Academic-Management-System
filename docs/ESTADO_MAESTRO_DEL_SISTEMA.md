@@ -312,3 +312,16 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - Cloudflare Pages: el último preview exitoso de frontend confirmado es el commit `5d83ebc`, URL `https://db3f309c.goku-lab-academic-management-system.pages.dev`. Los cambios posteriores son de backend, pruebas y documentación; Render sigue sin desplegar.
 - No se han modificado documentos de MongoDB. PR #5 sigue abierta y en borrador.
 
+
+
+## 16. Corrección contable de descuentos y recuperación de rama principal
+
+- Head funcional al corte: `d29bf36339d40336870f593728c9d52f5d34a36c`.
+- Se corrigió `GET /pagos/lista-completa`: el importe exigible se calcula después del descuento; el importe cobrado refleja el efectivo registrado, no el precio original; el saldo se calcula contra el neto. La respuesta conserva `montoOriginal` y `descuentoAplicado` para trazabilidad.
+- El porcentaje de descuento se reconstruye tanto desde el cargo como desde los abonos marcados como descuento, usando el porcentaje máximo registrado. Esto protege reportes cuando el dato agregado del cargo no esté sincronizado.
+- La pantalla de pagos ahora muestra el descuento y el importe original, mientras los totales/adeudos utilizan el importe neto y el efectivo real.
+- Se añadieron pruebas unitarias para descuento parcial, pago histórico, condonación total, anticipos y sobrepagos. CI push run `53164591186` (run 783) y PR run `53164593655` (run 784), ambos aprobados; incluyen también las pruebas de asistencia, sintaxis, build y auditorías de dependencias.
+- Preview Cloudflare exitoso para la UI de descuentos en commit `f491a18`: `https://b66e3179.goku-lab-academic-management-system.pages.dev`.
+- Nota operativa: dos archivos auxiliares se crearon por error en `main` y se eliminaron inmediatamente. Como Render tiene auto-deploy habilitado, la versión temporal que llegó a ejecutarse contenía únicamente esos archivos no referenciados por rutas ni lógica de producción. Las eliminaciones quedaron desplegadas correctamente: commit `5698d14b0710bc252867b3215c810174a3e47ccb`, deploy `dep-dcrt2ei5c62s73fdu2n0`, estado `live`. Se verificó que ambos archivos ya no existen en `main`.
+- No hubo cambios funcionales de backend provenientes de la auditoría en Render ni escrituras en MongoDB. El backend productivo continúa en la rama `main`; los cambios de auditoría siguen en la rama aislada y PR #5.
+
