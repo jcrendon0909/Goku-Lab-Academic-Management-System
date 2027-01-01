@@ -198,7 +198,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
       const asignacion = grupo && fechaAbono
         ? obtenerAsignacionProfesorEnFecha(grupo, fechaAbono)
         : null;
-      return { ...abono, profesorAsignado: asignacion };
+      return { ...abono, profesorAsignado: asignacion, nombreCursoGrupo: grupo?.nombreCurso || "Sin grupo" };
     });
 
     const abonosAtribuidos = abonosConProfesor;
@@ -209,7 +209,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
       const profesorId = abono.profesorAsignado?.idProfesor || "sin-profesor";
       const profesorNombre = abono.profesorAsignado?.nombreProfesor || "Sin profesor";
       const grupoId = abono.grupoId;
-      const grupoNombre = abono.grupoInfo?.nombreCurso || "Sin grupo";
+      const grupoNombre = abono.nombreCursoGrupo;
       const monto = abono.montoAbono || 0;
       const idAlumno = abono.idAlumno;
 
