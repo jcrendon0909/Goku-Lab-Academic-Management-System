@@ -507,8 +507,15 @@ router.get('/sesion', async (req, res) => {
     if (!grupo) {
       return res.status(404).json({ error: `Grupo no encontrado: ${idGrupo}` });
     }
-    if (!(await puedeAccederGrupo(req, idGrupo))) {
-      return res.status(403).json({ error: "No tienes permisos para consultar este grupo." });
+    const sesionExistente = await SesionClase.findOne({
+      idGrupo,
+      fecha: { $gte: rangoDiaUTC(fecha).inicio, $lt: rangoDiaUTC(fecha).fin },
+    }).lean();
+    const accesoPermitido = sesionExistente
+      ? await puedeAccederSesion(req, sesionExistente)
+      : await puedeAccederGrupo(req, idGrupo);
+    if (!accesoPermitido) {
+      return res.status(403).json({ error: "No tienes permisos para consultar esta sesión o grupo." });
     }
 
     const sesion = await obtenerOCrearSesion(grupo, fecha);
