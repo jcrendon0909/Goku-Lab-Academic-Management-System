@@ -496,6 +496,7 @@ router.delete("/alumno/:idAlumno/:idGrupoNuevo", requireRole("admin", "profesor"
     const resultados = [];
     try {
       await session.withTransaction(async () => {
+        resultados.length = 0;
         for (const reagendacion of reagendaciones) {
           resultados.push(await cancelarReagendacion(reagendacion, req, session));
         }
