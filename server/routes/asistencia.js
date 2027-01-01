@@ -215,12 +215,14 @@ async function validarAlumnosParaAsistencia(registros, { idGrupo, fecha, idSesio
     }
   }
 
+  const fechaStr = fechaDia.toISOString().slice(0, 10);
+  const rangoDestino = rangoDiaMexico(new Date(`${fechaStr}T12:00:00.000Z`));
   for (const registro of reagendados) {
     const reagendacion = await Reagendacion.findOne({
       ReagendacionId: registro.idReagendacion,
       idAlumno: registro.idAlumno,
       idGrupoNuevo: idGrupo,
-      fechaHoraNueva: { $gte: rangoDiaMexico(fechaDia).inicio, $lt: rangoDiaMexico(fechaDia).fin },
+      fechaHoraNueva: { $gte: rangoDestino.inicio, $lt: rangoDestino.fin },
       estatus: 'reagendado',
       ...(idSesion ? { idSesionDestino: idSesion } : {}),
     }).select('ReagendacionId').lean();
@@ -757,7 +759,7 @@ router.put('/sesion/:id/lista', requireRole("admin", "profesor"), async (req, re
       return res.status(400).json({ error: 'ID de sesión inválido' });
     }
 
-    const { alumnos, estadoSesion, observaciones, registradoPor } = req.body;
+    const { alumnos, estadoSesion, observaciones } = req.body;
 
     const sesion = await SesionClase.findById(id);
     if (!sesion) {
