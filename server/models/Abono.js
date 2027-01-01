@@ -26,6 +26,8 @@ const abonoSchema = new mongoose.Schema(
       type: [{
         pagoId: { type: String, required: true },
         montoAplicado: { type: Number, required: true, min: 0 },
+        // Descuento fijado para este periodo por el movimiento que lo cubre.
+        descuentoPorcentaje: { type: Number, default: 0, min: 0, max: 100 },
       }],
       default: undefined,
     },
