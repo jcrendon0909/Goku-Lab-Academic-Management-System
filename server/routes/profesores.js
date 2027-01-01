@@ -261,7 +261,7 @@ router.patch("/:id/estatus", requireRole("admin"), async (req, res) => {
         throw error;
       }
       if (estatus === "Inactivo") {
-        const gruposActivos = await contarGruposAsignadosActualmente(id);
+        const gruposActivos = await contarGruposAsignadosActualmente(id, session);
         if (gruposActivos > 0) {
           const error = new Error("Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.");
           error.status = 409;
