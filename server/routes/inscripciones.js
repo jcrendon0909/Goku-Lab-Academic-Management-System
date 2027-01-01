@@ -715,9 +715,8 @@ router.patch("/:idAlumno/:grupoId/finalizar", requireRole("admin"), async (req, 
 
       const pagosConAbonos = await Abono.distinct(
         "pagoId",
-        { idAlumno, grupoId, activo: { $ne: false } },
-        { session }
-      );
+        { idAlumno, grupoId, activo: { $ne: false } }
+      ).session(session);
       const pagosFuturos = await Pago.updateMany(
         {
           idAlumno,
