@@ -142,6 +142,7 @@ async function calcularAplicacionesAbono({
   montoCentavos,
   descuentoPorcentaje = 0,
   abonoIdExcluir = null,
+  ignorarDescuentoPagoIds = [],
   session = null,
 }) {
   const queryInscripcion = Inscripcion.findOne({ idAlumno, grupoId });
@@ -150,7 +151,9 @@ async function calcularAplicacionesAbono({
   const permiteCrearFuturos = Boolean(
     inscripcion && ["Activa", "activa", "ACTIVA"].includes(String(inscripcion.estatus))
   );
-  const fechaFin = inscripcion?.fechaFin ? parseFechaCalendario(inscripcion.fechaFin) : null;
+  const fechaFin = parseFechaCalendario(
+    inscripcion?.fechaFin || (["Baja", "baja"].includes(String(inscripcion?.estatus)) ? inscripcion?.fechaBaja : null)
+  );
 
   const otrosQuery = Abono.find({
     idAlumno,
@@ -234,7 +237,7 @@ async function calcularAplicacionesAbono({
     }, 0);
     const descuentoNuevo = Number(descuentoPorcentaje) || 0;
     const descuentoPeriodo = Math.min(100, Math.max(
-      Number(periodo.descuentoAplicado) || 0,
+      (ignorarDescuentoPagoIds.includes(pagoIdPeriodo) ? 0 : Number(periodo.descuentoAplicado) || 0),
       descuentoOtros,
       descuentoNuevo
     ));
@@ -274,6 +277,7 @@ async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
     montoCentavos: Math.round((Number(abono.montoAbono) || 0) * 100),
     descuentoPorcentaje: abono.esDescuento ? Number(abono.descuentoPorcentaje) || 0 : 0,
     abonoIdExcluir: abono.abonoId,
+    ignorarDescuentoPagoIds: idsAnteriores,
     session,
   });
   abono.aplicaciones = resultado.aplicaciones;
