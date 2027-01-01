@@ -162,7 +162,7 @@ router.post("/:id/reset-password", async (req, res) => {
     const token = crypto.randomBytes(32).toString("hex");
     const expires = Date.now() + 3600000;
 
-    usuario.resetPasswordToken = token;
+    usuario.resetPasswordToken = crypto.createHash("sha256").update(token).digest("hex");
     usuario.resetPasswordExpires = new Date(expires);
     await usuario.save();
 
