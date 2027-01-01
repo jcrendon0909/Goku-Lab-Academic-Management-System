@@ -453,12 +453,26 @@ router.delete("/inscripciones/:inscripcionId/pagos/:pagoId", async (req, res) =>
 router.delete("/inscripciones/:inscripcionId", async (req, res) => {
   try {
     const { inscripcionId } = req.params;
-    const tienePagos = await PagoExperience.exists({ inscripcionId });
-    if (tienePagos) return res.status(400).json({ error: "No se puede eliminar una inscripción con historial de pagos. Conserva el registro para proteger la auditoría contable." });
-    const inscripcion = await InscripcionVerano.findByIdAndDelete(inscripcionId);
+    const inscripcion = await InscripcionVerano.findById(inscripcionId);
     if (!inscripcion) {
       return res.status(404).json({ error: "Inscripción no encontrada" });
     }
+
+    const tieneMovimientos = await PagoExperience.exists({ inscripcionId: inscripcion._id });
+    const conservaCobroHistorico =
+      inscripcion.usaHistorialPagos === true ||
+      Number(inscripcion.montoPagoHistoricoSnapshot || 0) > 0 ||
+      Boolean(inscripcion.fechaPagoHistoricoSnapshot) ||
+      (!inscripcion.usaHistorialPagos &&
+        (Number(inscripcion.montoPago || 0) > 0 || Boolean(inscripcion.fechaPago)));
+
+    if (tieneMovimientos || conservaCobroHistorico) {
+      return res.status(409).json({
+        error: "No se puede eliminar una inscripción que conserva pagos actuales o históricos. El registro debe permanecer para proteger la auditoría contable.",
+      });
+    }
+
+    await InscripcionVerano.deleteOne({ _id: inscripcion._id });
     res.json({ ok: true, mensaje: "Inscripción eliminada" });
   } catch (error) {
     console.error("❌ DELETE /cursosVerano/inscripciones/:id:", error);
