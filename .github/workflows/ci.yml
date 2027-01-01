@@ -83,6 +83,9 @@ jobs:
       - name: Run attendance validation tests
         run: node --test server/utils/asistenciaValidation.test.js
 
+      - name: Run payment allocation helper tests
+        run: node --test server/utils/pagos.test.js
+
       - name: Run payment summary tests
         run: node --test server/utils/resumenCargo.test.js
 
