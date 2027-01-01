@@ -57,8 +57,8 @@ Reglas ya validadas por el propietario:
 - Base: `main`
 - Último commit registrado al crear este corte: `dfa615c69feeda92887b45507d88b44f5b7cda46`
 - Estado: abierta, en borrador; no fusionada.
-- CI del commit `0806381` aprobado (run `53132039572`); CI del head actual `dfa615c` en ejecución (run `53132275925`).
-- Preview Cloudflare: despliegue exitoso confirmado para el commit `804278a`; el build del commit `52b0155` está en curso. Los cambios posteriores registrados en este corte son principalmente de backend.
+- CI del commit `dfa615c` aprobado (run `53132275925`); incluye las correcciones de asistencia, transacciones financieras y reagendaciones.
+- Preview Cloudflare: despliegue exitoso confirmado para el commit `0806381` en `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. Los commits posteriores son de backend y documentación; no cambian el frontend.
 - Backend Render: no se ha desplegado la rama de auditoría.
 - MongoDB: no se modificaron documentos durante esta auditoría.
 
