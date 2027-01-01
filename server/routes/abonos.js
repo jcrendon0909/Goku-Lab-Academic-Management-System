@@ -543,142 +543,192 @@ router.post("/", async (req, res) => {
 // PUT /:abonoId – EDITAR ABONO
 // ============================================================
 router.put("/:abonoId", async (req, res) => {
+  const session = await mongoose.startSession();
+  let respuesta;
   try {
-    const { abonoId } = req.params;
-    const { montoAbono, fechaAbono, metodoAbono, notas } = req.body || {};
+    await session.withTransaction(async () => {
+      const { abonoId } = req.params;
+      const { montoAbono, fechaAbono, metodoAbono, notas } = req.body || {};
 
-    const abono = await Abono.findOne({ abonoId, activo: { $ne: false } });
-    if (!abono) {
-      return res.status(404).json({ error: "Abono no encontrado" });
-    }
+      const abono = await Abono.findOne({ abonoId, activo: { $ne: false } }).session(session);
+      if (!abono) {
+        const error = new Error("Abono no encontrado");
+        error.status = 404;
+        throw error;
+      }
 
-    const pago = await Pago.findOne({ pagoId: abono.pagoId });
-    if (pago?.tipoPago === "adelantado") {
-      return res.status(409).json({
-        error: "La edición de abonos de anticipo requiere una conciliación específica. El movimiento se conservó sin cambios.",
+      const pago = await Pago.findOne({ pagoId: abono.pagoId }).session(session);
+      if (pago?.tipoPago === "adelantado") {
+        const error = new Error(
+          "La edición de abonos de anticipo requiere una conciliación específica. El movimiento se conservó sin cambios."
+        );
+        error.status = 409;
+        throw error;
+      }
+
+      const cambios = {};
+      if (montoAbono !== undefined) {
+        const monto = Number(montoAbono);
+        if (!Number.isFinite(monto) || monto < 0) {
+          const error = new Error("Monto inválido");
+          error.status = 400;
+          throw error;
+        }
+        if (monto !== abono.montoAbono) {
+          cambios.montoAbono = { old: abono.montoAbono, new: monto };
+          abono.montoAbono = monto;
+        }
+      }
+
+      if (fechaAbono !== undefined) {
+        const fecha = parseFechaAbono(fechaAbono);
+        if (!fecha || isNaN(fecha.getTime())) {
+          const error = new Error("Fecha inválida");
+          error.status = 400;
+          throw error;
+        }
+        if (fecha.getTime() !== new Date(abono.fechaAbono).getTime()) {
+          cambios.fechaAbono = { old: abono.fechaAbono, new: fecha };
+          abono.fechaAbono = fecha;
+        }
+      }
+
+      if (metodoAbono !== undefined) {
+        const metodo = String(metodoAbono).trim() || "Efectivo";
+        if (metodo !== abono.metodoAbono) {
+          cambios.metodoAbono = { old: abono.metodoAbono, new: metodo };
+          abono.metodoAbono = metodo;
+        }
+      }
+
+      if (notas !== undefined) {
+        const nuevasNotas = String(notas).trim();
+        if (nuevasNotas !== abono.notas) {
+          cambios.notas = { old: abono.notas, new: nuevasNotas };
+          abono.notas = nuevasNotas;
+        }
+      }
+
+      if (Object.keys(cambios).length === 0) {
+        respuesta = { ok: true, message: "Sin cambios", abono };
+        return;
+      }
+
+      if (cambios.montoAbono && (
+        !pago ||
+        pago.activo === false ||
+        ["Cancelado", "Inactivo"].includes(pago.estatus)
+      )) {
+        const error = new Error(
+          "No se puede modificar el monto de un abono asociado a un cargo inactivo o cancelado. Requiere conciliación administrativa."
+        );
+        error.status = 409;
+        throw error;
+      }
+
+      abono.historialModificaciones = abono.historialModificaciones || [];
+      abono.historialModificaciones.push({
+        fecha: new Date(),
+        usuario: req.user?.usuario || "admin",
+        cambios,
       });
-    }
+      await abono.save({ session });
 
-    const cambios = {};
-    if (montoAbono !== undefined) {
-      const monto = Number(montoAbono);
-      if (!Number.isFinite(monto) || monto < 0) {
-        return res.status(400).json({ error: "Monto inválido" });
+      let recalculo = {
+        ok: true,
+        skipped: true,
+        reason: "Solo cambiaron datos descriptivos; se conservó el estado contable.",
+      };
+      if (cambios.montoAbono) {
+        recalculo = await recalcularPagoDesdeAbonos(abono.pagoId, { session });
+      } else if (cambios.fechaAbono && pago?.estatus === "Pagado") {
+        const abonosActivos = await Abono.find({
+          pagoId: abono.pagoId,
+          activo: { $ne: false },
+        }).sort({ fechaAbono: -1 }).session(session).lean();
+        if (abonosActivos.length) {
+          pago.fechaPago = abonosActivos[0].fechaAbono;
+          await pago.save({ session });
+        }
+        recalculo = {
+          ok: true,
+          updatedPaymentDate: true,
+          fechaPago: pago.fechaPago || null,
+        };
       }
-      if (monto !== abono.montoAbono) {
-        cambios.montoAbono = { old: abono.montoAbono, new: monto };
-        abono.montoAbono = monto;
-      }
-    }
 
-    if (fechaAbono !== undefined) {
-      const fecha = parseFechaAbono(fechaAbono);
-      if (!fecha || isNaN(fecha.getTime())) {
-        return res.status(400).json({ error: "Fecha inválida" });
-      }
-      if (fecha.getTime() !== new Date(abono.fechaAbono).getTime()) {
-        cambios.fechaAbono = { old: abono.fechaAbono, new: fecha };
-        abono.fechaAbono = fecha;
-      }
-    }
-
-    if (metodoAbono !== undefined) {
-      const metodo = String(metodoAbono).trim() || "Efectivo";
-      if (metodo !== abono.metodoAbono) {
-        cambios.metodoAbono = { old: abono.metodoAbono, new: metodo };
-        abono.metodoAbono = metodo;
-      }
-    }
-
-    if (notas !== undefined) {
-      const nuevasNotas = String(notas).trim();
-      if (nuevasNotas !== abono.notas) {
-        cambios.notas = { old: abono.notas, new: nuevasNotas };
-        abono.notas = nuevasNotas;
-      }
-    }
-
-    if (Object.keys(cambios).length === 0) {
-      return res.json({ ok: true, message: "Sin cambios", abono });
-    }
-    if (cambios.montoAbono && (
-      !pago ||
-      pago.activo === false ||
-      ["Cancelado", "Inactivo"].includes(pago.estatus)
-    )) {
-      return res.status(409).json({
-        error: "No se puede modificar el monto de un abono asociado a un cargo inactivo o cancelado. Requiere conciliación administrativa.",
-      });
-    }
-
-    abono.historialModificaciones = abono.historialModificaciones || [];
-    abono.historialModificaciones.push({
-      fecha: new Date(),
-      usuario: req.user?.usuario || "admin",
-      cambios,
+      respuesta = {
+        ok: true,
+        message: "Abono actualizado con historial de modificaciones.",
+        abono,
+        recalculo,
+      };
     });
-    await abono.save();
 
-    const recalculo = cambios.montoAbono
-      ? await recalcularPagoDesdeAbonos(abono.pagoId)
-      : { ok: true, skipped: true, reason: "Solo cambiaron datos descriptivos; se conservó el estado contable." };
     cache.flushAll();
-
-    console.log("✏️ Abono editado: " + abonoId + " | pagoId: " + abono.pagoId);
-    res.json({
-      ok: true,
-      message: "Abono actualizado con historial de modificaciones.",
-      abono,
-      recalculo,
-    });
+    res.json(respuesta);
   } catch (error) {
     console.error("❌ Error al editar abono:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    await session.endSession();
   }
 });
 
 // ============================================================
 // DELETE /:abonoId — anulación auditada, sin borrar el movimiento original.
 router.delete("/:abonoId", async (req, res) => {
+  const session = await mongoose.startSession();
+  let respuesta;
   try {
-    const { abonoId } = req.params;
-    const abono = await Abono.findOne({ abonoId, activo: { $ne: false } });
-    if (!abono) {
-      return res.status(404).json({ error: "Abono activo no encontrado" });
-    }
+    await session.withTransaction(async () => {
+      const { abonoId } = req.params;
+      const abono = await Abono.findOne({ abonoId, activo: { $ne: false } }).session(session);
+      if (!abono) {
+        const error = new Error("Abono activo no encontrado");
+        error.status = 404;
+        throw error;
+      }
 
-    const pago = await Pago.findOne({ pagoId: abono.pagoId });
-    if (pago?.tipoPago === "adelantado") {
-      return res.status(409).json({
-        error: "La anulación de un abono de anticipo requiere una conciliación específica. El movimiento se conservó sin cambios.",
-      });
-    }
-    if (!pago || pago.activo === false || ["Cancelado", "Inactivo"].includes(pago.estatus)) {
-      return res.status(409).json({
-        error: "No se puede anular un abono asociado a un cargo inactivo o cancelado. Requiere conciliación administrativa.",
-      });
-    }
+      const pago = await Pago.findOne({ pagoId: abono.pagoId }).session(session);
+      if (pago?.tipoPago === "adelantado") {
+        const error = new Error(
+          "La anulación de un abono de anticipo requiere una conciliación específica. El movimiento se conservó sin cambios."
+        );
+        error.status = 409;
+        throw error;
+      }
+      if (!pago || pago.activo === false || ["Cancelado", "Inactivo"].includes(pago.estatus)) {
+        const error = new Error(
+          "No se puede anular un abono asociado a un cargo inactivo o cancelado. Requiere conciliación administrativa."
+        );
+        error.status = 409;
+        throw error;
+      }
 
-    abono.activo = false;
-    abono.fechaAnulacion = new Date();
-    abono.usuarioAnulacion = req.user?.usuario || "admin";
-    abono.motivoAnulacion = String(req.body?.motivo || "Anulación administrativa").trim();
-    await abono.save();
+      abono.activo = false;
+      abono.fechaAnulacion = new Date();
+      abono.usuarioAnulacion = req.user?.usuario || "admin";
+      abono.motivoAnulacion = String(req.body?.motivo || "Anulación administrativa").trim();
+      await abono.save({ session });
 
-    const resultado = await recalcularPagoDesdeAbonos(abono.pagoId);
-    cache.flushAll();
-
-    console.log("↩️ Abono anulado: " + abonoId + " | pagoId: " + abono.pagoId);
-    res.json({
-      ok: true,
-      message: "Abono anulado. Se conservó el registro original y se recalculó el cargo.",
-      abonoId,
-      pagoId: abono.pagoId,
-      recalculo: resultado,
+      const recalculo = await recalcularPagoDesdeAbonos(abono.pagoId, { session });
+      respuesta = {
+        ok: true,
+        message: "Abono anulado. Se conservó el registro original y se recalculó el cargo.",
+        abonoId,
+        pagoId: abono.pagoId,
+        recalculo,
+      };
     });
+
+    cache.flushAll();
+    res.json(respuesta);
   } catch (error) {
     console.error("❌ Error al anular abono:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    await session.endSession();
   }
 });
 
