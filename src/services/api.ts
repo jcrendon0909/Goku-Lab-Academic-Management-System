@@ -747,7 +747,10 @@ export async function getGastos(filtros?: { mes?: string; anio?: number; categor
   if (filtros?.categoria) params.append('categoria', filtros.categoria);
 
   const res = await apiFetch(`/gastos?${params.toString()}`);
-  if (!res.ok) throw new Error('Error al obtener gastos');
+  if (!res.ok) {
+    const detalle = await res.json().catch(() => ({}));
+    throw new Error(detalle.error || `Error al obtener gastos (HTTP ${res.status})`);
+  }
   return res.json();
 }
 
