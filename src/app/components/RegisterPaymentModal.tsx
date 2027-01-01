@@ -30,7 +30,7 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
     const [mesesCubiertos, setMesesCubiertos] = useState<number>(1);
     const [aplicaSaldoAFavor, setAplicaSaldoAFavor] = useState<boolean>(false);
     const [cambiarTarifa, setCambiarTarifa] = useState<boolean>(false);
-    const [nuevoMonto, setNuevoMonto] = useState<number | string>(payment.montoTotal || 0);
+    const [nuevoMonto, setNuevoMonto] = useState<number | string>(payment.montoOriginal ?? payment.montoTotal ?? 0);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
