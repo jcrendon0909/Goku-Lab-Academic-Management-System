@@ -807,6 +807,21 @@ export async function eliminarGasto(id: string) {
   return res.json();
 }
 
+export async function anularAbono(abonoId: string, motivo: string) {
+  const res = await apiFetch(`/abonos/${abonoId}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ motivo }),
+  });
+  if (!res.ok) {
+    const error = await res.json();
+    throw new Error(error.error || "Error al anular el abono");
+  }
+  const responseData = await res.json();
+  notifyDataChanged({ tipo: "pago" });
+  return responseData;
+}
+
 export async function editarAbono(
   abonoId: string,
   data: {
