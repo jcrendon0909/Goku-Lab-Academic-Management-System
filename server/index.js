@@ -72,7 +72,7 @@ import { initWhatsApp, sendWhatsAppMessage, isWhatsAppReady } from "./utils/what
 import Pago from "./models/Pago.js";
 import Abono from "./models/Abono.js";
 import Alumno from "./models/Alumno.js";
-import { fechaHoyCalendarioMexico } from "./utils/fechasCalendario.js";
+import { parseFechaCalendario, rangoDiaCalendario, fechaHoyCalendarioMexico } from "./utils/fechasCalendario.js";
 console.log("  ✅ WhatsApp y Cron importados");
 
 // ============================================================
@@ -256,12 +256,12 @@ cron.schedule("0 8 * * *", async () => {
     }
   }
   try {
-    const fechaHoy = fechaHoyCalendarioMexico();
-    const diaHoy = Number(fechaHoy.slice(8, 10));
+    const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+    const rangoHoy = rangoDiaCalendario(hoy);
     const pagosPendientes = await Pago.find({
-      // diaPago es el día de vencimiento mensual; fechaInicioPago solo marca
-      // cuándo comenzó el cargo y no debe usarse como fecha de recordatorio.
-      diaPago: diaHoy,
+      // Cada documento de pago guarda su fecha civil de vencimiento en fechaInicioPago.
+      // Esto también contempla meses cortos cuando diaPago configurado es 29, 30 o 31.
+      fechaInicioPago: { $gte: rangoHoy.inicio, $lt: rangoHoy.fin },
       activo: { $ne: false },
       estatus: { $in: ["Pendiente", "Parcial"] },
     }).lean();
