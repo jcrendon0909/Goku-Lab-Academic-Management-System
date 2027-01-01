@@ -98,6 +98,26 @@ export function normalizarDatosPago(datosPago = {}) {
   };
 }
 
+/**
+ * Calcula cuánto de los movimientos está aplicado a una mensualidad concreta.
+ * Las aplicaciones nuevas pertenecen al periodo aunque el dinero se recibiera
+ * en un mes anterior; los abonos legacy conservan el criterio por fecha real.
+ */
+export function obtenerMontoAplicadoAlPago(abonos, pagoId, { desde = null, hasta = null } = {}) {
+  return (Array.isArray(abonos) ? abonos : []).reduce((total, abono) => {
+    if (abono?.esquemaAplicacion === "periodos") {
+      return total + (abono.aplicaciones || [])
+        .filter(aplicacion => String(aplicacion.pagoId) === String(pagoId))
+        .reduce((suma, aplicacion) => suma + (Number(aplicacion.montoAplicado) || 0), 0);
+    }
+    if (String(abono?.pagoId) !== String(pagoId)) return total;
+    const fecha = parseFechaLocal(abono.fechaAbono);
+    if (desde && (!fecha || fecha < desde)) return total;
+    if (hasta && (!fecha || fecha > hasta)) return total;
+    return total + (Number(abono.montoAbono) || 0);
+  }, 0);
+}
+
 export function crearPagoId(idAlumno, grupoId, mesStr) {
   const base = `${String(idAlumno).trim()}-${String(grupoId).trim()}`.toUpperCase();
   if (mesStr) {
@@ -322,11 +342,11 @@ export async function validarPagoAlCorrienteParaBaja({
   );
 
   if (!pago) {
-    const abonosSinPago = await Abono.find({ pagoId: pagoIdEsperado, activo: { $ne: false } }).lean();
-    const totalAbonadoSinPago = abonosSinPago.reduce(
-      (total, abono) => total + Number(abono.montoAbono || 0),
-      0
-    );
+    const abonosSinPago = await Abono.find({
+      activo: { $ne: false },
+      $or: [{ pagoId: pagoIdEsperado }, { "aplicaciones.pagoId": pagoIdEsperado }],
+    }).lean();
+    const totalAbonadoSinPago = obtenerMontoAplicadoAlPago(abonosSinPago, pagoIdEsperado);
 
     if (totalAbonadoSinPago < 0.01) {
       return {
@@ -371,11 +391,11 @@ export async function validarPagoAlCorrienteParaBaja({
     100
   );
   const montoRequerido = Number(pago.montoPago || 0) * (1 - descuentoAplicado / 100);
-  const abonos = await Abono.find({ pagoId: pago.pagoId, activo: { $ne: false } }).lean();
-  const totalPagado = abonos.reduce(
-    (total, abono) => total + Number(abono.montoAbono || 0),
-    0
-  );
+  const abonos = await Abono.find({
+    activo: { $ne: false },
+    $or: [{ pagoId: pago.pagoId }, { "aplicaciones.pagoId": pago.pagoId }],
+  }).lean();
+  const totalPagado = obtenerMontoAplicadoAlPago(abonos, pago.pagoId);
 
   if (totalPagado < 0.01) {
     return {
@@ -422,16 +442,12 @@ export async function validarPagoAlCorrienteParaBaja({
   if (inicioCobro && indiceMes(periodo.vencimiento) < indiceMes(inicioCobro)) {
     periodoExigible = false;
   } else {
-    totalPagadoPeriodo = abonos.reduce((total, abono) => {
-      const fechaAbono = parseFechaLocal(abono.fechaAbono);
-      if (!fechaAbono) return total;
-
-      if (fechaAbono >= periodo.inicio && fechaAbono <= periodo.fin) {
-        return total + Number(abono.montoAbono || 0);
-      }
-
-      return total;
-    }, 0);
+    // Una aplicación anticipada cubre este periodo aunque el movimiento
+    // se haya recibido en un mes anterior. Solo legacy usa fecha de recepción.
+    totalPagadoPeriodo = obtenerMontoAplicadoAlPago(abonos, pago.pagoId, {
+      desde: periodo.inicio,
+      hasta: periodo.fin,
+    });
   }
 
   const saldoPeriodo = periodoExigible
