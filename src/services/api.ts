@@ -46,14 +46,22 @@ async function loadConfig(): Promise<ApiConfig | null> {
 async function resolveApiUrl(): Promise<string> {
   if (cachedApiUrl) return cachedApiUrl;
 
-  const stored = localStorage.getItem(API_URL_STORAGE_KEY);
-  if (stored) {
-    cachedApiUrl = stored;
-    return stored;
-  }
-
   const cfg = await loadConfig();
   cachedConfig = cfg;
+  const stored = localStorage.getItem(API_URL_STORAGE_KEY);
+  const instanciasPermitidas = cfg?.instances || [];
+
+  if (stored) {
+    const urlPermitida = instanciasPermitidas.some(
+      (instancia) => instancia.url.replace(/\/+$/, "") === stored.replace(/\/+$/, "")
+    );
+    // Evita seguir usando endpoints obsoletos guardados en el navegador.
+    if (urlPermitida || instanciasPermitidas.length === 0) {
+      cachedApiUrl = stored;
+      return stored;
+    }
+    localStorage.removeItem(API_URL_STORAGE_KEY);
+  }
 
   if (cfg?.apiUrl) {
     cachedApiUrl = cfg.apiUrl;
@@ -83,8 +91,8 @@ export async function obtenerConfiguracionApi(): Promise<{
 }> {
   if (!cachedConfig) cachedConfig = await loadConfig();
 
-  const stored = localStorage.getItem(API_URL_STORAGE_KEY);
   const activa = await getApiUrl();
+  const stored = localStorage.getItem(API_URL_STORAGE_KEY);
 
   let origen: "localStorage" | "config.json" | "env" | "default" = "default";
   if (stored) origen = "localStorage";
