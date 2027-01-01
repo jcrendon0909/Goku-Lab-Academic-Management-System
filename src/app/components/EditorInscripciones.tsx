@@ -209,7 +209,7 @@ export function EditorInscripciones() {
               placeholder="Buscar por alumno o ID..."
               value={filtro}
               onChange={(e) => setFiltro(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl pl-10 pr-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
+              className="gl-filter-control gl-filter-control--dark w-full pl-10 pr-4"
             />
           </div>
           <div className="flex-1 min-w-[120px]">
@@ -218,7 +218,7 @@ export function EditorInscripciones() {
               placeholder="Grupo ID..."
               value={filtroGrupo}
               onChange={(e) => setFiltroGrupo(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
+              className="gl-filter-control gl-filter-control--dark w-full px-4"
             />
           </div>
           <span className="text-white/60 text-sm">{inscripciones.length} inscripciones</span>
