@@ -228,6 +228,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
           nombreCurso: grupoNombre,
           ingresosGrupo: 0,
           alumnos: new Set(),
+          tipo: "regular",
         };
       }
 
@@ -336,6 +337,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
             nombreCurso: curso?.nombre || "Programa especial",
             ingresosGrupo: 0,
             alumnos: new Set(),
+            tipo: "extra",
           };
         }
         const grupo = profesor.grupos[idCursoVerano];
@@ -379,12 +381,21 @@ router.get("/rentabilidad-profesores", async (req, res) => {
         nombreCurso: g.nombreCurso,
         ingresosGrupo: g.ingresosGrupo,
         cantidadAlumnos: g.alumnos.size,
+        tipo: g.tipo || "regular",
       }));
+      const ingresosRegulares = gruposData
+        .filter((grupo) => grupo.tipo === "regular")
+        .reduce((sum, grupo) => sum + grupo.ingresosGrupo, 0);
+      const ingresosExtras = gruposData
+        .filter((grupo) => grupo.tipo === "extra")
+        .reduce((sum, grupo) => sum + grupo.ingresosGrupo, 0);
 
       return {
         idProfesor: profesorId,
         nombre: nombre,
         ingresos: Math.round(ingresos * 100) / 100,
+        ingresosRegulares: Math.round(ingresosRegulares * 100) / 100,
+        ingresosExtras: Math.round(ingresosExtras * 100) / 100,
         costo: Math.round(costo * 100) / 100,
         utilidad: Math.round(utilidad * 100) / 100,
         porcentaje: Math.round(porcentaje * 100) / 100,
