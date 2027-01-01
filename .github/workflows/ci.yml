@@ -38,6 +38,9 @@ jobs:
       - name: Run enrollment calendar tests
         run: node --test server/utils/inscripcionCalendario.test.js
 
+      - name: Run enrollment date filter tests
+        run: node --test server/utils/filtroInscripcionVigenteEnFecha.test.js
+
       - name: Run authentication tests
         run: node --test server/middleware/auth.test.js
 
@@ -81,6 +84,7 @@ jobs:
           node --check server/utils/pagosHelper.js
           node --check server/utils/asignacionesProfesor.js
           node --check server/utils/asistenciaValidation.js
+          node --check server/utils/filtroInscripcionVigenteEnFecha.js
           node --check server/utils/resumenCargo.js
           node --check server/utils/totalesCobranza.js
           node --check server/utils/pagos.js
