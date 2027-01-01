@@ -155,7 +155,7 @@ export function PagosPage() {
         if (registrarAbonoEnCurso.current) return;
         registrarAbonoEnCurso.current = true;
         try {
-            await registrarAbono({
+            const resultado = await registrarAbono({
                 pagoId,
                 montoAbono: monto,
                 nombreAlumno,
@@ -167,7 +167,11 @@ export function PagosPage() {
                 esDescuento: esDescuento || false,
                 descuentoPorcentaje: descuentoPorcentaje || 0
             });
-            toast.success("Pago registrado correctamente");
+            const saldoNoAplicado = Number(resultado?.saldoNoAplicado) || 0;
+            const periodosCubiertos = Array.isArray(resultado?.aplicaciones) ? resultado.aplicaciones.length : 0;
+            toast.success(saldoNoAplicado > 0
+                ? `Abono registrado. ${periodosCubiertos} periodos actualizados; ${saldoNoAplicado.toLocaleString('es-MX')} quedó como saldo no aplicado.`
+                : `Abono registrado y aplicado a ${periodosCubiertos} periodo(s).`);
             setIsModalOpen(false);
             cargarDatos();
         } catch (error: any) {
