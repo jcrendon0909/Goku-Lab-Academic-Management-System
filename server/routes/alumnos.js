@@ -10,6 +10,7 @@ import { generarId } from "../utils/generarId.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
+import { obtenerPagoIdsConAbonos } from "../utils/pagosConAbonos.js";
 
 const router = express.Router();
 
@@ -329,11 +330,10 @@ router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => 
         });
         await inscripcion.save({ session });
 
-        const pagosConAbonos = await Abono.distinct("pagoId", {
+        const pagosConAbonos = await obtenerPagoIdsConAbonos({
           idAlumno,
           grupoId: inscripcion.grupoId,
-          activo: { $ne: false },
-        }).session(session);
+        }, session);
         const filtroFuturos = {
           idAlumno,
           grupoId: inscripcion.grupoId,
