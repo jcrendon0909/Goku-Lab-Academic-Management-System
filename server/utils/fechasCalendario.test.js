@@ -47,6 +47,7 @@ test("rechaza fechas y horas locales imposibles", () => {
   assert.equal(parseFechaHoraMexico("2026-09-01T24:00"), null);
   assert.equal(parseFechaHoraMexico("2026-09-01T09:75"), null);
   assert.equal(parseFechaHoraMexico("2026-09-01T09:30texto"), null);
+  assert.equal(parseFechaHoraMexico("2026-02-31T09:30:00-06:00"), null);
 });
 
 test("la fecha civil en México cambia exactamente a medianoche local", () => {
