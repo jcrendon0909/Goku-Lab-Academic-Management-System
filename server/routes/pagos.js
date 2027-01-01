@@ -17,11 +17,15 @@ router.use(requireRole("admin"));
 // SINCRONIZACIÓN BÁSICA (se mantiene por compatibilidad)
 // ============================================================
 export async function sincronizarPagosDesdeInscripciones({ session = null } = {}) {
-  const [inscripcionesActivas, inscripcionesCerradas, fechaHoy] = await Promise.all([
-    Inscripcion.find({ estatus: { $in: ["Activa", "activa", "ACTIVA"] } }).session(session).lean(),
-    Inscripcion.find({ estatus: { $in: ["Baja", "baja", "Finalizada", "finalizada"] } }).session(session).lean(),
-    Promise.resolve(parseFechaCalendario(fechaHoyCalendarioMexico())),
-  ]);
+  // Las operaciones de una transacción MongoDB deben ejecutarse en secuencia;
+  // Promise.all con el mismo ClientSession no está soportado.
+  const fechaHoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+  const inscripcionesActivas = await Inscripcion.find({
+    estatus: { $in: ["Activa", "activa", "ACTIVA"] },
+  }).session(session).lean();
+  const inscripcionesCerradas = await Inscripcion.find({
+    estatus: { $in: ["Baja", "baja", "Finalizada", "finalizada"] },
+  }).session(session).lean();
 
   // Reconciliar cargos futuros de inscripciones cerradas, sin tocar movimientos con abonos.
   const idsAlumnosCerrados = [...new Set(
