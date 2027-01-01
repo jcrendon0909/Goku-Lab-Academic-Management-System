@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import { requireRole } from "../middleware/auth.js";
 import CursoVerano from "../models/CursoVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
@@ -241,9 +242,11 @@ router.get("/:id/inscripciones", async (req, res) => {
 });
 
 router.post("/:id/inscripciones", async (req, res) => {
+  const session = await mongoose.startSession();
+  let respuesta;
   try {
     const { id } = req.params;
-    const { idAlumno, nombreAlumno, montoPago, montoTotal, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body;
+    const { idAlumno, nombreAlumno, montoPago, montoTotal, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body || {};
 
     if (!idAlumno || typeof nombreAlumno !== "string" || !nombreAlumno.trim() ||
         montoPago === undefined || !fechaInicio || !fechaFin) {
@@ -262,10 +265,8 @@ router.post("/:id/inscripciones", async (req, res) => {
       return res.status(400).json({ error: "El monto total acordado es inválido." });
     }
 
-    const curso = await CursoVerano.findOne({ idCursoVerano: id });
-    if (!curso) {
-      return res.status(404).json({ error: "Curso no encontrado" });
-    }
+    const curso = await CursoVerano.findOne({ idCursoVerano: id }).session(session);
+    if (!curso) return res.status(404).json({ error: "Curso no encontrado" });
 
     const fechaInicioObj = parseFechaCalendario(fechaInicio);
     const fechaFinObj = parseFechaCalendario(fechaFin);
@@ -274,22 +275,23 @@ router.post("/:id/inscripciones", async (req, res) => {
     }
     const fechaPagoObj = parseFechaCalendario(fechaPago);
     if (!fechaPagoObj) return res.status(400).json({ error: "La fecha de cobro es obligatoria y debe ser válida" });
-    const nuevaInscripcion = new InscripcionVerano({
-      idCursoVerano: id,
-      idAlumno,
-      nombreAlumno: nombreAlumno.trim(),
-      montoPago: montoPagoNumero,
-      ...(montoTotalNumero !== undefined ? { montoTotal: montoTotalNumero } : {}),
-      fechaPago: fechaPagoObj,
-      semanasPagadas: semanasNumero,
-      fechaInicio: fechaInicioObj,
-      fechaFin: fechaFinObj,
-      notas: notas || ""
-    });
 
-    await nuevaInscripcion.save();
-    try {
-      const pagoInicial = await PagoExperience.create({
+    await session.withTransaction(async () => {
+      const nuevaInscripcion = new InscripcionVerano({
+        idCursoVerano: id,
+        idAlumno,
+        nombreAlumno: nombreAlumno.trim(),
+        montoPago: montoPagoNumero,
+        ...(montoTotalNumero !== undefined ? { montoTotal: montoTotalNumero } : {}),
+        fechaPago: fechaPagoObj,
+        semanasPagadas: semanasNumero,
+        fechaInicio: fechaInicioObj,
+        fechaFin: fechaFinObj,
+        notas: String(notas || ""),
+      });
+      await nuevaInscripcion.save({ session });
+
+      const pagoInicial = new PagoExperience({
         inscripcionId: nuevaInscripcion._id,
         idCursoVerano: id,
         idAlumno,
@@ -299,17 +301,26 @@ router.post("/:id/inscripciones", async (req, res) => {
         metodoPago: "Efectivo",
         notas: "Pago inicial registrado al crear la inscripción",
       });
+      await pagoInicial.save({ session });
+
       nuevaInscripcion.usaHistorialPagos = true;
-      await nuevaInscripcion.save();
-      res.status(201).json({ ...nuevaInscripcion.toObject(), pagos: [pagoInicial], totalPagado: pagoInicial.montoPago });
-    } catch (errorPago) {
-      await PagoExperience.deleteMany({ inscripcionId: nuevaInscripcion._id });
-      await InscripcionVerano.deleteOne({ _id: nuevaInscripcion._id });
-      throw errorPago;
-    }
+      await nuevaInscripcion.save({ session });
+      respuesta = {
+        inscripcion: nuevaInscripcion.toObject(),
+        pagoInicial: pagoInicial.toObject(),
+      };
+    });
+
+    res.status(201).json({
+      ...respuesta.inscripcion,
+      pagos: [respuesta.pagoInicial],
+      totalPagado: respuesta.pagoInicial.montoPago,
+    });
   } catch (error) {
     console.error("❌ POST /cursosVerano/:id/inscripciones:", error);
     res.status(500).json({ error: error.message });
+  } finally {
+    await session.endSession();
   }
 });
 
