@@ -9,6 +9,7 @@ import Reagendacion from '../models/Reagendacion.js';
 import ClaseCancelada from '../models/ClaseCancelada.js';
 import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 import { validarFormatoRegistrosAsistencia } from "../utils/asistenciaValidation.js";
+import { filtroInscripcionVigenteEnFecha } from "../utils/filtroInscripcionVigenteEnFecha.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico, horaMexico, fechaCalendarioMexico, rangoDiaMexico } from '../utils/fechasCalendario.js';
 
 const router = express.Router();
@@ -153,13 +154,10 @@ async function puedeAccederReagendacion(req, reagendacion) {
 async function alumnosVigentesEnGrupo(idGrupo, fecha) {
   const inscripciones = await Inscripcion.find({
     grupoId: idGrupo,
-    $or: [
-      { estatus: 'Activa' },
-      { estatus: 'Finalizada', fechaFin: { $gte: fecha } },
-    ],
+    ...filtroInscripcionVigenteEnFecha(fecha),
   })
     .lean()
-    .select('idAlumno nombreAlumno modalidad estatus fechaInicioPago fechaFin -_id');
+    .select('idAlumno nombreAlumno modalidad estatus fechaInicioPago fechaInscripcion fechaFin -_id');
 
   return inscripciones;
 }
@@ -191,10 +189,7 @@ async function validarAlumnosParaAsistencia(registros, { idGrupo, fecha, idSesio
     const inscripciones = await Inscripcion.find({
       idAlumno: { $in: regulares },
       grupoId: idGrupo,
-      $or: [
-        { estatus: 'Activa' },
-        { estatus: 'Finalizada', fechaFin: { $gte: fechaDia } },
-      ],
+      ...filtroInscripcionVigenteEnFecha(fechaDia),
     }).select('idAlumno').lean();
     const permitidos = new Set(inscripciones.map((inscripcion) => String(inscripcion.idAlumno)));
     if (regulares.some((idAlumno) => !permitidos.has(idAlumno))) {
