@@ -340,5 +340,5 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - El importe neto después de descuento se usa para calcular el saldo y el abono sugerido, pero al activar el cambio de tarifa mensual futura el formulario conserva como valor inicial la tarifa original (`montoOriginal`). Así, un descuento puntual no reduce silenciosamente la mensualidad de los meses siguientes.
 - La pantalla de pagos pasa ambos importes al modal: neto exigible y original de tarifa.
 - CI push run `53165181376` (run 793) y PR run `53165186848` (run 794), ambos aprobados, con pruebas, sintaxis, build y auditorías de dependencias.
-- Preview Cloudflare exitoso confirmado para el cambio visual en commit `67bcefb`: `https://0814948d.goku-lab-academic-management-system.pages.dev`. El commit posterior `7dfa8d2` ajusta la inicialización del modal; CI lo validó, pero no se ha confirmado todavía un preview Cloudflare específico para ese commit.
+- Preview Cloudflare exitoso confirmado para el cambio visual en commit `67bcefb`: `https://58656e47.goku-lab-academic-management-system.pages.dev` (commit `7dfa8d2`, despliegue exitoso).
 
