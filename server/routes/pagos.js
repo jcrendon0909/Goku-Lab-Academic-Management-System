@@ -212,20 +212,27 @@ router.get("/lista-completa", async (req, res) => {
       criterioFechaPagados = "real",
     } = req.query;
 
-    const cacheKey = `pagos-${mes}-${anio}-${vista}-${busqueda}-${page}-${limit}-${criterioFechaPagados}`;
+    const busquedaTexto = String(busqueda || "").trim().slice(0, 100);
+    const busquedaEscapada = busquedaTexto.replace(/[.*+?^${}()|[\]\\]/g, "\\    const cacheKey = `pagos-${mes}-${anio}-${vista}-${busqueda}-${page}-${limit}-${criterioFechaPagados}`;
     const cachedData = cache.get(cacheKey);
     if (cachedData) return res.json(cachedData);
 
     const pageNum = parseInt(page);
     const limitNum = parseInt(limit);
+    const skip = (pageNum - 1) * limitNum;");
+    const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
+    const limitNum = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 50));
     const skip = (pageNum - 1) * limitNum;
+    const cacheKey = `pagos-${mes}-${anio}-${vista}-${busquedaTexto}-${pageNum}-${limitNum}-${criterioFechaPagados}`;
+    const cachedData = cache.get(cacheKey);
+    if (cachedData) return res.json(cachedData);
 
     const matchBase = {
       activo: { $ne: false },
       pagoId: { $regex: /-\d{4}-\d{2}$/ },
     };
-    if (busqueda) {
-      matchBase.nombreAlumno = { $regex: busqueda, $options: "i" };
+    if (busquedaTexto) {
+      matchBase.nombreAlumno = { $regex: busquedaEscapada, $options: "i" };
     }
 
     const pagos = await Pago.aggregate([
