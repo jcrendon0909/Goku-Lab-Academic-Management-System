@@ -55,10 +55,10 @@ Reglas ya validadas por el propietario:
 - PR: [#5 — Auditoría integral: integridad financiera, permisos y seguridad](https://github.com/jcrendon0909/Goku-Lab-Academic-Management-System/pull/5)
 - Rama: `audit/correcciones-integridad-inscripciones-2026-12-31`
 - Base: `main`
-- Último commit de auditoría al corte: `a893cf4a8fb0f5337867a9743ca11a4811d97471`
+- Último commit de auditoría al corte: `9088a7831aa74c39531d4e0fc1792ee82fdff812`
 - Estado: abierta, en borrador; no fusionada.
-- CI del commit `8f8b857` aprobó pruebas y build frontend (run `53134048781`); CI del head actual `a893cf4` tiene pruebas y build frontend aprobados, mientras concluye auditoría de dependencias (run `53134148742`).
-- Preview Cloudflare: despliegue exitoso confirmado para `8f8b857`, URL `https://20d8e657.goku-lab-academic-management-system.pages.dev` y alias de rama `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. Los cambios posteriores del head `a893cf4` están pendientes de confirmación de despliegue.
+- CI del commit `a893cf4` aprobado (run `53134148742`); CI del head actual `9088a78` en ejecución (run `53134383879`).
+- Preview Cloudflare: despliegue exitoso confirmado para `a893cf4`, URL `https://7ec9ff5b.goku-lab-academic-management-system.pages.dev` y alias de rama `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. El build del head actual `9088a78` está en curso.
 - Backend Render: no se ha desplegado la rama de auditoría.
 - MongoDB: no se modificaron documentos durante esta auditoría.
 
@@ -184,6 +184,9 @@ Requisitos añadidos por el propietario el 1 de enero de 2027:
 - Editor de inscripciones: ordenamiento por estatus de revisión además de los campos financieros y académicos; al modificar filtros vuelve a la primera página.
 - Grupos: filtros de búsqueda y día de clase incorporados al patrón visual compartido.
 - Pagos a profesores: tablas de detalle expandidas también tienen desplazamiento horizontal propio para evitar recortes.
+- Pagos a profesores: la columna de asistencia registrada también se puede ordenar por las horas reales reportadas.
+- Historial de pagos de Experiences: la columna de referencia ordena por referencia y notas combinadas.
+- Se corrigió el campo de ordenamiento de origen en reagendaciones para que coincida con el ID de grupo mostrado; el salario de profesores se ordena por la tarifa efectiva según su esquema de pago.
 - Editor de inscripciones: ordenamiento desde el servidor (no solo la página cargada) por nombre, alumno, grupo, mensualidad, día de pago, fecha de inicio, modalidad, comentarios y estatus.
 - Reporte global, cobranza, asistencia, pagos y pantallas de reagendación: controles de filtro con estilos compartidos.
 - Páginas de pagos, reporte global, carga de curso de verano, asistencia, usuarios, calendario y reagendación: se eliminaron restricciones de altura de viewport anidadas en pantallas de contenido/carga.
