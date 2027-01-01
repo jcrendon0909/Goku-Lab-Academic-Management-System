@@ -55,10 +55,10 @@ Reglas ya validadas por el propietario:
 - PR: [#5 — Auditoría integral: integridad financiera, permisos y seguridad](https://github.com/jcrendon0909/Goku-Lab-Academic-Management-System/pull/5)
 - Rama: `audit/correcciones-integridad-inscripciones-2026-12-31`
 - Base: `main`
-- Último commit registrado al crear este corte: `dfa615c69feeda92887b45507d88b44f5b7cda46`
+- Último commit de auditoría: `847e55d5dffad36d9198914d28cc694061b4db7a`
 - Estado: abierta, en borrador; no fusionada.
-- CI del commit `dfa615c` aprobado (run `53132275925`); incluye las correcciones de asistencia, transacciones financieras y reagendaciones.
-- Preview Cloudflare: despliegue exitoso confirmado para el commit `0806381` en `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. Los commits posteriores son de backend y documentación; no cambian el frontend.
+- CI del commit `847e55d` aprobado (run `53133636046`): pruebas de calendario, autenticación, asignaciones históricas, sintaxis del backend, compatibilidad de dependencias, build frontend y auditorías de dependencias.
+- Preview Cloudflare para el commit `847e55d`: build reportado en curso en el último chequeo; falta confirmar resultado y URL.
 - Backend Render: no se ha desplegado la rama de auditoría.
 - MongoDB: no se modificaron documentos durante esta auditoría.
 
