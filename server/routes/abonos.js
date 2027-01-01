@@ -6,6 +6,7 @@ import Pago from "../models/Pago.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Alumno from "../models/Alumno.js";
 import { generarId } from "../utils/generarId.js";
+import { calcularImporteNetoPeriodo } from "../utils/distribuirAbono.js";
 import { crearPagoId } from "../utils/pagos.js";
 import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
@@ -241,8 +242,9 @@ async function calcularAplicacionesAbono({
       descuentoOtros,
       descuentoNuevo
     ));
-    const exigible = Math.round((Number(periodo.montoPago) || montoMensual) *
-      (1 - descuentoPeriodo / 100) * 100);
+    const exigible = Math.round(
+      calcularImporteNetoPeriodo(Number(periodo.montoPago) || montoMensual, descuentoPeriodo) * 100
+    );
     const pendiente = Math.max(0, exigible - aplicadoOtros);
     if (pendiente <= 0 || periodo.estatus === "Pagado") continue;
 
