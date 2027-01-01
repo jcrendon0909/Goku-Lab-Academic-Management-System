@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { apiFetch } from '../../services/api';
+import { fechaHoyMexico } from '../../utils/fechas';
 import { toast } from 'sonner';
 import { useSyncDataReload } from '../../utils/dataSync';
 import { 
@@ -42,6 +43,7 @@ interface Grupo {
   Estatus: string;
   alumnos?: AlumnoInscrito[];
   alumnosInscritos?: number;
+  fechaEfectivaProfesor?: string;
 }
 
 interface CursoAgrupado {
@@ -147,7 +149,7 @@ export function GruposPage() {
 
   const handleEditar = (e: React.MouseEvent, grupo: Grupo) => {
     e.stopPropagation(); // Evita que se abra/cierre el acordeón del grupo
-    setGrupoEditando({ ...grupo });
+    setGrupoEditando({ ...grupo, fechaEfectivaProfesor: fechaHoyMexico() });
     setShowModal(true);
   };
 
@@ -164,7 +166,8 @@ export function GruposPage() {
       };
 
       if (grupoEditando.idCurso) payload.idCurso = grupoEditando.idCurso;
-      if (grupoEditando.idProfesor) payload.idProfesor = grupoEditando.idProfesor;
+      payload.idProfesor = grupoEditando.idProfesor || '';
+      payload.fechaEfectiva = grupoEditando.fechaEfectivaProfesor || fechaHoyMexico();
       if (grupoEditando.nombreCurso) payload.nombreCurso = grupoEditando.nombreCurso;
       if (grupoEditando.nombreProfesor) payload.nombreProfesor = grupoEditando.nombreProfesor;
 
@@ -620,6 +623,16 @@ export function GruposPage() {
                     <option value="">Seleccionar profesor</option>
                     {profesores.map((p) => <option key={p.idProfesor} value={p.idProfesor}>{p.nombre}</option>)}
                   </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">Fecha efectiva del cambio de profesor</label>
+                  <input
+                    type="date"
+                    value={grupoEditando.fechaEfectivaProfesor || fechaHoyMexico()}
+                    onChange={(e) => setGrupoEditando({ ...grupoEditando, fechaEfectivaProfesor: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">La asignación anterior se conserva hasta esta fecha; la nueva aplica desde ese día.</p>
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1">Nombre del Profesor (Manual)</label>
