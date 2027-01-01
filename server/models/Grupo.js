@@ -16,6 +16,7 @@ const grupoSchema = new mongoose.Schema({
       nombreProfesor: { type: String, default: "" },
       fechaInicio: { type: Date, required: true },
       fechaFin: { type: Date, default: null },
+      fechaInicioInferida: { type: Boolean, default: false },
       fechaRegistro: { type: Date, default: Date.now },
       registradoPor: { type: String, default: "admin" },
     }],
