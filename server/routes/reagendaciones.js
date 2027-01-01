@@ -2,6 +2,8 @@ import express from "express";
 import mongoose from "mongoose";
 import { requireRole } from "../middleware/auth.js";
 import Reagendacion from "../models/Reagendacion.js";
+import Counter from "../models/Counter.js";
+import { generarId } from "../utils/generarId.js";
 import Grupo from "../models/Grupo.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Asistencia from "../models/Asistencia.js";
@@ -117,11 +119,15 @@ async function cancelarReagendacion(reagendacion, req) {
 // ============================================================
 // UTILIDAD: Generar ID de reagendación
 // ============================================================
-const generarId = async (prefijo) => {
-  const count = await Reagendacion.countDocuments();
-  const num = String(count + 1).padStart(3, "0");
-  return `${prefijo}${num}`;
-};
+async function generarIdReagendacionSeguro() {
+  const totalExistente = await Reagendacion.countDocuments();
+  await Counter.findOneAndUpdate(
+    { nombre: "reagendacion" },
+    { $max: { secuencia: totalExistente } },
+    { upsert: true }
+  );
+  return generarId("reagendacion");
+}
 
 // ============================================================
 // UTILIDAD: Verificar conflictos de horario
@@ -303,7 +309,7 @@ router.post("/", requireRole("admin"), async (req, res) => {
     }
 
     // Generar ID
-    const reagendacionId = await generarId("REA");
+    const reagendacionId = await generarIdReagendacionSeguro();
 
     // Las horas de clase se almacenan como instantes UTC, con semántica CDMX.
     const fechaNuevaObj = parseFechaHoraMexico(fechaHoraNueva);
