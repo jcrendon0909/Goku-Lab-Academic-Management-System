@@ -7,6 +7,7 @@ const hoy = "2027-01-01";
 test("inscripción activa cuenta desde su fecha de inicio", () => {
   assert.equal(inscripcionCuentaParaCalendario({ estatus: "Activa", fechaInscripcion: "2026-12-01" }, hoy), true);
   assert.equal(inscripcionCuentaParaCalendario({ estatus: "Activa", fechaInscripcion: "2027-01-02" }, hoy), false);
+  assert.equal(inscripcionCuentaParaCalendario({ estatus: "active", fechaInscripcion: "2026-12-01" }, hoy), true);
 });
 
 test("baja e inactiva no cuentan como alumnos vigentes", () => {
