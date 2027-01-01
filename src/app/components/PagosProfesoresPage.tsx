@@ -440,7 +440,7 @@ export function PagosProfesoresPage() {
               type="month"
               value={filtroMes}
               onChange={(e) => setFiltroMes(e.target.value)}
-              className="w-full sm:w-44 pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#26AAA3] focus:border-transparent"
+              className="gl-filter-control w-full sm:w-44 pl-10 pr-3"
             />
           </div>
           <div className="flex gap-2">
@@ -461,7 +461,7 @@ export function PagosProfesoresPage() {
               placeholder="Buscar profesor..."
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3] focus:border-transparent"
+              className="gl-filter-control w-full pl-10 pr-3"
             />
           </div>
         </div>
