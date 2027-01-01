@@ -129,11 +129,19 @@ async function recalcularPagoDesdeAbonos(
 // Recalcula la distribución de un abono nuevo/editado sin alterar movimientos históricos.
 async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
   const idsAnteriores = (abono.aplicaciones || []).map(x => String(x.pagoId));
+  const anclaQuery = Pago.findOne({ pagoId: abono.pagoId });
+  if (session) anclaQuery.session(session);
+  const ancla = await anclaQuery;
+  if (!ancla?.fechaInicioPago) {
+    const error = new Error("No se puede redistribuir el abono: no existe su cargo mensual de origen.");
+    error.status = 409;
+    throw error;
+  }
   const query = Pago.find({
     idAlumno: abono.idAlumno,
     grupoId: abono.grupoId,
     activo: { $ne: false },
-    fechaInicioPago: { $gte: (await Pago.findOne({ pagoId: abono.pagoId }).session(session))?.fechaInicioPago },
+    fechaInicioPago: { $gte: ancla.fechaInicioPago },
     estatus: { $nin: ["Cancelado", "Inactivo"] },
     tipoPago: { $ne: "adelantado" },
   }).sort({ fechaInicioPago: 1, pagoId: 1 });
@@ -335,6 +343,21 @@ router.post("/", async (req, res) => {
       if (!pagoSeleccionado) abortar("No se encontró el cargo mensual seleccionado.", 404);
       if (pagoSeleccionado.activo === false || ["Cancelado", "Inactivo"].includes(pagoSeleccionado.estatus)) {
         abortar("El cargo está inactivo o cancelado.");
+      }
+
+      const pagosAnterioresPendientes = await Pago.findOne({
+        idAlumno,
+        grupoId,
+        activo: { $ne: false },
+        fechaInicioPago: { $lt: pagoSeleccionado.fechaInicioPago },
+        estatus: { $nin: ["Pagado", "Cancelado", "Inactivo"] },
+        tipoPago: { $ne: "adelantado" },
+      }).sort({ fechaInicioPago: 1 }).session(session);
+      if (pagosAnterioresPendientes) {
+        abortar(
+          `Existe una mensualidad anterior pendiente (${pagosAnterioresPendientes.pagoId}). El abono debe comenzar por el periodo más antiguo sin cubrir.`,
+          409
+        );
       }
 
       const pagosPeriodo = await Pago.find({
