@@ -12,8 +12,10 @@ import { generarId } from "../utils/generarId.js";
 
 const router = express.Router();
 
-async function contarGruposAsignadosActualmente(idProfesor) {
-  const grupos = await Grupo.find({ Estatus: "Activo" }).lean();
+async function contarGruposAsignadosActualmente(idProfesor, session = null) {
+  const consulta = Grupo.find({ Estatus: "Activo" });
+  if (session) consulta.session(session);
+  const grupos = await consulta.lean();
   const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
   return grupos.filter((grupo) =>
     obtenerAsignacionProfesorEnFecha(grupo, hoy)?.idProfesor === String(idProfesor)
@@ -203,7 +205,7 @@ router.patch("/:id", requireRole("admin"), async (req, res) => {
           throw error;
         }
         if (estatus === "Inactivo") {
-          const gruposActivos = await contarGruposAsignadosActualmente(id);
+          const gruposActivos = await contarGruposAsignadosActualmente(id, session);
           if (gruposActivos > 0) {
             const error = new Error("Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.");
             error.status = 409;
