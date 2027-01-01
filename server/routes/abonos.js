@@ -224,6 +224,9 @@ router.post("/", async (req, res) => {
       if (pagoCero.activo === false || ["Cancelado", "Inactivo"].includes(pagoCero.estatus)) {
         return res.status(409).json({ error: "El cargo está inactivo o cancelado. Revisa su conciliación antes de registrar un nuevo movimiento." });
       }
+      if (String(pagoCero.estatus || "").toLowerCase() === "pagado") {
+        return res.status(409).json({ error: "El cargo ya está pagado. Para corregirlo, edita el abono existente; no registres otro movimiento." });
+      }
       if (pagoCero.tipoPago === "adelantado") {
         return res.status(409).json({ error: "No se puede modificar un anticipo mediante un abono de $0." });
       }
@@ -259,6 +262,9 @@ router.post("/", async (req, res) => {
       }
       if (pagoMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoMes.estatus)) {
         return res.status(409).json({ error: "El cargo está inactivo o cancelado. Revisa su conciliación antes de registrar un nuevo movimiento." });
+      }
+      if (String(pagoMes.estatus || "").toLowerCase() === "pagado") {
+        return res.status(409).json({ error: "El cargo ya está pagado. Para corregirlo, edita el abono existente; no registres otro movimiento." });
       }
       if (pagoMes.tipoPago === "adelantado") {
         return res.status(409).json({ error: "Este cargo forma parte de un anticipo; requiere conciliación específica." });
