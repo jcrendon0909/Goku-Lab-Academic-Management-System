@@ -182,7 +182,11 @@ async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
   abono.aplicaciones = aplicaciones;
   abono.saldoNoAplicado = restante / 100;
   await abono.save(session ? { session } : undefined);
-  const ids = [...new Set([...idsAnteriores, ...aplicaciones.map(x => String(x.pagoId))])];
+  const ids = [...new Set([
+    ...idsAnteriores,
+    ...aplicaciones.map(x => String(x.pagoId)),
+    ...(abono.esDescuento ? [String(abono.pagoId)] : []),
+  ])];
   for (const id of ids) await recalcularPagoDesdeAbonos(id, { session });
   return { aplicaciones, saldoNoAplicado: restante / 100, pagosRecalculados: ids };
 }
@@ -422,13 +426,12 @@ router.post("/", async (req, res) => {
       });
       await nuevoAbono.save({ session });
 
-      for (const aplicacion of aplicaciones) {
-        const periodo = pagosPeriodo.find(x => String(x.pagoId) === String(aplicacion.pagoId));
-        if (periodo && String(periodo.pagoId) === String(pagoId) && esDescuento) {
-          periodo.descuentoAplicado = Math.max(Number(periodo.descuentoAplicado) || 0, descuentoNumerico);
-          await periodo.save({ session });
-        }
-        await recalcularPagoDesdeAbonos(aplicacion.pagoId, { session });
+      const periodosARecalcular = new Set(aplicaciones.map(aplicacion => String(aplicacion.pagoId)));
+      // El descuento pertenece al periodo de origen aunque el efectivo se
+      // aplique por completo a mensualidades posteriores.
+      if (esDescuento) periodosARecalcular.add(String(pagoId));
+      for (const id of periodosARecalcular) {
+        await recalcularPagoDesdeAbonos(id, { session });
       }
 
       let pagosFuturosActualizados = 0;
@@ -617,7 +620,10 @@ router.put("/:abonoId", async (req, res) => {
       } else if (cambios.fechaAbono && abono.esquemaAplicacion === "periodos") {
         // Un solo movimiento puede cubrir varios cargos: al cambiar su fecha,
         // recalcular la fecha efectiva de pago de todos los periodos que cubre.
-        const idsAplicados = [...new Set((abono.aplicaciones || []).map(x => String(x.pagoId)))];
+        const idsAplicados = [...new Set([
+          ...(abono.aplicaciones || []).map(x => String(x.pagoId)),
+          ...(abono.esDescuento ? [String(abono.pagoId)] : []),
+        ])];
         const recalculos = [];
         for (const id of idsAplicados) {
           recalculos.push(await recalcularPagoDesdeAbonos(id, { session }));
@@ -700,7 +706,10 @@ router.delete("/:abonoId", async (req, res) => {
       await abono.save({ session });
 
       const idsARecalcular = abono.esquemaAplicacion === "periodos"
-        ? [...new Set((abono.aplicaciones || []).map(x => x.pagoId))]
+        ? [...new Set([
+            ...(abono.aplicaciones || []).map(x => String(x.pagoId)),
+            ...(abono.esDescuento ? [String(abono.pagoId)] : []),
+          ])]
         : [abono.pagoId];
       const recalculos = [];
       for (const id of idsARecalcular) {
