@@ -131,7 +131,10 @@ export function ReporteCobranza() {
     const escaparCsv = (valor: unknown) => {
       let texto = String(valor ?? '');
       // Evita que nombres o notas controladas por usuarios se interpreten como fórmulas en Excel.
-      if (typeof valor === 'string' && /^[\\t\\r\\n ]*[=+\\-@]/.test(texto)) {
+      if (
+        typeof valor === 'string' &&
+        ['=', '+', '-', '@'].includes(texto.trimStart().charAt(0))
+      ) {
         texto = "'" + texto;
       }
       return '"' + texto.replace(/"/g, '""') + '"';
