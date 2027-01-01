@@ -150,7 +150,7 @@ async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
   let restante = Math.round((Number(abono.montoAbono) || 0) * 100);
   const aplicaciones = [];
   for (const periodo of pagos) {
-    if (restante <= 0 || periodo.estatus === "Pagado") continue;
+    if (restante <= 0) continue;
     const aplicadoOtros = otros.reduce((sum, item) => {
       if (item.esquemaAplicacion === "periodos") {
         return sum + (item.aplicaciones || []).filter(x => String(x.pagoId) === String(periodo.pagoId))
@@ -163,6 +163,7 @@ async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
       ? Math.max(Number(periodo.descuentoAplicado) || 0, Number(abono.descuentoPorcentaje) || 0)
       : Number(periodo.descuentoAplicado) || 0;
     const exigible = Math.round((Number(periodo.montoPago) || 0) * (1 - descuento / 100) * 100);
+    if (periodo.estatus === "Pagado" && aplicadoOtros === 0) continue;
     const pendiente = Math.max(0, exigible - aplicadoOtros);
     const monto = Math.min(restante, pendiente);
     if (monto > 0) {
@@ -286,8 +287,7 @@ router.post("/", async (req, res) => {
         abortar("El cargo seleccionado no corresponde al alumno y grupo indicados. No se registró ningún movimiento.", 409);
       }
 
-      const diaPago = pagoBase.diaPago || 1;
-      // CASO $0: condonación explícita del 100% para un cargo mensual normal.
+          // CASO $0: condonación explícita del 100% para un cargo mensual normal.
       if (montoTotal === 0) {
         const pagoCero = await Pago.findOne({ pagoId }).session(session);
         if (!pagoCero) abortar("No se encontró el cargo mensual para registrar la condonación.", 404);
