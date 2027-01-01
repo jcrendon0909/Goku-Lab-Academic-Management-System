@@ -814,6 +814,8 @@ export async function editarAbono(
     fechaAbono?: string;
     metodoAbono?: string;
     notas?: string;
+    esDescuento?: boolean;
+    descuentoPorcentaje?: number;
   }
 ) {
   const res = await apiFetch(`/abonos/${abonoId}`, {
