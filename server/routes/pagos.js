@@ -364,6 +364,24 @@ router.get("/lista-completa", async (req, res) => {
           status,
           pagoId: pago.pagoId,
           tipoPago: pago.tipoPago || "normal",
+          // Movimientos reales que aplicaron dinero a este periodo.
+          // montoAbono conserva el importe recibido; montoAplicadoPeriodo
+          // indica solo la parte asignada a esta mensualidad.
+          abonosAplicados: abonosDelPago
+            .filter(abono => Number(abono.montoAplicadoPeriodo) > 0)
+            .map(abono => ({
+              abonoId: abono.abonoId,
+              pagoId: abono.pagoId,
+              idAlumno: abono.idAlumno,
+              grupoId: abono.grupoId,
+              nombreAlumno: abono.nombreAlumno,
+              montoAbono: abono.montoAbono,
+              montoAplicadoPeriodo: abono.montoAplicadoPeriodo,
+              fechaAbono: abono.fechaAbono,
+              metodoAbono: abono.metodoAbono,
+              notas: abono.notas,
+              esquemaAplicacion: abono.esquemaAplicacion,
+            })),
           metodoAbono:
             abonosDelPago.length > 0
               ? abonosDelPago[abonosDelPago.length - 1].metodoAbono
@@ -403,6 +421,15 @@ router.get("/lista-completa", async (req, res) => {
 
       if (!incluir) continue;
 
+      const historialAbonosUnicos = Array.from(
+        new Map(
+          alum.historialAbonos.map(abono => [
+            abono.abonoId || `${abono.pagoId}-${new Date(abono.fechaAbono).getTime()}-${abono.montoAbono}`,
+            abono,
+          ])
+        ).values()
+      ).sort((a, b) => new Date(a.fechaAbono).getTime() - new Date(b.fechaAbono).getTime());
+
       const totalMonto = periodosMensuales.reduce((sum, m) => sum + m.monto, 0);
       const totalPagado = periodosMensuales.reduce(
         (sum, m) => sum + m.pagado,
@@ -438,12 +465,12 @@ router.get("/lista-completa", async (req, res) => {
         periodosMensuales,
         cobroProgramado: false,
         metodoAbono:
-          alum.historialAbonos.length > 0
-            ? alum.historialAbonos[alum.historialAbonos.length - 1].metodoAbono
+          historialAbonosUnicos.length > 0
+            ? historialAbonosUnicos[historialAbonosUnicos.length - 1].metodoAbono
             : null,
         fechaPagoReal:
-          alum.historialAbonos.length > 0
-            ? alum.historialAbonos[alum.historialAbonos.length - 1].fechaAbono
+          historialAbonosUnicos.length > 0
+            ? historialAbonosUnicos[historialAbonosUnicos.length - 1].fechaAbono
             : null,
       });
     }
