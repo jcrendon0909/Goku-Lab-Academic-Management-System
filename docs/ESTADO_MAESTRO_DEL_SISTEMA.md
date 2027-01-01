@@ -55,10 +55,10 @@ Reglas ya validadas por el propietario:
 - PR: [#5 — Auditoría integral: integridad financiera, permisos y seguridad](https://github.com/jcrendon0909/Goku-Lab-Academic-Management-System/pull/5)
 - Rama: `audit/correcciones-integridad-inscripciones-2026-12-31`
 - Base: `main`
-- Último commit de auditoría al corte: `646c934bc57968cd565659886e2f4c4b4b218c7`
+- Último commit de auditoría al corte: `ca4eca4392cf6d76fc01beaeb4d695be543cc93a`
 - Estado: abierta, en borrador; no fusionada.
-- CI del commit `5262c97` aprobado (run `53133770596`); CI del head actual `646c934` en ejecución (run `53133816876`). Ambos incluyen build frontend, pruebas de calendario, autenticación, asignaciones históricas, sintaxis backend y auditorías de dependencias.
-- Preview Cloudflare: último despliegue exitoso confirmado para `dc9c6e1`, URL `https://03e18bef.goku-lab-academic-management-system.pages.dev` y alias de rama `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. Los commits más recientes posteriores a `dc9c6e1` están pendientes de confirmación de despliegue.
+- CI del commit `8f8b857` aprobado (run `53134048781`): pruebas de calendario, autenticación, asignaciones históricas, sintaxis backend, compatibilidad y auditoría de dependencias, además de build frontend.
+- Preview Cloudflare: último despliegue exitoso confirmado para `dc9c6e1`, URL `https://03e18bef.goku-lab-academic-management-system.pages.dev` y alias de rama `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. El build del head actual `ca4eca4` está en curso.
 - Backend Render: no se ha desplegado la rama de auditoría.
 - MongoDB: no se modificaron documentos durante esta auditoría.
 
