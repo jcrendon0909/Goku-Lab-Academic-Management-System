@@ -176,7 +176,7 @@ export default function RentabilidadProfesores() {
               type="month"
               value={filtroMes}
               onChange={(e) => setFiltroMes(e.target.value)}
-              className="pl-9 pr-3 py-1.5 border-none bg-transparent text-sm font-bold text-gray-700 focus:outline-none focus:ring-0 cursor-pointer"
+              className="gl-filter-control w-auto pl-9 pr-3 font-bold cursor-pointer"
             />
           </div>
           <div className="w-px h-6 bg-gray-200"></div>
@@ -208,7 +208,7 @@ export default function RentabilidadProfesores() {
             placeholder="Buscar profesor..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3] focus:border-transparent"
+            className="gl-filter-control w-full pl-10 pr-3"
           />
         </div>
         
@@ -217,7 +217,7 @@ export default function RentabilidadProfesores() {
           <select 
             value={orden} 
             onChange={(e) => setOrden(e.target.value as any)}
-            className="border border-gray-300 rounded-lg px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#26AAA3] bg-white"
+            className="gl-filter-control w-auto font-medium"
           >
             <option value="utilidad">Mayor Utilidad</option>
             <option value="ingresos">Mayor Ingreso</option>
