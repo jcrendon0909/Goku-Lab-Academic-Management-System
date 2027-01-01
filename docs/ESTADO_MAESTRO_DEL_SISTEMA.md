@@ -181,6 +181,9 @@ Requisitos añadidos por el propietario el 1 de enero de 2027:
 - Administración de usuarios: ordenamiento por usuario, nombre, rol e ID de profesor.
 - Reagendaciones: ordenamiento por ID, alumno, curso, origen, destino, fecha, tipo y modalidad.
 - Rentabilidad de profesores: ordenamiento de la tabla principal por profesor, ingresos, costos, utilidad y margen.
+- Editor de inscripciones: ordenamiento por estatus de revisión además de los campos financieros y académicos; al modificar filtros vuelve a la primera página.
+- Grupos: filtros de búsqueda y día de clase incorporados al patrón visual compartido.
+- Pagos a profesores: tablas de detalle expandidas también tienen desplazamiento horizontal propio para evitar recortes.
 - Editor de inscripciones: ordenamiento desde el servidor (no solo la página cargada) por nombre, alumno, grupo, mensualidad, día de pago, fecha de inicio, modalidad, comentarios y estatus.
 - Reporte global, cobranza, asistencia, pagos y pantallas de reagendación: controles de filtro con estilos compartidos.
 - Páginas de pagos, reporte global, carga de curso de verano, asistencia, usuarios, calendario y reagendación: se eliminaron restricciones de altura de viewport anidadas en pantallas de contenido/carga.
