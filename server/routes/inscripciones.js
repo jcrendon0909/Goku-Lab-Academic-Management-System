@@ -274,6 +274,11 @@ router.post("/", requireRole("admin"), async (req, res) => {
         error.status = 404;
         throw error;
       }
+      if (String(alumno.estatus || "Activo").toLowerCase() !== "activo") {
+        const error = new Error("El alumno está inactivo; debe reactivarse antes de crear una nueva inscripción.");
+        error.status = 409;
+        throw error;
+      }
 
       const fechaInscripcion = parseFechaCalendario(datos.fechaInscripcion || fechaHoyCalendarioMexico());
       const fechaInicioPago = parseFechaCalendario(datos.fechaInicioPago || fechaInscripcion);
