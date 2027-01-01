@@ -287,15 +287,15 @@ export function ConsultaInscripciones() {
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('grupoId')}>
                     Grupo {getSortIcon('grupoId')}
                   </th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Modalidad</th>
+                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort("modalidad")}>Modalidad {getSortIcon("modalidad")}</th>
                   <th className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('montoMensualidad')}>
                     Monto {getSortIcon('montoMensualidad')}
                   </th>
-                  <th className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider">Día Pago</th>
+                  <th className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort("diaPago")}>Día Pago {getSortIcon("diaPago")}</th>
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('fechaInicioPago')}>
                     Inicio Pago {getSortIcon('fechaInicioPago')}
                   </th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Estatus</th>
+                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort("estatus")}>Estatus {getSortIcon("estatus")}</th>
                   <th className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider">Acciones</th>
                 </tr>
               </thead>
