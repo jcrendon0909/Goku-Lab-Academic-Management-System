@@ -245,8 +245,21 @@ router.post("/:id/inscripciones", async (req, res) => {
     const { id } = req.params;
     const { idAlumno, nombreAlumno, montoPago, montoTotal, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body;
 
-    if (!idAlumno || !nombreAlumno || !montoPago || !semanasPagadas || !fechaInicio || !fechaFin) {
+    if (!idAlumno || typeof nombreAlumno !== "string" || !nombreAlumno.trim() ||
+        montoPago === undefined || !fechaInicio || !fechaFin) {
       return res.status(400).json({ error: "Faltan campos obligatorios" });
+    }
+    const montoPagoNumero = Number(montoPago);
+    const semanasNumero = Number(semanasPagadas);
+    const montoTotalNumero = montoTotal === undefined || montoTotal === "" ? undefined : Number(montoTotal);
+    if (!Number.isFinite(montoPagoNumero) || montoPagoNumero <= 0) {
+      return res.status(400).json({ error: "El monto inicial debe ser un número mayor que cero." });
+    }
+    if (!Number.isInteger(semanasNumero) || semanasNumero < 1 || semanasNumero > 12) {
+      return res.status(400).json({ error: "Las semanas pagadas deben ser un entero entre 1 y 12." });
+    }
+    if (montoTotalNumero !== undefined && (!Number.isFinite(montoTotalNumero) || montoTotalNumero < 0)) {
+      return res.status(400).json({ error: "El monto total acordado es inválido." });
     }
 
     const curso = await CursoVerano.findOne({ idCursoVerano: id });
@@ -265,10 +278,10 @@ router.post("/:id/inscripciones", async (req, res) => {
       idCursoVerano: id,
       idAlumno,
       nombreAlumno: nombreAlumno.trim(),
-      montoPago: parseFloat(montoPago),
-      ...(montoTotal !== undefined && montoTotal !== "" ? { montoTotal: Number(montoTotal) } : {}),
+      montoPago: montoPagoNumero,
+      ...(montoTotalNumero !== undefined ? { montoTotal: montoTotalNumero } : {}),
       fechaPago: fechaPagoObj,
-      semanasPagadas: parseInt(semanasPagadas),
+      semanasPagadas: semanasNumero,
       fechaInicio: fechaInicioObj,
       fechaFin: fechaFinObj,
       notas: notas || ""
@@ -281,7 +294,7 @@ router.post("/:id/inscripciones", async (req, res) => {
         idCursoVerano: id,
         idAlumno,
         nombreAlumno: nombreAlumno.trim(),
-        montoPago: parseFloat(montoPago),
+        montoPago: montoPagoNumero,
         fechaPago: fechaPagoObj,
         metodoPago: "Efectivo",
         notas: "Pago inicial registrado al crear la inscripción",
@@ -310,17 +323,30 @@ router.put("/inscripciones/:inscripcionId", async (req, res) => {
       return res.status(404).json({ error: "Inscripción no encontrada" });
     }
 
-    if (nombreAlumno !== undefined) inscripcion.nombreAlumno = nombreAlumno.trim();
+    if (nombreAlumno !== undefined) {
+      if (typeof nombreAlumno !== "string" || !nombreAlumno.trim()) {
+        return res.status(400).json({ error: "El nombre del alumno no puede estar vacío." });
+      }
+      inscripcion.nombreAlumno = nombreAlumno.trim();
+    }
     if (montoPago !== undefined && inscripcion.usaHistorialPagos) {
       return res.status(400).json({ error: "Esta inscripción usa historial de pagos. Edita los movimientos, no el monto histórico." });
     }
-    if (montoPago !== undefined) inscripcion.montoPago = parseFloat(montoPago);
+    if (montoPago !== undefined) {
+      const monto = Number(montoPago);
+      if (!Number.isFinite(monto) || monto <= 0) return res.status(400).json({ error: "El monto debe ser un número mayor que cero." });
+      inscripcion.montoPago = monto;
+    }
     if (montoTotal !== undefined) {
       const total = montoTotal === null || montoTotal === "" ? undefined : Number(montoTotal);
       if (total !== undefined && (!Number.isFinite(total) || total < 0)) return res.status(400).json({ error: "Monto total inválido" });
       inscripcion.montoTotal = total;
     }
-    if (semanasPagadas !== undefined) inscripcion.semanasPagadas = parseInt(semanasPagadas);
+    if (semanasPagadas !== undefined) {
+      const semanas = Number(semanasPagadas);
+      if (!Number.isInteger(semanas) || semanas < 1 || semanas > 12) return res.status(400).json({ error: "Las semanas pagadas deben ser un entero entre 1 y 12." });
+      inscripcion.semanasPagadas = semanas;
+    }
     if (fechaPago !== undefined) {
       const parsed = parseFechaCalendario(fechaPago);
       if (!parsed) return res.status(400).json({ error: "Fecha de cobro inválida" });
