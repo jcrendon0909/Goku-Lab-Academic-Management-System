@@ -5,6 +5,7 @@ import { useSyncDataReload } from '../../utils/dataSync';
 import BackgroundVideo from './BackgroundVideo';
 import InscripcionForm from './InscripcionForm';
 import { fechaHoyMexico } from '../../utils/fechas';
+import { sortRows } from '../utils/tableSorting';
 
 // ----------------------------- INTERFACES -----------------------------
 interface Alumno {
@@ -387,18 +388,10 @@ export function AlumnosPage() {
     })
     .filter(a => a.nombreAlumno.toLowerCase().includes(busqueda.toLowerCase()));
 
-  const alumnosOrdenados = useMemo(() => {
-    if (!sortConfig) return alumnosFiltrados;
-    const sorted = [...alumnosFiltrados];
-    sorted.sort((a, b) => {
-      const aVal = a[sortConfig.key] ?? '';
-      const bVal = b[sortConfig.key] ?? '';
-      if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
-      if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
-      return 0;
-    });
-    return sorted;
-  }, [alumnosFiltrados, sortConfig]);
+  const alumnosOrdenados = useMemo(
+    () => sortRows(alumnosFiltrados, sortConfig),
+    [alumnosFiltrados, sortConfig]
+  );
 
   // ----------------------------- RENDER -----------------------------
   if (cargando) {
