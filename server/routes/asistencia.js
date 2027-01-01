@@ -232,11 +232,14 @@ router.get('/profesor/:idProfesor', async (req, res) => {
     const diaSemana = getDiaSemanaCapitalizado(fecha);
 
     // 1. Grupos activos del profesor que dan clase ese día
-    const grupos = await Grupo.find({
-      idProfesor,
+    const gruposCandidatos = await Grupo.find({
       Estatus: 'Activo',
       diaClase: diaSemana,
     }).lean();
+    const fechaConsulta = parseFechaCalendario(fecha);
+    const grupos = gruposCandidatos.filter((grupo) =>
+      obtenerAsignacionProfesorEnFecha(grupo, fechaConsulta)?.idProfesor === String(idProfesor)
+    );
 
     // 2. Para cada grupo: alumnos vigentes + asistencias + estado de sesión
     const gruposConAlumnos = await Promise.all(
