@@ -6,6 +6,7 @@ import BackgroundVideo from './BackgroundVideo';
 import InscripcionForm from './InscripcionForm';
 import { fechaHoyMexico } from '../../utils/fechas';
 import { sortRows } from '../utils/tableSorting';
+import { SortableTableHead } from './ui/SortableTableHead';
 
 // ----------------------------- INTERFACES -----------------------------
 interface Alumno {
@@ -458,34 +459,12 @@ export function AlumnosPage() {
               <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#26AAA3] to-[#67A934] text-white">
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('idAlumno')}>
-                        ID <span className="opacity-70">{getSortIcon('idAlumno')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap min-w-[100px]">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('nombreAlumno')}>
-                        Nombre <span className="opacity-70">{getSortIcon('nombreAlumno')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('telefono')}>
-                        Teléfono <span className="opacity-70">{getSortIcon('telefono')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('estatus')}>
-                        Estatus <span className="opacity-70">{getSortIcon('estatus')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('cursosActivos')}>
-                        Cursos <span className="opacity-70">{getSortIcon('cursosActivos')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">
-                      Acciones
-                    </th>
+                    <SortableTableHead label="ID" sortKey="idAlumno" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Alumno)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Nombre" sortKey="nombreAlumno" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Alumno)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider min-w-[100px]" />
+                    <SortableTableHead label="Teléfono" sortKey="telefono" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Alumno)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Estatus" sortKey="estatus" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Alumno)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Cursos" sortKey="cursosActivos" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Alumno)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white/50 divide-y divide-gray-200">
