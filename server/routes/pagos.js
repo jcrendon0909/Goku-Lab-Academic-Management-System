@@ -57,7 +57,7 @@ export async function sincronizarPagosDesdeInscripciones() {
         filter: {
           idAlumno,
           grupoId,
-          activo: true,
+          activo: { $ne: false },
           estatus: "Pendiente",
           fechaInicioPago: { $gt: fechaCorte },
           pagoId: { $nin: pagosConAbonos },
@@ -216,7 +216,7 @@ router.get("/lista-completa", async (req, res) => {
     const skip = (pageNum - 1) * limitNum;
 
     const matchBase = {
-      activo: true,
+      activo: { $ne: false },
       pagoId: { $regex: /-\d{4}-\d{2}$/ },
     };
     if (busqueda) {
