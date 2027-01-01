@@ -132,7 +132,7 @@ async function actualizarInscripcion(id, payload, usuario = "admin") {
   const pagosFuturos = await Pago.find({
     idAlumno: inscripcion.idAlumno,
     grupoId: inscripcion.grupoId,
-    activo: true,
+    activo: { $ne: false },
     estatus: "Pendiente",
     fechaInicioPago: { $gt: hoy },
     pagoId: { $nin: pagosConAbonos },
