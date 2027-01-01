@@ -6,7 +6,7 @@ import Abono from "../models/Abono.js";
 import Grupo from "../models/Grupo.js";
 import { crearPagoId } from "../utils/pagos.js";
 import cache from "../utils/cache.js";
-import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -478,19 +478,41 @@ router.get("/lista-completa", async (req, res) => {
 router.patch("/actualizar-dia/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const { nuevoDia } = req.body;
-    if (!nuevoDia || nuevoDia < 1 || nuevoDia > 31) {
-      return res.status(400).json({ error: "Día inválido" });
+    const dia = Number(req.body?.nuevoDia);
+    if (!Number.isInteger(dia) || dia < 1 || dia > 31) {
+      return res.status(400).json({ error: "El día debe ser un entero entre 1 y 31." });
     }
+
     const pago = await Pago.findOne({ pagoId: id });
     if (!pago) return res.status(404).json({ error: "Pago no encontrado" });
+    if (pago.activo === false || pago.estatus !== "Pendiente") {
+      return res.status(409).json({
+        error: "Solo se puede cambiar el vencimiento de un cargo pendiente y activo. Los movimientos pagados, parciales o cancelados conservan su historial.",
+      });
+    }
 
-    pago.diaPago = nuevoDia;
+    const tieneAbonos = await Abono.exists({
+      pagoId: pago.pagoId,
+      activo: { $ne: false },
+    });
+    if (tieneAbonos) {
+      return res.status(409).json({
+        error: "El cargo tiene abonos registrados; no se puede modificar su vencimiento.",
+      });
+    }
+
+    const nuevaFecha = fechaCalendarioConDia(pago.fechaInicioPago, dia);
+    if (!nuevaFecha) {
+      return res.status(400).json({ error: "La fecha de vencimiento actual del cargo no es válida." });
+    }
+
+    pago.diaPago = dia;
+    pago.fechaInicioPago = nuevaFecha;
     pago.updatedAt = new Date();
     await pago.save();
 
     cache.flushAll();
-    res.json({ ok: true, mensaje: "Día actualizado", data: pago });
+    res.json({ ok: true, mensaje: "Día y fecha de vencimiento actualizados", data: pago });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
