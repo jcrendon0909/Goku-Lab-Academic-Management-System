@@ -240,8 +240,38 @@ router.get("/lista-completa", async (req, res) => {
           pipeline: [
             {
               $match: {
-                $expr: { $eq: ["$pagoId", "$$idDelPago"] },
                 activo: { $ne: false },
+                $expr: {
+                  $or: [
+                    { $eq: ["$pagoId", "$idDelPago"] },
+                    { $in: ["$idDelPago", { $ifNull: ["$aplicaciones.pagoId", []] }] },
+                  ],
+                },
+              },
+            },
+            {
+              $addFields: {
+                montoAplicadoPeriodo: {
+                  $cond: [
+                    { $eq: ["$esquemaAplicacion", "periodos"] },
+                    {
+                      $sum: {
+                        $map: {
+                          input: {
+                            $filter: {
+                              input: { $ifNull: ["$aplicaciones", []] },
+                              as: "aplicacion",
+                              cond: { $eq: ["$aplicacion.pagoId", "$idDelPago"] },
+                            },
+                          },
+                          as: "aplicacion",
+                          in: "$aplicacion.montoAplicado",
+                        },
+                      },
+                    },
+                    { $cond: [{ $eq: ["$pagoId", "$idDelPago"] }, "$montoAbono", 0] },
+                  ],
+                },
               },
             },
             { $sort: { fechaAbono: 1 } },
@@ -293,7 +323,7 @@ router.get("/lista-completa", async (req, res) => {
 
         const abonosDelPago = pago.historialAbonos || [];
         const totalAbonado = abonosDelPago.reduce(
-          (sum, a) => sum + (a.montoAbono || 0),
+          (sum, a) => sum + (Number(a.montoAplicadoPeriodo ?? a.montoAbono) || 0),
           0
         );
 
