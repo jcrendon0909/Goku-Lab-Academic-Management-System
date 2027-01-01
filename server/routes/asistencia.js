@@ -482,7 +482,31 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
       }
     }
 
-    // Agrupar por (idGrupo, fecha) para actualizar la sesión
+    const gruposParaValidar = new Map();
+    for (const asistencia of asistencias) {
+      if (!asistencia?.idGrupo || !asistencia?.fecha) {
+        return res.status(400).json({ error: "Cada asistencia debe incluir grupo y fecha." });
+      }
+      const fecha = parseFechaUTC(asistencia.fecha);
+      if (Number.isNaN(fecha.getTime())) {
+        return res.status(400).json({ error: "Una de las fechas de asistencia no es válida." });
+      }
+      const llave = String(asistencia.idGrupo) + "::" + fecha.toISOString().slice(0, 10);
+      if (!gruposParaValidar.has(llave)) gruposParaValidar.set(llave, { idGrupo: asistencia.idGrupo, fecha });
+    }
+    for (const { idGrupo, fecha } of gruposParaValidar.values()) {
+      const registros = asistencias.filter((a) =>
+        String(a.idGrupo) === String(idGrupo) && parseFechaUTC(a.fecha).getTime() === fecha.getTime()
+      );
+      const errorValidacion = await validarAlumnosParaAsistencia(registros, { idGrupo, fecha });
+      if (errorValidacion) return res.status(400).json({ error: errorValidacion });
+    }
+
+    if (estadoSesion !== undefined && !['programada', 'dada', 'cancelada', 'no_asistio'].includes(estadoSesion)) {
+      return res.status(400).json({ error: 'Estado de sesión inválido.' });
+    }
+
+    // Agrupar por (grupo, fecha) para actualizar la sesión
     const gruposFechas = new Set();
     asistencias.forEach((a) => {
       gruposFechas.add(`${a.idGrupo}::${a.fecha}`);
@@ -558,7 +582,7 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
       }
 
       if (observaciones !== undefined) sesion.observaciones = observaciones;
-      if (registradoPor) sesion.registradoPor = registradoPor;
+      sesion.registradoPor = req.user?.usuario || "";
 
       await sesion.save();
 
@@ -743,6 +767,18 @@ router.put('/sesion/:id/lista', requireRole("admin", "profesor"), async (req, re
       return res.status(403).json({ error: "No tienes permisos para modificar esta sesión." });
     }
 
+    if (alumnos !== undefined) {
+      if (!Array.isArray(alumnos)) {
+        return res.status(400).json({ error: "La lista de alumnos no es válida." });
+      }
+      const errorValidacion = await validarAlumnosParaAsistencia(alumnos, {
+        idGrupo: sesion.idGrupo,
+        fecha: sesion.fecha,
+        idSesion: sesion._id,
+      });
+      if (errorValidacion) return res.status(400).json({ error: errorValidacion });
+    }
+
     const fechaStr = sesion.fecha.toISOString().split('T')[0];
     const { inicio, fin } = rangoDiaUTC(fechaStr);
 
@@ -766,7 +802,7 @@ router.put('/sesion/:id/lista', requireRole("admin", "profesor"), async (req, re
               tipoRegistro: a.tipoRegistro || 'regular',
               idGrupoRegular: a.idGrupoRegular || sesion.idGrupo,
               idReagendacion: a.idReagendacion || '',
-              registradoPor: registradoPor || '',
+              registradoPor: req.user?.usuario || "",
               updatedAt: new Date(),
             },
             $setOnInsert: { createdAt: new Date() },
@@ -805,7 +841,7 @@ router.put('/sesion/:id/lista', requireRole("admin", "profesor"), async (req, re
       sesion.estado = 'dada';
     }
     if (observaciones !== undefined) sesion.observaciones = observaciones;
-    if (registradoPor) sesion.registradoPor = registradoPor;
+    sesion.registradoPor = req.user?.usuario || "";
 
     await sesion.save();
 
