@@ -315,6 +315,14 @@ router.post("/", async (req, res) => {
         let pagosConAbonosPendientesRevision = 0;
         if (nuevoMontoMensual && Number(nuevoMontoMensual) > 0) {
           const nuevaTarifa = Number(nuevoMontoMensual);
+          const inscripcionActiva = await Inscripcion.findOne({
+            idAlumno,
+            grupoId,
+            estatus: { $in: ["Activa", "activa", "ACTIVA"] },
+          }).session(session);
+          if (!inscripcionActiva) {
+            abortar("Solo se puede cambiar la mensualidad de una inscripción activa. Los registros históricos se conservaron sin cambios.");
+          }
           const match = pagoId.match(/-(\d{4})-(\d{2})$/);
 
           if (match) {
@@ -360,13 +368,12 @@ router.post("/", async (req, res) => {
               await pagoFut.save({ session });
             }
 
-            const inscripcion = await Inscripcion.findOne({ idAlumno, grupoId }).session(session);
-            if (inscripcion && inscripcion.montoMensualidad !== nuevaTarifa) {
-              const tarifaAnterior = inscripcion.montoMensualidad;
-              inscripcion.montoMensualidad = nuevaTarifa;
-              inscripcion.historialModificaciones =
-                inscripcion.historialModificaciones || [];
-              inscripcion.historialModificaciones.push({
+            if (inscripcionActiva.montoMensualidad !== nuevaTarifa) {
+              const tarifaAnterior = inscripcionActiva.montoMensualidad;
+              inscripcionActiva.montoMensualidad = nuevaTarifa;
+              inscripcionActiva.historialModificaciones =
+                inscripcionActiva.historialModificaciones || [];
+              inscripcionActiva.historialModificaciones.push({
                 fecha: new Date(),
                 usuario: req.user?.usuario || "admin",
                 cambios: {
@@ -377,7 +384,7 @@ router.post("/", async (req, res) => {
                   },
                 },
               });
-              await inscripcion.save({ session });
+              await inscripcionActiva.save({ session });
             }
           }
         }
