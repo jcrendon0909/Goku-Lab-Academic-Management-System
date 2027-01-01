@@ -366,6 +366,8 @@ router.get("/lista-completa", async (req, res) => {
           saldo,
           status,
           pagoId: pago.pagoId,
+          // Distingue cargos sin movimientos de cargos condonados mediante un abono de $0.
+          tieneAbonosRegistrados: abonosDelPago.length > 0,
           tipoPago: pago.tipoPago || "normal",
           // Movimientos reales que aplicaron dinero a este periodo.
           // montoAbono conserva el importe recibido; montoAplicadoPeriodo
