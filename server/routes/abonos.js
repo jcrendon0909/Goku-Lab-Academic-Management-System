@@ -152,6 +152,7 @@ async function calcularAplicacionesAbono({
   descuentoPorcentaje = 0,
   abonoIdExcluir = null,
   ignorarDescuentoPagoIds = [],
+  periodosReabrir = [],
   session = null,
 }) {
   const queryInscripcion = Inscripcion.findOne({ idAlumno, grupoId });
@@ -259,7 +260,12 @@ async function calcularAplicacionesAbono({
       calcularImporteNetoPeriodo(Number(periodo.montoPago) || montoMensual, descuentoPeriodo) * 100
     );
     const pendiente = Math.max(0, exigible - aplicadoOtros);
-    if (pendiente <= 0 || periodo.estatus === "Pagado") continue;
+    // Al editar un movimiento, sus propios periodos previamente cubiertos
+    // deben reabrirse para redistribuir el nuevo importe desde el mes original.
+    // Los periodos pagados por otros movimientos siguen protegidos.
+    if (pendiente <= 0 || (
+      periodo.estatus === "Pagado" && !periodosReabrir.includes(pagoIdPeriodo)
+    )) continue;
 
     const montoAplicado = Math.min(restante, pendiente);
     aplicaciones.push({
@@ -293,6 +299,7 @@ async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
     descuentoPorcentaje: abono.esDescuento ? Number(abono.descuentoPorcentaje) || 0 : 0,
     abonoIdExcluir: abono.abonoId,
     ignorarDescuentoPagoIds: idsAnteriores,
+    periodosReabrir: idsAnteriores,
     session,
   });
   abono.aplicaciones = resultado.aplicaciones;
