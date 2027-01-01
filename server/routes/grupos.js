@@ -5,6 +5,7 @@ import Alumno from "../models/Alumno.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Reagendacion from "../models/Reagendacion.js";
 import Profesor from "../models/Profesor.js";
+import SesionClase from "../models/SesionClase.js";
 import Curso from "../models/Curso.js";
 import { generarId } from "../utils/generarId.js";
 import { registrarCambioProfesorGrupo, obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
@@ -228,6 +229,17 @@ router.patch("/:grupoId/profesor", requireRole("admin"), async (req, res) => {
       return res.status(400).json({
         error: "Por ahora el cambio de profesor solo puede tener vigencia hoy o en una fecha pasada. La programación futura requiere un flujo de aprobación separado.",
       });
+    }
+    if (fechaEfectiva < fechaActual) {
+      const sesionesPosteriores = await SesionClase.exists({
+        idGrupo: grupoId,
+        fecha: { $gte: fechaEfectiva },
+      });
+      if (sesionesPosteriores) {
+        return res.status(409).json({
+          error: "Hay sesiones registradas después de la fecha solicitada. La reasignación retroactiva requiere revisar asistencias y nómina antes de modificarla.",
+        });
+      }
     }
 
     let nombreProfesor = "";
@@ -513,6 +525,17 @@ router.patch("/:grupoId", requireRole("admin"), async (req, res) => {
         return res.status(400).json({
           error: "Por ahora el cambio de profesor solo puede tener vigencia hoy o en una fecha pasada. La programación futura requiere un flujo de aprobación separado.",
         });
+      }
+      if (fechaEfectiva < fechaActual) {
+        const sesionesPosteriores = await SesionClase.exists({
+          idGrupo: grupo.IdGrupo || grupo.idGrupo,
+          fecha: { $gte: fechaEfectiva },
+        });
+        if (sesionesPosteriores) {
+          return res.status(409).json({
+            error: "Hay sesiones registradas después de la fecha solicitada. La reasignación retroactiva requiere revisar asistencias y nómina antes de modificarla.",
+          });
+        }
       }
       registrarCambioProfesorGrupo(grupo, {
         idProfesor: profesorDestino?.idProfesor || "",
