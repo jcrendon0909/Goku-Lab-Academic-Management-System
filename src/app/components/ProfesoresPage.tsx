@@ -343,7 +343,7 @@ export function ProfesoresPage() {
           </div>
 
           {/* Tabla */}
-          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-0 h-[60vh]">
+          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-[18rem] max-h-[calc(100vh-15rem)]">
             <div className="overflow-x-auto overflow-y-auto flex-1">
               <table className="w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
