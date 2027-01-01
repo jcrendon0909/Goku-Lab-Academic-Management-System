@@ -179,15 +179,15 @@ export function RentabilidadCursoVerano() {
                 <table className="gl-data-table gl-data-table w-full text-sm">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-4 py-2 text-left">Profesor</th>
-                      <th className="px-4 py-2 text-left">Días</th>
-                      <th className="px-4 py-2 text-left">Horas/día</th>
-                      <th className="px-4 py-2 text-left">Semanas</th>
-                      <th className="px-4 py-2 text-left">Horas programadas</th>
+                      <SortableTableHead label="Profesor" sortKey="profesor" sortState={sortAsignaciones} onSort={(key) => setSortAsignaciones((current) => nextSortState(current, key))} className="px-4 py-2 text-left" />
+                      <SortableTableHead label="Días" sortKey="dias" sortState={sortAsignaciones} onSort={(key) => setSortAsignaciones((current) => nextSortState(current, key))} className="px-4 py-2 text-left" />
+                      <SortableTableHead label="Horas/día" sortKey="horasPorDia" sortState={sortAsignaciones} onSort={(key) => setSortAsignaciones((current) => nextSortState(current, key))} className="px-4 py-2 text-left" />
+                      <SortableTableHead label="Semanas" sortKey="semanas" sortState={sortAsignaciones} onSort={(key) => setSortAsignaciones((current) => nextSortState(current, key))} className="px-4 py-2 text-left" />
+                      <SortableTableHead label="Horas programadas" sortKey="horasProgramadas" sortState={sortAsignaciones} onSort={(key) => setSortAsignaciones((current) => nextSortState(current, key))} className="px-4 py-2 text-left" />
                     </tr>
                   </thead>
                   <tbody>
-                    {data.detalle.asignaciones.map((asig, index) => (
+                    {asignacionesOrdenadas.map((asig, index) => (
                       <tr key={index} className="border-t border-gray-100">
                         <td className="px-4 py-2">{asig.profesor}</td>
                         <td className="px-4 py-2">{asig.dias.join(', ')}</td>
