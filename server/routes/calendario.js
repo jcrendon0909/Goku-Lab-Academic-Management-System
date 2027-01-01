@@ -6,7 +6,8 @@ import ClaseCancelada from "../models/ClaseCancelada.js";
 import Profesor from "../models/Profesor.js";
 import Curso from "../models/Curso.js";
 import { extraerFecha } from "../utils/parseFechas.js";
-import { parseFechaHoraMexico, horaMexico, diaSemanaMexico, fechaCalendarioMexico } from "../utils/fechasCalendario.js";
+import { parseFechaHoraMexico, parseFechaCalendario, fechaHoyCalendarioMexico, horaMexico, diaSemanaMexico, fechaCalendarioMexico } from "../utils/fechasCalendario.js";
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 
 const router = express.Router();
 
@@ -110,10 +111,11 @@ router.get("/", async (req, res) => {
     const gruposActivos = todosLosGrupos.filter(
       (grupo) => String(grupo.Estatus || "Activo").toLowerCase() === "activo"
     );
+    const fechaActual = parseFechaCalendario(fechaHoyCalendarioMexico());
     const gruposRaw = esAdmin
       ? todosLosGrupos
       : gruposActivos.filter((grupo) =>
-          String(grupo.idProfesor || grupo.IdProfesor || grupo.profesorId || "").trim() === idProfesorUsuario
+          obtenerAsignacionProfesorEnFecha(grupo, fechaActual)?.idProfesor === idProfesorUsuario
         );
     const inscripcionesRaw = await Inscripcion.find().lean();
     const reagendacionesTodas = await Reagendacion.find({ estatus: "reagendado" }).lean();
@@ -231,17 +233,19 @@ router.get("/", async (req, res) => {
         grupo.IdGrupo || grupo.idGrupo || grupo.GrupoId
       );
 
-      const idProfesorGrupo =
+      const asignacionProfesorActual = obtenerAsignacionProfesorEnFecha(grupo, fechaActual);
+      const idProfesorGrupo = asignacionProfesorActual?.idProfesor ||
         grupo.idProfesor || grupo.IdProfesor || grupo.profesorId || "";
+      const nombreProfesorGrupo = asignacionProfesorActual?.nombreProfesor || grupo.nombreProfesor || "";
 
       const nombreProfesorCompleto = obtenerNombreProfesorCompleto({
         idProfesor: idProfesorGrupo,
-        nombreProfesor: grupo.nombreProfesor,
+        nombreProfesor: nombreProfesorGrupo,
       });
 
       const profesorActivo = profesorEstaActivo({
         idProfesor: idProfesorGrupo,
-        nombreProfesor: grupo.nombreProfesor,
+        nombreProfesor: nombreProfesorGrupo,
       });
 
       const cursoActivo = cursoEstaActivo({
