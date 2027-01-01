@@ -35,6 +35,9 @@ jobs:
       - name: Run ID sequence tests
         run: node --test server/utils/idSequence.test.js
 
+      - name: Run enrollment calendar tests
+        run: node --test server/utils/inscripcionCalendario.test.js
+
       - name: Run authentication tests
         run: node --test server/middleware/auth.test.js
 
