@@ -76,23 +76,10 @@ export function PaymentRow({
 
     const vencido = !esProgramado && estaVencido(payment.fechaLimite, payment.status);
 
-    const handleEditarAbono = (mes: any) => {
-        if (!onEditarAbono) return;
-        if (!mes.abonoId && !mes.pagoId) {
-            alert('No se puede editar este abono porque no tiene un identificador');
-            return;
-        }
-        const abono = {
-            abonoId: mes.abonoId || `ABO-${mes.pagoId}`,
-            pagoId: mes.pagoId || payment.pagoId,
-            idAlumno: payment.idAlumno,
-            grupoId: payment.grupoId,
-            nombreAlumno: payment.nombreAlumno,
-            montoAbono: mes.pagado || 0,
-            fechaAbono: mes.fechaPagoReal || mes.vencimiento,
-            metodoAbono: mes.metodoAbono || mes.metodoPago || 'Efectivo',
-            notas: mes.notas || '',
-        };
+    const handleEditarAbono = (abono: any) => {
+        if (!onEditarAbono || !abono?.abonoId) return;
+        // Enviar el movimiento persistido, no construir un abono ficticio
+        // a partir del importe aplicado a una sola mensualidad.
         onEditarAbono(abono);
     };
 
@@ -197,15 +184,16 @@ export function PaymentRow({
                                             <div className="flex justify-between items-start">
                                                 <div className="font-bold text-gray-900 capitalize text-sm">{mes.nombreMes}</div>
                                                 <div className="flex items-center gap-1">
-                                                    {esPagado && onEditarAbono && (
+                                                    {mes.abonosAplicados?.map((abono: any) => (
                                                         <button
-                                                            onClick={() => handleEditarAbono(mes)}
+                                                            key={abono.abonoId}
+                                                            onClick={() => handleEditarAbono(abono)}
                                                             className="text-purple-600 hover:text-purple-800 transition-colors p-1"
-                                                            title="Editar este abono"
+                                                            title={`Editar movimiento ${abono.abonoId}: recibido ${formatearMonto(abono.montoAbono)}; aplicado aquí ${formatearMonto(abono.montoAplicadoPeriodo)}`}
                                                         >
                                                             ✏️
                                                         </button>
-                                                    )}
+                                                    ))}
                                                     {mes.pagado > 0 && onPrintReceipt && (
                                                         <button
                                                             onClick={() => onPrintReceipt(mes)}
@@ -235,6 +223,11 @@ export function PaymentRow({
                                                             💳 {mes.metodoAbono || mes.metodoPago}
                                                         </span>
                                                     )}
+                                                    {mes.abonosAplicados?.map((abono: any) => (
+                                                        <span key={abono.abonoId} className="text-[9px] text-gray-500 mt-0.5">
+                                                            {abono.abonoId}: aplicado {formatearMonto(abono.montoAplicadoPeriodo)} de {formatearMonto(abono.montoAbono)} recibido ({formatearFecha(abono.fechaAbono)})
+                                                        </span>
+                                                    ))}
                                                 </div>
                                                 <span className={esPagado ? "text-emerald-600" : "text-amber-600"}>{mes.status}</span>
                                             </div>
