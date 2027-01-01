@@ -41,6 +41,9 @@ jobs:
       - name: Run attendance validation tests
         run: node --test server/utils/asistenciaValidation.test.js
 
+      - name: Run payment summary tests
+        run: node --test server/utils/resumenCargo.test.js
+
       - name: Check server JavaScript syntax
         run: |
           node --check server/index.js
@@ -69,6 +72,7 @@ jobs:
           node --check server/utils/pagosHelper.js
           node --check server/utils/asignacionesProfesor.js
           node --check server/utils/asistenciaValidation.js
+          node --check server/utils/resumenCargo.js
           node --check server/utils/pagos.js
 
       - name: Verify archive dependency compatibility
