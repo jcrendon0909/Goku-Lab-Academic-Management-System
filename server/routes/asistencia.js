@@ -163,6 +163,75 @@ async function alumnosVigentesEnGrupo(idGrupo, fecha) {
   return inscripciones;
 }
 
+const ESTADOS_ASISTENCIA_VALIDOS = new Set([
+  'presente', 'ausente', 'justificado', 'retardo', 'reagendado', 'pendiente', 'cancelado',
+]);
+
+/**
+ * Valida que cada registro corresponda a un alumno inscrito o a una
+ * reagendación real hacia el grupo/fecha/sesión. Nunca confiar en IDs enviados
+ * por el navegador sin comprobar su relación con la sesión.
+ */
+async function validarAlumnosParaAsistencia(registros, { idGrupo, fecha, idSesion = null }) {
+  if (!Array.isArray(registros)) return 'La lista de alumnos no es válida.';
+  const vistos = new Set();
+  const regulares = [];
+  const reagendados = [];
+
+  for (const registro of registros) {
+    const idAlumno = String(registro?.idAlumno || '').trim();
+    const tipoRegistro = registro?.tipoRegistro || 'regular';
+    const estado = registro?.estado || 'ausente';
+    if (!idAlumno) return 'Todos los registros deben incluir un alumno válido.';
+    if (!['regular', 'reagendacion'].includes(tipoRegistro)) return 'Tipo de registro de asistencia inválido.';
+    if (!ESTADOS_ASISTENCIA_VALIDOS.has(estado)) return 'Estado de asistencia inválido.';
+    const llave = tipoRegistro + ':' + idAlumno;
+    if (vistos.has(llave)) return 'La lista contiene alumnos duplicados.';
+    vistos.add(llave);
+
+    if (tipoRegistro === 'regular') {
+      regulares.push(idAlumno);
+    } else {
+      const idReagendacion = String(registro.idReagendacion || '').trim();
+      if (!idReagendacion) return 'La asistencia reagendada debe incluir su identificador de reagendación.';
+      reagendados.push({ idAlumno, idReagendacion });
+    }
+  }
+
+  const fechaDia = fecha instanceof Date ? fecha : parseFechaUTC(String(fecha).slice(0, 10));
+  if (Number.isNaN(fechaDia.getTime())) return 'La fecha de asistencia no es válida.';
+  if (regulares.length) {
+    const inscripciones = await Inscripcion.find({
+      idAlumno: { $in: regulares },
+      grupoId: idGrupo,
+      $or: [
+        { estatus: 'Activa' },
+        { estatus: 'Finalizada', fechaFin: { $gte: fechaDia } },
+      ],
+    }).select('idAlumno').lean();
+    const permitidos = new Set(inscripciones.map((inscripcion) => String(inscripcion.idAlumno)));
+    if (regulares.some((idAlumno) => !permitidos.has(idAlumno))) {
+      return 'La lista incluye alumnos que no tienen una inscripción vigente en este grupo para la fecha indicada.';
+    }
+  }
+
+  for (const registro of reagendados) {
+    const reagendacion = await Reagendacion.findOne({
+      ReagendacionId: registro.idReagendacion,
+      idAlumno: registro.idAlumno,
+      idGrupoNuevo: idGrupo,
+      fechaHoraNueva: { $gte: rangoDiaMexico(fechaDia).inicio, $lt: rangoDiaMexico(fechaDia).fin },
+      estatus: 'reagendado',
+      ...(idSesion ? { idSesionDestino: idSesion } : {}),
+    }).select('ReagendacionId').lean();
+    if (!reagendacion) {
+      return 'La lista incluye una reagendación que no corresponde a este alumno, grupo, fecha o sesión.';
+    }
+  }
+
+  return null;
+}
+
 /**
  * Crea (o devuelve) la SesionClase para un grupo en una fecha.
  * Idempotente: si ya existe, la devuelve tal cual.
