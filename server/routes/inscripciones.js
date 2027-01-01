@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import { requireRole } from "../middleware/auth.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Grupo from "../models/Grupo.js";
@@ -176,9 +177,10 @@ router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
         pagosConAbonosPendientesRevision,
         inscripcionNuevaId: String(nuevaInscripcion._id),
       };
+
+      await sincronizarPagosDesdeInscripciones({ session });
     });
 
-    await sincronizarPagosDesdeInscripciones();
     cache.flushAll();
 
     res.status(200).json({
@@ -242,61 +244,65 @@ router.get("/alumno/:idAlumno", async (req, res) => {
 // POST – CREAR INSCRIPCIÓN + GENERAR PAGOS
 // ============================================================
 router.post("/", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let nuevaInscripcion;
   try {
-    const datos = req.body;
+    await session.withTransaction(async () => {
+      const datos = req.body;
 
-    if (!datos.idAlumno || !datos.grupoId) {
-      return res
-        .status(400)
-        .json({ error: "idAlumno y grupoId son requeridos" });
-    }
+      if (!datos.idAlumno || !datos.grupoId) {
+        const error = new Error("idAlumno y grupoId son requeridos");
+        error.status = 400;
+        throw error;
+      }
 
-    const grupo = await Grupo.findOne({ IdGrupo: datos.grupoId });
-    if (!grupo) {
-      return res.status(404).json({ error: "Grupo no encontrado" });
-    }
+      const grupo = await Grupo.findOne({ IdGrupo: datos.grupoId }).session(session);
+      if (!grupo) {
+        const error = new Error("Grupo no encontrado");
+        error.status = 404;
+        throw error;
+      }
 
-    const fechaInscripcion = parseFechaCalendario(datos.fechaInscripcion || fechaHoyCalendarioMexico());
-    const fechaInicioPago = parseFechaCalendario(datos.fechaInicioPago || fechaInscripcion);
-    if (!fechaInscripcion || !fechaInicioPago) {
-      return res
-        .status(400)
-        .json({ error: "Fecha de inscripción inválida" });
-    }
+      const fechaInscripcion = parseFechaCalendario(datos.fechaInscripcion || fechaHoyCalendarioMexico());
+      const fechaInicioPago = parseFechaCalendario(datos.fechaInicioPago || fechaInscripcion);
+      if (!fechaInscripcion || !fechaInicioPago) {
+        const error = new Error("Fecha de inscripción inválida");
+        error.status = 400;
+        throw error;
+      }
 
-    const nuevaInscripcion = new Inscripcion({
-      idAlumno: datos.idAlumno.trim(),
-      nombreAlumno: datos.nombreAlumno || "",
-      grupoId: datos.grupoId.trim(),
-      modalidad: datos.modalidad || "Presencial",
-      montoMensualidad:
-        datos.montoMensualidad || grupo.precioMensualidad || 0,
-      diaPago: datos.diaPago || 5,
-      fechaInicioPago,
-      comentarios: datos.comentarios || "",
-      fechaInscripcion,
-      estatus: "Activa",
+      nuevaInscripcion = new Inscripcion({
+        idAlumno: datos.idAlumno.trim(),
+        nombreAlumno: datos.nombreAlumno || "",
+        grupoId: datos.grupoId.trim(),
+        modalidad: datos.modalidad || "Presencial",
+        montoMensualidad:
+          datos.montoMensualidad || grupo.precioMensualidad || 0,
+        diaPago: datos.diaPago || 5,
+        fechaInicioPago,
+        comentarios: datos.comentarios || "",
+        fechaInscripcion,
+        estatus: "Activa",
+      });
+
+      await nuevaInscripcion.save({ session });
+      await sincronizarPagosDesdeInscripciones({ session });
     });
 
-    await nuevaInscripcion.save();
-
-    await sincronizarPagosDesdeInscripciones();
-
     cache.flushAll();
-
     res.status(201).json({
       ok: true,
-      mensaje: "Inscripción creada exitosamente",
+      mensaje: "Inscripción creada y cargos sincronizados de forma atómica.",
       inscripcion: nuevaInscripcion,
     });
   } catch (error) {
     console.error("Error POST /inscripciones:", error);
     if (error.code === 11000) {
-      return res
-        .status(409)
-        .json({ error: "El alumno ya está inscrito en este grupo" });
+      return res.status(409).json({ error: "El alumno ya está inscrito en este grupo" });
     }
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    await session.endSession();
   }
 });
 
