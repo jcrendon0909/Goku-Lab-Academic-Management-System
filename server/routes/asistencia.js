@@ -8,6 +8,7 @@ import Inscripcion from '../models/Inscripcion.js';
 import Reagendacion from '../models/Reagendacion.js';
 import ClaseCancelada from '../models/ClaseCancelada.js';
 import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
+import { validarFormatoRegistrosAsistencia } from "../utils/asistenciaValidation.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico, horaMexico, fechaCalendarioMexico, rangoDiaMexico } from '../utils/fechasCalendario.js';
 
 const router = express.Router();
@@ -163,38 +164,24 @@ async function alumnosVigentesEnGrupo(idGrupo, fecha) {
   return inscripciones;
 }
 
-const ESTADOS_ASISTENCIA_VALIDOS = new Set([
-  'presente', 'ausente', 'justificado', 'retardo', 'reagendado', 'pendiente', 'cancelado',
-]);
-
 /**
  * Valida que cada registro corresponda a un alumno inscrito o a una
  * reagendación real hacia el grupo/fecha/sesión. Nunca confiar en IDs enviados
  * por el navegador sin comprobar su relación con la sesión.
  */
 async function validarAlumnosParaAsistencia(registros, { idGrupo, fecha, idSesion = null }) {
-  if (!Array.isArray(registros)) return 'La lista de alumnos no es válida.';
-  const vistos = new Set();
+  const errorFormato = validarFormatoRegistrosAsistencia(registros);
+  if (errorFormato) return errorFormato;
   const regulares = [];
   const reagendados = [];
 
   for (const registro of registros) {
-    const idAlumno = String(registro?.idAlumno || '').trim();
-    const tipoRegistro = registro?.tipoRegistro || 'regular';
-    const estado = registro?.estado || 'ausente';
-    if (!idAlumno) return 'Todos los registros deben incluir un alumno válido.';
-    if (!['regular', 'reagendacion'].includes(tipoRegistro)) return 'Tipo de registro de asistencia inválido.';
-    if (!ESTADOS_ASISTENCIA_VALIDOS.has(estado)) return 'Estado de asistencia inválido.';
-    const llave = tipoRegistro + ':' + idAlumno;
-    if (vistos.has(llave)) return 'La lista contiene alumnos duplicados.';
-    vistos.add(llave);
-
+    const idAlumno = String(registro.idAlumno).trim();
+    const tipoRegistro = registro.tipoRegistro || 'regular';
     if (tipoRegistro === 'regular') {
       regulares.push(idAlumno);
     } else {
-      const idReagendacion = String(registro.idReagendacion || '').trim();
-      if (!idReagendacion) return 'La asistencia reagendada debe incluir su identificador de reagendación.';
-      reagendados.push({ idAlumno, idReagendacion });
+      reagendados.push({ idAlumno, idReagendacion: String(registro.idReagendacion).trim() });
     }
   }
 
