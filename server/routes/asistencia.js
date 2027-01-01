@@ -7,6 +7,7 @@ import Grupo from '../models/Grupo.js';
 import Inscripcion from '../models/Inscripcion.js';
 import Reagendacion from '../models/Reagendacion.js';
 import ClaseCancelada from '../models/ClaseCancelada.js';
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 import { fechaHoyCalendarioMexico, horaMexico, fechaCalendarioMexico, rangoDiaMexico } from '../utils/fechasCalendario.js';
 
 const router = express.Router();
@@ -74,12 +75,14 @@ function calcularHoraFin(horaInicio, duracion) {
  * Regla: inscripción con estatus 'Activa' O ('Finalizada' pero fechaFin >= fecha).
  * También excluye 'Baja' e 'Inactiva'.
  */
-async function puedeAccederGrupo(req, idGrupo) {
+async function puedeAccederGrupo(req, idGrupo, fechaReferencia = fechaHoyCalendarioMexico()) {
   if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
   const idProfesor = String(req.user?.idProfesor || "");
   if (!idProfesor) return false;
-  const grupo = await Grupo.findOne({ IdGrupo: idGrupo }).select("idProfesor").lean();
-  return Boolean(grupo && String(grupo.idProfesor || "") === idProfesor);
+  const grupo = await Grupo.findOne({ IdGrupo: idGrupo }).lean();
+  if (!grupo) return false;
+  const asignacion = obtenerAsignacionProfesorEnFecha(grupo, parseFechaCalendario(fechaReferencia));
+  return Boolean(asignacion && asignacion.idProfesor === idProfesor);
 }
 
 async function puedeAccederSesion(req, sesion) {
@@ -90,7 +93,7 @@ async function puedeAccederSesion(req, sesion) {
     String(sesion.idProfesorTitular || "") === idProfesor ||
     String(sesion.idProfesorReal || "") === idProfesor
   ) return true;
-  return puedeAccederGrupo(req, sesion.idGrupo);
+  return puedeAccederGrupo(req, sesion.idGrupo, sesion.fecha);
 }
 
 async function puedeAccederAlumno(req, idAlumno) {
@@ -127,6 +130,9 @@ async function alumnosVigentesEnGrupo(idGrupo, fecha) {
  */
 async function obtenerOCrearSesion(grupo, fechaStr) {
   const fecha = parseFechaUTC(fechaStr);
+  const asignacionProfesor = obtenerAsignacionProfesorEnFecha(grupo, fecha);
+  const idProfesorTitular = asignacionProfesor?.idProfesor || "";
+  const nombreProfesorTitular = asignacionProfesor?.nombreProfesor || "";
   const horaInicio = grupo.horaClase || '';
   const horaFin = calcularHoraFin(horaInicio, grupo.duracionClase);
 
@@ -146,10 +152,10 @@ async function obtenerOCrearSesion(grupo, fechaStr) {
     horaInicio,
     horaFin,
     duracionClase: grupo.duracionClase || '1:30 hr',
-    idProfesorTitular: grupo.idProfesor || '',
-    nombreProfesorTitular: grupo.nombreProfesor || '',
-    idProfesorReal: grupo.idProfesor || '',
-    nombreProfesorReal: grupo.nombreProfesor || '',
+    idProfesorTitular,
+    nombreProfesorTitular,
+    idProfesorReal: idProfesorTitular,
+    nombreProfesorReal: nombreProfesorTitular,
     estado: 'programada',
   });
 
@@ -347,7 +353,7 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
     // como titular o como profesor real de la sesión.
     if (String(req.user?.rol || "").toLowerCase() !== "admin") {
       for (const asistencia of asistencias) {
-        const grupoPermitido = await puedeAccederGrupo(req, asistencia.idGrupo);
+        const grupoPermitido = await puedeAccederGrupo(req, asistencia.idGrupo, asistencia.fecha);
         const fecha = parseFechaUTC(asistencia.fecha);
         const sesion = await SesionClase.findOne({
           idGrupo: asistencia.idGrupo,
@@ -513,7 +519,7 @@ router.get('/sesion', async (req, res) => {
     }).lean();
     const accesoPermitido = sesionExistente
       ? await puedeAccederSesion(req, sesionExistente)
-      : await puedeAccederGrupo(req, idGrupo);
+      : await puedeAccederGrupo(req, idGrupo, fecha);
     if (!accesoPermitido) {
       return res.status(403).json({ error: "No tienes permisos para consultar esta sesión o grupo." });
     }
