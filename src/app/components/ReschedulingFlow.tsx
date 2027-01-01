@@ -252,7 +252,7 @@ export function ReschedulingFlow() {
         </div>
 
         {/* Selectores rápidos - CON FILTRO DE GRUPOS POR ALUMNO */}
-        <div className="bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex flex-wrap items-center gap-3 flex-shrink-0">
+        <div className="gl-filter-toolbar bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex-shrink-0">
           <div className="flex-1 min-w-[150px]">
             <label className="block text-xs text-white/80 font-medium mb-1">Alumno</label>
             <select
