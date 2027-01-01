@@ -5,7 +5,6 @@ import Inscripcion from "../models/Inscripcion.js";
 import Grupo from "../models/Grupo.js";
 import Pago from "../models/Pago.js";
 import Abono from "../models/Abono.js";
-import mongoose from "mongoose";
 import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
 import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
