@@ -783,6 +783,9 @@ router.put('/sesion/:id/lista', requireRole("admin", "profesor"), async (req, re
     if (!(await puedeAccederSesion(req, sesion))) {
       return res.status(403).json({ error: "No tienes permisos para modificar esta sesión." });
     }
+    if (estadoSesion !== undefined && !['programada', 'dada', 'cancelada', 'no_asistio'].includes(estadoSesion)) {
+      return res.status(400).json({ error: 'Estado de sesión inválido.' });
+    }
 
     if (alumnos !== undefined) {
       if (!Array.isArray(alumnos)) {
