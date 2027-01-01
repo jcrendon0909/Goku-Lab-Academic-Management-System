@@ -325,3 +325,11 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - Nota operativa: dos archivos auxiliares se crearon por error en `main` y se eliminaron inmediatamente. Como Render tiene auto-deploy habilitado, la versión temporal que llegó a ejecutarse contenía únicamente esos archivos no referenciados por rutas ni lógica de producción. Las eliminaciones quedaron desplegadas correctamente: commit `5698d14b0710bc252867b3215c810174a3e47ccb`, deploy `dep-dcrt2ei5c62s73fdu2n0`, estado `live`. Se verificó que ambos archivos ya no existen en `main`.
 - No hubo cambios funcionales de backend provenientes de la auditoría en Render ni escrituras en MongoDB. El backend productivo continúa en la rama `main`; los cambios de auditoría siguen en la rama aislada y PR #5.
 
+
+
+## 17. Estado de seguridad de dependencias en producción
+
+- En el build de Render de la rama `main` (deploy de reversión `5698d14`), `npm install` reportó 28 vulnerabilidades: 4 moderadas, 20 altas y 4 críticas. El log no expuso el detalle de advisories en esa salida resumida; se conserva como hallazgo de producción pendiente de la actualización controlada.
+- La rama de auditoría contiene actualizaciones de dependencias y elimina dependencias no utilizadas; sus CI push/PR `53164973086` y `53164977517` aprobaron tanto `npm audit --audit-level=moderate` como `npm audit --omit=dev --audit-level=moderate`.
+- No se aplicaron actualizaciones de dependencias a `main` durante esta iteración. La mitigación está en PR #5 y debe llegar a producción mediante la fusión/despliegue controlados después de la copia de seguridad acordada.
+
