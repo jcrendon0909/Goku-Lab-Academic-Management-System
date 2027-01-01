@@ -133,6 +133,19 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     assert.deepEqual(cargosConDescuento.map(x => x.estatus), ["Pagado", "Pagado"]);
     assert.deepEqual(cargosConDescuento.map(x => x.descuentoAplicado), [10, 10]);
 
+    const abonoDescuentoId = cobroConDescuento.abono.abonoId;
+    const editarDescuento = await fetch(`${baseUrl}/${abonoDescuentoId}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ esDescuento: false, descuentoPorcentaje: 0 }),
+    });
+    assert.equal(editarDescuento.status, 200, await editarDescuento.text());
+    const cargosSinDescuento = await Pago.find({ idAlumno: descuento.idAlumno }).sort({ fechaInicioPago: 1 });
+    assert.deepEqual(cargosSinDescuento.map(x => x.descuentoAplicado), [0, 0]);
+    assert.deepEqual(cargosSinDescuento.map(x => x.estatus), ["Pagado", "Parcial"]);
+    const abonoSinDescuento = await Abono.findOne({ abonoId: abonoDescuentoId });
+    assert.deepEqual(abonoSinDescuento.aplicaciones.map(x => x.montoAplicado), [1500, 1200]);
+
     // Editar redistribuye el mismo movimiento; anularlo revierte todos los periodos cubiertos.
     const edicion = await preparar("EDIT");
     const cobroEditable = await postAbono(edicion, { montoAbono: 3000 });
