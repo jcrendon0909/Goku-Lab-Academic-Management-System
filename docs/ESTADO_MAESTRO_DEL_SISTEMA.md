@@ -351,3 +351,13 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - CI push run `53165519479` (run 804) y PR run `53165524771` (run 805), ambos aprobados, incluyendo la nueva prueba.
 - Preview frontend exitoso confirmado en commit `b1cb80b`: `https://86c334ad.goku-lab-academic-management-system.pages.dev` (commit `8aa0947`, despliegue exitoso). El cambio de totales es backend y no se ha desplegado a Render.
 
+
+
+## 20. Validación de salarios y datos de cuentas
+
+- Profesor: creación y edición rechazan salarios por hora/mensuales no numéricos o negativos; el modelo también impone `min: 0` para evitar que otras rutas persistan importes negativos.
+- Profesor/usuario: se rechazan nombres vacíos o de tipo incorrecto y, al crear cuentas, usuario/contraseña compuestos solo por espacios.
+- CI push run `53166024722` (run 820) y PR run `53166028839` (run 821), ambos aprobados; incluye pruebas de calendario, autenticación, historial de asignaciones, asistencia, pagos, cobranza, sintaxis, build y auditorías de dependencias.
+- Preview frontend exitoso más reciente confirmado: commit `8aa0947`, `https://86c334ad.goku-lab-academic-management-system.pages.dev`. Esta iteración de validación de salarios y cuentas es backend.
+- No se desplegó este backend a Render ni se modificó MongoDB.
+
