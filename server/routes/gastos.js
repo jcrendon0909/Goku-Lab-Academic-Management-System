@@ -52,18 +52,27 @@ router.get("/", async (req, res) => {
 // ============================================================
 router.post("/", async (req, res) => {
   try {
-    const { fecha, mes, anio, ...resto } = req.body; // ignoramos mes/anio del cliente
+    const { fecha, categoria, concepto, monto, comprobante, observaciones } = req.body || {};
     const fechaObj = parseFechaCalendario(fecha || fechaHoyCalendarioMexico());
+    const montoNumero = Number(monto);
     if (!fechaObj || isNaN(fechaObj.getTime())) {
       return res.status(400).json({ error: "Fecha inválida" });
+    }
+    if (!categoria || typeof concepto !== "string" || !concepto.trim() ||
+        monto === undefined || !Number.isFinite(montoNumero) || montoNumero < 0) {
+      return res.status(400).json({ error: "Categoría, concepto y monto válido son obligatorios." });
     }
     const derivado = mesAnioDesdeFecha(fechaObj);
 
     const nuevoGasto = new Gasto({
-      ...resto,
+      categoria,
+      concepto: concepto.trim(),
+      monto: montoNumero,
       fecha: fechaObj,
       mes: derivado.mes,
       anio: derivado.anio,
+      comprobante: String(comprobante || ""),
+      observaciones: String(observaciones || ""),
       activo: true,
       creadoPor: req.user?.usuario || "admin",
     });
@@ -81,10 +90,26 @@ router.post("/", async (req, res) => {
 router.put("/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const { fecha, mes, anio, ...resto } = req.body; // ignoramos mes/anio del cliente
+    const { fecha, categoria, concepto, monto, comprobante, observaciones } = req.body || {};
+    const update = {};
 
-    const update = { ...resto };
-    if (fecha) {
+    if (categoria !== undefined) update.categoria = categoria;
+    if (concepto !== undefined) {
+      if (typeof concepto !== "string" || !concepto.trim()) {
+        return res.status(400).json({ error: "El concepto no puede estar vacío." });
+      }
+      update.concepto = concepto.trim();
+    }
+    if (monto !== undefined) {
+      const montoNumero = Number(monto);
+      if (!Number.isFinite(montoNumero) || montoNumero < 0) {
+        return res.status(400).json({ error: "El monto debe ser un número válido y no negativo." });
+      }
+      update.monto = montoNumero;
+    }
+    if (comprobante !== undefined) update.comprobante = String(comprobante || "");
+    if (observaciones !== undefined) update.observaciones = String(observaciones || "");
+    if (fecha !== undefined) {
       const fechaObj = parseFechaCalendario(fecha);
       if (!fechaObj || isNaN(fechaObj.getTime())) {
         return res.status(400).json({ error: "Fecha inválida" });
@@ -93,6 +118,9 @@ router.put("/:id", async (req, res) => {
       update.fecha = fechaObj;
       update.mes = derivado.mes;
       update.anio = derivado.anio;
+    }
+    if (Object.keys(update).length === 0) {
+      return res.status(400).json({ error: "No se recibieron campos editables." });
     }
 
     const gastoActualizado = await Gasto.findByIdAndUpdate(id, update, {
