@@ -29,6 +29,39 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
 
+      - name: Start disposable MongoDB replica set for integration tests
+        run: |
+          docker run -d --name mongo-test -p 27017:27017 mongo:7.0 --replSet rs0 --bind_ip_all
+          node --input-type=module <<'NODE'
+          import { MongoClient } from "mongodb";
+          const client = new MongoClient("mongodb://127.0.0.1:27017/?directConnection=true", { serverSelectionTimeoutMS: 2000 });
+          let connected = false;
+          for (let attempt = 0; attempt < 30 && !connected; attempt += 1) {
+            try { await client.connect(); connected = true; }
+            catch { await new Promise(resolve => setTimeout(resolve, 1000)); }
+          }
+          if (!connected) throw new Error("MongoDB de pruebas no inició");
+          const admin = client.db("admin");
+          try {
+            await admin.command({ replSetInitiate: { _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] } });
+          } catch (error) {
+            if (error.codeName !== "AlreadyInitialized") throw error;
+          }
+          let primary = false;
+          for (let attempt = 0; attempt < 30 && !primary; attempt += 1) {
+            try { primary = (await admin.command({ hello: 1 })).isWritablePrimary === true; }
+            catch {}
+            if (!primary) await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          await client.close();
+          if (!primary) throw new Error("MongoDB de pruebas no eligió primario");
+          NODE
+
+      - name: Run advance-payment integration tests
+        run: node --test server/routes/abonos.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
       - name: Run calendar tests
         run: npm run test:fechas
 
