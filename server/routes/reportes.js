@@ -239,8 +239,10 @@ router.get("/rentabilidad-profesores", async (req, res) => {
       }
     }
 
+    // El gasto de nómina se reconoce en el mes en que se captura el pago.
+    // fecha puede reflejar el periodo trabajado y no la fecha de desembolso.
     const filtroPagosProf = {
-      fecha: { $gte: rangoCalendario.inicio, $lt: rangoCalendario.fin },
+      createdAt: { $gte: rangoCalendario.inicio, $lt: rangoCalendario.fin },
       activo: { $ne: false },
     };
 
@@ -449,9 +451,9 @@ router.get("/rentabilidad-global", async (req, res) => {
         activo: { $ne: false },
         categoria: { $ne: "Profesores" },
       }).lean(),
-      // La fecha contable es la fecha efectiva del pago. createdAt solo indica captura.
+      // Nómina por fecha de captura del movimiento, no por la fecha de trabajo seleccionada.
       PagoProfesor.find({
-        fecha: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin },
+        createdAt: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin },
         activo: { $ne: false },
       }).lean(),
       Profesor.find().lean(),
@@ -549,9 +551,9 @@ router.get("/utilidad-mensual", async (req, res) => {
         activo: { $ne: false },
         categoria: { $ne: "Profesores" },
         }).lean(),
-        // No usar createdAt: la captura tardía no cambia el mes del pago.
+        // La nómina se reconoce en el mes de captura del movimiento.
         PagoProfesor.find({
-          fecha: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin },
+          createdAt: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin },
           activo: { $ne: false },
         }).lean(),
       ]);
