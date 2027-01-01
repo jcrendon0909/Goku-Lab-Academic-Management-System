@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { 
@@ -89,6 +89,8 @@ export function PagosProfesoresPage() {
   const [cargando, setCargando] = useState(true);
   const [mostrarForm, setMostrarForm] = useState(false);
   const [editando, setEditando] = useState<PagoProfesor | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const guardandoRef = useRef(false);
 
   const [horasAsistencia, setHorasAsistencia] = useState<Record<string, number>>({});
 
@@ -266,8 +268,11 @@ export function PagosProfesoresPage() {
 
   const handleGuardar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (guardandoRef.current) return;
     if (!formIdProfesor) return toast.warning('Selecciona un profesor');
-    
+
+    guardandoRef.current = true;
+    setGuardando(true);
     try {
       const payload = {
         idProfesor: formIdProfesor,
@@ -291,13 +296,16 @@ export function PagosProfesoresPage() {
       setMostrarForm(false);
       setEditando(null);
       resetForm();
-      cargarDatos();
+      await cargarDatos();
     } catch (error: any) {
       toast.error(error.message);
+    } finally {
+      guardandoRef.current = false;
+      setGuardando(false);
     }
   };
 
-  const resetForm = () => {
+    const resetForm = () => {
     setFormIdProfesor('');
     setFormFecha('');
     setFormHoras('1');
@@ -780,15 +788,17 @@ export function PagosProfesoresPage() {
                 <button
                   type="button"
                   onClick={() => { setMostrarForm(false); setEditando(null); resetForm(); }}
+                  disabled={guardando}
                   className="px-5 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#1E293B] text-white rounded-lg text-sm font-bold transition-all shadow-md hover:bg-gray-800"
+                  disabled={guardando}
+                  className="px-6 py-2.5 bg-[#1E293B] text-white rounded-lg text-sm font-bold transition-all shadow-md hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {editando ? 'Guardar Cambios' : 'Registrar Pago'}
+                  {guardando ? 'Guardando...' : editando ? 'Guardar Cambios' : 'Registrar Pago'}
                 </button>
               </div>
             </form>
