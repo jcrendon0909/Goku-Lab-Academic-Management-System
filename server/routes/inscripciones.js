@@ -389,7 +389,7 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
         inscripcion.historialModificaciones || [];
       inscripcion.historialModificaciones.push({
         fecha: new Date(),
-        usuario: "admin",
+        usuario: req.user?.usuario || "admin",
         cambios: historial,
       });
     }
