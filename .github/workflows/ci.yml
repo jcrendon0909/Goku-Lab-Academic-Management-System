@@ -43,6 +43,9 @@ jobs:
       - name: Run authentication tests
         run: node --test server/middleware/auth.test.js
 
+      - name: Run professor assignment history tests
+        run: node --test server/utils/asignacionesProfesor.test.js
+
       - name: Check server JavaScript syntax
         run: |
           node --check server/index.js
@@ -67,6 +70,7 @@ jobs:
           node --check server/models/Asistencia.js
           node --check server/routes/asistencia.js
           node --check server/utils/pagosHelper.js
+          node --check server/utils/asignacionesProfesor.js
           node --check server/utils/pagos.js
           node -e "const { Client } = require('whatsapp-web.js'); if (typeof Client !== 'function') throw new Error('WhatsApp Client export unavailable');"
           node -e "const nodemailer = require('nodemailer'); if (typeof nodemailer.createTransport !== 'function') throw new Error('Nodemailer transport unavailable');"
