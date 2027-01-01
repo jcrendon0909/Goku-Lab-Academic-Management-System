@@ -7,8 +7,8 @@ const profesorSchema = new mongoose.Schema({
   email: { type: String, default: "" },
   fechaNacimiento: { type: Date, default: null },
   tipoPago: { type: String, enum: ['por_hora', 'fijo_mensual'], default: 'fijo_mensual' },
-  salarioPorHora: { type: Number, default: 0 },
-  salarioMensual: { type: Number, default: 0 },
+  salarioPorHora: { type: Number, default: 0, min: 0 },
+  salarioMensual: { type: Number, default: 0, min: 0 },
   estatus: { type: String, enum: ['Activo', 'Inactivo'], default: 'Activo' },
 }, { 
   timestamps: true,
