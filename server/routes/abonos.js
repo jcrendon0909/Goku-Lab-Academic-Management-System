@@ -587,6 +587,20 @@ router.put("/:abonoId", async (req, res) => {
         recalculo = await redistribuirAbonoPorPeriodos(abono, { session });
       } else if (cambios.montoAbono) {
         recalculo = await recalcularPagoDesdeAbonos(abono.pagoId, { session });
+      } else if (cambios.fechaAbono && abono.esquemaAplicacion === "periodos") {
+        // Un solo movimiento puede cubrir varios cargos: al cambiar su fecha,
+        // recalcular la fecha efectiva de pago de todos los periodos que cubre.
+        const idsAplicados = [...new Set((abono.aplicaciones || []).map(x => String(x.pagoId)))];
+        const recalculos = [];
+        for (const id of idsAplicados) {
+          recalculos.push(await recalcularPagoDesdeAbonos(id, { session }));
+        }
+        recalculo = {
+          ok: true,
+          updatedPaymentDates: true,
+          pagosRecalculados: idsAplicados,
+          recalculos,
+        };
       } else if (cambios.fechaAbono && pago?.estatus === "Pagado") {
         const abonosActivos = await Abono.find({
           pagoId: abono.pagoId,
