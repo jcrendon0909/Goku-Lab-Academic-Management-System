@@ -444,9 +444,13 @@ router.post("/", async (req, res) => {
           let mesSig = Number(match[2]) + 1;
           if (mesSig > 12) { mesSig = 1; anioSig += 1; }
           const fechaInicioFuturos = new Date(Date.UTC(anioSig, mesSig - 1, 1));
-          const pagosConAbonos = await Abono.distinct("pagoId", {
+          const abonosConAplicaciones = await Abono.find({
             idAlumno, grupoId, activo: { $ne: false },
-          }).session(session);
+          }).select("pagoId aplicaciones").session(session).lean();
+          const pagosConAbonos = [...new Set(abonosConAplicaciones.flatMap(abono => [
+            ...(abono.pagoId ? [String(abono.pagoId)] : []),
+            ...(abono.aplicaciones || []).map(aplicacion => String(aplicacion.pagoId)),
+          ]))];
           const pagosFuturos = await Pago.find({
             idAlumno, grupoId, fechaInicioPago: { $gte: fechaInicioFuturos },
             estatus: "Pendiente", activo: { $ne: false },
