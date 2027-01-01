@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { requireRole } from "../middleware/auth.js";
 import Profesor from "../models/Profesor.js";
@@ -63,6 +64,8 @@ router.get("/:id", async (req, res) => {
 // POST / - Crear un profesor (con opción de crear usuario)
 // ============================================================
 router.post("/", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let nuevoProfesor;
   try {
     const {
       nombre,
@@ -81,51 +84,62 @@ router.post("/", requireRole("admin"), async (req, res) => {
     if (!nombre || !nombre.trim()) {
       return res.status(400).json({ error: "El nombre es obligatorio" });
     }
+    if (crearUsuario && (!usuario || !password)) {
+      return res.status(400).json({ error: "Usuario y contraseña son requeridos" });
+    }
 
     const nuevoId = await generarId("profesor");
+    const usuarioNormalizado = crearUsuario
+      ? String(usuario).trim().toLowerCase()
+      : "";
+    const passwordHash = crearUsuario ? await bcrypt.hash(password, 10) : null;
 
-    const nuevoProfesor = new Profesor({
-      idProfesor: nuevoId,
-      nombre: nombre.trim(),
-      telefono: telefono || "",
-      email: email || "",
-      fechaNacimiento: fechaNacimiento || null,
-      tipoPago: tipoPago || "fijo_mensual",
-      salarioPorHora: tipoPago === "por_hora" ? (salarioPorHora || 0) : 0,
-      salarioMensual: tipoPago === "fijo_mensual" ? (salarioMensual || 0) : 0,
-      estatus: estatus || "Activo",
-    });
-
-    await nuevoProfesor.save();
-
-    if (crearUsuario) {
-      if (!usuario || !password) {
-        await Profesor.deleteOne({ idProfesor: nuevoId });
-        return res.status(400).json({ error: "Usuario y contraseña son requeridos" });
+    await session.withTransaction(async () => {
+      if (crearUsuario) {
+        const usuarioExistente = await Usuario.findOne({
+          usuario: usuarioNormalizado,
+        }).session(session);
+        if (usuarioExistente) {
+          const error = new Error("El nombre de usuario ya está en uso");
+          error.status = 409;
+          throw error;
+        }
       }
 
-      const usuarioNormalizado = String(usuario).trim().toLowerCase();
-      const usuarioExistente = await Usuario.findOne({ usuario: usuarioNormalizado });
-      if (usuarioExistente) {
-        await Profesor.deleteOne({ idProfesor: nuevoId });
-        return res.status(409).json({ error: "El nombre de usuario ya está en uso" });
-      }
-
-      const nuevoUsuario = new Usuario({
-        usuario: usuarioNormalizado,
-        password: await bcrypt.hash(password, 10),
-        nombreCompleto: nombre.trim(),
-        rol: "profesor",
+      nuevoProfesor = new Profesor({
         idProfesor: nuevoId,
-        activo: true,
+        nombre: nombre.trim(),
+        telefono: telefono || "",
+        email: email || "",
+        fechaNacimiento: fechaNacimiento || null,
+        tipoPago: tipoPago || "fijo_mensual",
+        salarioPorHora: tipoPago === "por_hora" ? (salarioPorHora || 0) : 0,
+        salarioMensual: tipoPago === "fijo_mensual" ? (salarioMensual || 0) : 0,
+        estatus: estatus || "Activo",
       });
-      await nuevoUsuario.save();
-    }
+      await nuevoProfesor.save({ session });
+
+      if (crearUsuario) {
+        const nuevoUsuario = new Usuario({
+          usuario: usuarioNormalizado,
+          password: passwordHash,
+          nombreCompleto: nombre.trim(),
+          rol: "profesor",
+          idProfesor: nuevoId,
+          activo: true,
+        });
+        await nuevoUsuario.save({ session });
+      }
+    });
 
     res.status(201).json(nuevoProfesor);
   } catch (error) {
     console.error("❌ POST /profesores:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || (error.code === 11000 ? 409 : 500)).json({
+      error: error.message,
+    });
+  } finally {
+    await session.endSession();
   }
 });
 
