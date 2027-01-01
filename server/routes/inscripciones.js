@@ -62,6 +62,16 @@ router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
         IdGrupo: nuevoGrupoId.trim(),
       }).session(session).lean();
       if (!grupoDestino) throw new Error("Grupo destino no encontrado.");
+      if (String(grupoDestino.Estatus || "Activo").toLowerCase() !== "activo") {
+        throw new Error("No se puede mover al alumno a un grupo inactivo.");
+      }
+
+      const fechaInicioOrigen = parseFechaCalendario(
+        inscripcionOrigen.fechaInicioPago || inscripcionOrigen.fechaInscripcion
+      );
+      if (fechaInicioOrigen && fechaEfectiva < fechaInicioOrigen) {
+        throw new Error("La fecha efectiva no puede ser anterior al inicio de la inscripción origen.");
+      }
 
       const existenteDestino = await Inscripcion.findOne({
         idAlumno: idAlumno.trim(),
@@ -143,8 +153,6 @@ router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
             activo: false,
             estatus: "Cancelado",
             fechaBaja: fechaRegistro,
-            notas: "Cargo futuro cancelado por cambio de grupo efectivo " +
-              fechaEfectiva.toISOString().slice(0, 10),
           },
         },
         { session }
@@ -515,8 +523,6 @@ router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
           activo: false,
           estatus: "Cancelado",
           fechaBaja: new Date(),
-          notas: "Cargo futuro cancelado por baja de inscripción efectiva " +
-            fechaEfectiva.toISOString().slice(0, 10),
         },
       }
     );
@@ -635,8 +641,6 @@ router.patch("/:idAlumno/:grupoId/finalizar", requireRole("admin"), async (req, 
           activo: false,
           estatus: "Cancelado",
           fechaBaja: new Date(),
-          notas: "Cargo futuro cancelado por finalización del curso el " +
-            fechaCorte.toISOString().slice(0, 10),
         },
       }
     );
