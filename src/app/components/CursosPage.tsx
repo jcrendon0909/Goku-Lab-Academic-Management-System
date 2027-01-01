@@ -257,7 +257,7 @@ export function CursosPage() {
                 Gestión de Cursos
               </span>
             </h1>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="gl-filter-toolbar flex-wrap items-center gap-2">
               <div className="relative">
                 <input
                   type="text"
