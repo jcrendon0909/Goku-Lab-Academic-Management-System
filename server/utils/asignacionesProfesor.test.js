@@ -21,8 +21,10 @@ test("registra el profesor anterior y abre la nueva asignación con fecha efecti
   assert.equal(grupo.idProfesor, "PRO002");
   assert.equal(grupo.historialProfesores.length, 2);
   assert.equal(grupo.historialProfesores[0].idProfesor, "PRO001");
+  assert.equal(grupo.historialProfesores[0].fechaInicioInferida, true);
   assert.equal(grupo.historialProfesores[0].fechaFin.toISOString(), "2026-06-01T00:00:00.000Z");
   assert.equal(grupo.historialProfesores[1].idProfesor, "PRO002");
+  assert.equal(grupo.historialProfesores[1].fechaInicioInferida, false);
   assert.equal(grupo.historialProfesores[1].fechaFin, null);
 });
 
