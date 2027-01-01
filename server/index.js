@@ -256,10 +256,12 @@ cron.schedule("0 8 * * *", async () => {
     }
   }
   try {
-    const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
-    const rangoHoy = rangoDiaCalendario(hoy);
+    const fechaHoy = fechaHoyCalendarioMexico();
+    const diaHoy = Number(fechaHoy.slice(8, 10));
     const pagosPendientes = await Pago.find({
-      fechaInicioPago: { $gte: rangoHoy.inicio, $lt: rangoHoy.fin },
+      // diaPago es el día de vencimiento mensual; fechaInicioPago solo marca
+      // cuándo comenzó el cargo y no debe usarse como fecha de recordatorio.
+      diaPago: diaHoy,
       activo: { $ne: false },
       estatus: { $in: ["Pendiente", "Parcial"] },
     }).lean();
@@ -298,11 +300,11 @@ cron.schedule("0 8 * * *", async () => {
       if (saldoPendiente < 0.01) continue;
       if (alumno?.telefono) {
         const mensaje =
-          "Hola " + (alumno.nombreAlumno || pago.nombreAlumno || "estudiante") + ",\\n" +
-          "Te recordamos que tienes un saldo pendiente de $" + saldoPendiente.toFixed(2) + " correspondiente a tu pago mensual.\\n" +
-          "Fecha de pago: " + fechaHoyCalendarioMexico() + ".\\n" +
-          "Realiza tu pago a través de los medios disponibles en GōkuLab.\\n" +
-          "¡Gracias por confiar en nosotros!\\n- GōkuLab";
+          "Hola " + (alumno.nombreAlumno || pago.nombreAlumno || "estudiante") + ",\n" +
+          "Te recordamos que tienes un saldo pendiente de $" + saldoPendiente.toFixed(2) + " correspondiente a tu pago mensual.\n" +
+          "Fecha de vencimiento: día " + pago.diaPago + " de cada mes.\n" +
+          "Realiza tu pago a través de los medios disponibles en GōkuLab.\n" +
+          "¡Gracias por confiar en nosotros!\n- GōkuLab";
         try {
           await sendWhatsAppMessage(alumno.telefono, mensaje);
           console.log("📩 Recordatorio enviado a " + alumno.nombreAlumno + " (" + alumno.telefono + ")");
