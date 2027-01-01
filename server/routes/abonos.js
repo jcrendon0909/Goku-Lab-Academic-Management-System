@@ -47,6 +47,7 @@ async function recalcularPagoDesdeAbonos(
   if (session) abonosQuery.session(session);
   const abonos = await abonosQuery;
   const tieneAbonos = abonos.length > 0;
+  const abonosDelCargo = abonos.filter(abono => String(abono.pagoId) === String(pagoId));
   const totalAbonado = abonos.reduce((s, a) => {
     if (a.esquemaAplicacion === "periodos") {
       return s + (a.aplicaciones || []).filter(x => String(x.pagoId) === String(pagoId))
@@ -59,19 +60,20 @@ async function recalcularPagoDesdeAbonos(
   // Pagado, conservar su estado y fecha históricos; no convertirlo en Parcial.
   const soloMarcadoresCeroHistoricos =
     tieneAbonos &&
-    abonos.every((abono) => (Number(abono.montoAbono) || 0) === 0 && !abono.esDescuento) &&
+    abonosDelCargo.length > 0 &&
+    abonosDelCargo.every((abono) => (Number(abono.montoAbono) || 0) === 0 && !abono.esDescuento) &&
     pago.estatus === "Pagado" &&
     Boolean(pago.fechaPago);
   const condonacionCeroHistorica =
     tieneAbonos &&
     pago.estatus === "Pagado" &&
     Boolean(pago.fechaPago) &&
-    abonos.some((abono) =>
+    abonosDelCargo.some((abono) =>
       (Number(abono.montoAbono) || 0) === 0 &&
       !abono.esDescuento &&
       /mes sin pago|abonado en \$0/i.test(String(abono.notas || ""))
     );
-  const condonacionExplicitaTotal = abonos.some((abono) =>
+  const condonacionExplicitaTotal = abonosDelCargo.some((abono) =>
     abono.esDescuento && Number(abono.descuentoPorcentaje) >= 100
   );
   const preservarDescuentoHistorico =
@@ -84,7 +86,7 @@ async function recalcularPagoDesdeAbonos(
     soloMarcadoresCeroHistoricos || condonacionCeroHistorica || preservarDescuentoHistorico;
   const descuentoAplicado = preservarEstadoHistorico
     ? Number(pago.descuentoAplicado) || 0
-    : abonos.reduce(
+    : abonosDelCargo.reduce(
     (maximo, abono) => {
       if (!abono.esDescuento) return maximo;
       const porcentaje = Math.min(
