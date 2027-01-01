@@ -4,6 +4,7 @@ import express from "express";
 import mongoose from "mongoose";
 import { once } from "node:events";
 import abonosRoutes from "./abonos.js";
+import pagosRoutes from "./pagos.js";
 import Pago from "../models/Pago.js";
 import Abono from "../models/Abono.js";
 import Inscripcion from "../models/Inscripcion.js";
@@ -22,6 +23,7 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     next();
   });
   app.use("/abonos", abonosRoutes);
+  app.use("/pagos", pagosRoutes);
 
   const server = app.listen(0);
   await once(server, "listening");
@@ -101,6 +103,22 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     const movimientoDosMeses = await Abono.find({ idAlumno: dosMeses.idAlumno });
     assert.equal(movimientoDosMeses.length, 1);
     assert.equal(movimientoDosMeses[0].montoAbono, 3000);
+
+    // La cobranza reconoce el movimiento una sola vez en enero y no lo duplica en febrero.
+    let consulta = await fetch(`http://127.0.0.1:${server.address().port}/pagos/lista-completa?mes=2&anio=2027&vista=registro`);
+    assert.equal(consulta.status, 200);
+    let consultaFebrero = await consulta.json();
+    const alumnoFebrero = consultaFebrero.data.find(x => x.idAlumno === dosMeses.idAlumno);
+    assert.ok(alumnoFebrero, "El alumno con mensualidades cubiertas debe aparecer en el registro");
+    const periodoFebrero = alumnoFebrero.periodosMensuales.find(x => x.pagoId.endsWith("-2027-02"));
+    assert.equal(periodoFebrero.status, "Pagado");
+    assert.equal(periodoFebrero.saldo, 0);
+    assert.equal(consultaFebrero.totales.totalRecolectado, 0);
+
+    consulta = await fetch(`http://127.0.0.1:${server.address().port}/pagos/lista-completa?mes=1&anio=2027&vista=registro`);
+    assert.equal(consulta.status, 200);
+    const consultaEnero = await consulta.json();
+    assert.equal(consultaEnero.totales.totalRecolectado, 3000);
 
     // El 10% se aplica a cada mensualidad: $2,700 cubren dos cargos netos de $1,350.
     const descuento = await preparar("DESC");
