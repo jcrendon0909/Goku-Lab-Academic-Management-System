@@ -28,6 +28,17 @@ export function parseFechaCalendario(valor) {
   return new Date(Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth(), fecha.getUTCDate()));
 }
 
+/** Ajusta el día de vencimiento conservando año y mes; recorta al último día del mes. */
+export function fechaCalendarioConDia(valor, dia) {
+  const fecha = parseFechaCalendario(valor);
+  const diaNumero = Number(dia);
+  if (!fecha || !Number.isInteger(diaNumero) || diaNumero < 1 || diaNumero > 31) return null;
+  const anio = fecha.getUTCFullYear();
+  const mes = fecha.getUTCMonth();
+  const ultimoDia = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(anio, mes, Math.min(diaNumero, ultimoDia)));
+}
+
 /** Rango mensual [inicio, fin) para fechas civiles almacenadas en UTC. */
 export function rangoMesCalendario(anio, mes) {
   return {
