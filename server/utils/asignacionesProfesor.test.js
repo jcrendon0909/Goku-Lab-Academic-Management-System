@@ -74,3 +74,24 @@ test("rechaza una fecha efectiva anterior al inicio de la asignación vigente", 
     fechaEfectiva: new Date("2026-05-31T00:00:00.000Z"),
   }), /posterior al inicio/);
 });
+
+test("resuelve al profesor que estaba asignado en la fecha de la clase", async () => {
+  const { obtenerAsignacionProfesorEnFecha } = await import("./asignacionesProfesor.js");
+  const grupo = {
+    idProfesor: "PRO002",
+    nombreProfesor: "Profesor nuevo",
+    historialProfesores: [
+      { idProfesor: "PRO001", nombreProfesor: "Profesor anterior", fechaInicio: new Date("2026-01-01T00:00:00.000Z"), fechaFin: new Date("2026-06-01T00:00:00.000Z") },
+      { idProfesor: "PRO002", nombreProfesor: "Profesor nuevo", fechaInicio: new Date("2026-06-01T00:00:00.000Z"), fechaFin: null },
+    ],
+  };
+
+  assert.equal(
+    obtenerAsignacionProfesorEnFecha(grupo, new Date("2026-05-31T00:00:00.000Z")).idProfesor,
+    "PRO001"
+  );
+  assert.equal(
+    obtenerAsignacionProfesorEnFecha(grupo, new Date("2026-06-01T00:00:00.000Z")).idProfesor,
+    "PRO002"
+  );
+});
