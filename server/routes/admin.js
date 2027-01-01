@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import Inscripcion from "../models/Inscripcion.js";
 import Pago from "../models/Pago.js";
 import Abono from "../models/Abono.js";
@@ -36,8 +37,8 @@ function fechaPagoConDia(fechaOriginal, dia) {
   return new Date(Date.UTC(anio, mes, Math.min(dia, ultimoDia)));
 }
 
-async function actualizarInscripcion(id, payload, usuario = "admin") {
-  const inscripcion = await Inscripcion.findById(id);
+async function actualizarInscripcionEnSesion(id, payload, usuario = "admin", session) {
+  const inscripcion = await Inscripcion.findById(id).session(session);
   if (!inscripcion) throw new Error("Inscripción no encontrada.");
 
   const cambios = {};
@@ -71,7 +72,7 @@ async function actualizarInscripcion(id, payload, usuario = "admin") {
       const cargosExistentes = await Pago.countDocuments({
         idAlumno: inscripcion.idAlumno,
         grupoId: inscripcion.grupoId,
-      });
+      }).session(session);
       if (cargosExistentes > 0) {
         throw new Error(
           "No se puede cambiar la fecha de inicio porque ya existen cargos asociados. " +
@@ -128,7 +129,7 @@ async function actualizarInscripcion(id, payload, usuario = "admin") {
     idAlumno: inscripcion.idAlumno,
     grupoId: inscripcion.grupoId,
     activo: { $ne: false },
-  });
+  }).session(session);
   const pagosFuturos = await Pago.find({
     idAlumno: inscripcion.idAlumno,
     grupoId: inscripcion.grupoId,
@@ -136,7 +137,7 @@ async function actualizarInscripcion(id, payload, usuario = "admin") {
     estatus: "Pendiente",
     fechaInicioPago: { $gt: hoy },
     pagoId: { $nin: pagosConAbonos },
-  });
+  }).session(session);
 
   let cargosFuturosActualizados = 0;
   for (const pago of pagosFuturos) {
@@ -151,7 +152,7 @@ async function actualizarInscripcion(id, payload, usuario = "admin") {
       modificado = true;
     }
     if (modificado) {
-      await pago.save();
+      await pago.save({ session });
       cargosFuturosActualizados++;
     }
   }
@@ -162,11 +163,10 @@ async function actualizarInscripcion(id, payload, usuario = "admin") {
     usuario,
     cambios,
   });
-  await inscripcion.save();
+  await inscripcion.save({ session });
   if (cambiosAplicados.fechaInicioPago !== undefined) {
-    await sincronizarPagosDesdeInscripciones();
+    await sincronizarPagosDesdeInscripciones({ session });
   }
-  cache.flushAll();
 
   return {
     ok: true,
@@ -176,6 +176,20 @@ async function actualizarInscripcion(id, payload, usuario = "admin") {
     cambios: Object.keys(cambios),
     data: inscripcion,
   };
+}
+
+async function actualizarInscripcion(id, payload, usuario = "admin") {
+  const session = await mongoose.startSession();
+  let resultado;
+  try {
+    await session.withTransaction(async () => {
+      resultado = await actualizarInscripcionEnSesion(id, payload, usuario, session);
+    });
+  } finally {
+    await session.endSession();
+  }
+  cache.flushAll();
+  return resultado;
 }
 
 // GET /admin/inscripciones — listado paginado con filtros.
