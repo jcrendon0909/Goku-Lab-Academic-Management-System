@@ -115,9 +115,13 @@ router.patch("/:id", async (req, res) => {
 router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const inscripciones = await InscripcionVerano.find({ idCursoVerano: id });
-    if (inscripciones.length > 0) {
-      return res.status(400).json({ error: "No se puede eliminar un curso con alumnos inscritos" });
+    const inscripciones = await InscripcionVerano.countDocuments({ idCursoVerano: id });
+    if (inscripciones > 0) {
+      return res.status(409).json({ error: "No se puede eliminar un curso con alumnos inscritos." });
+    }
+    const asignaciones = await AsignacionProfesorVerano.countDocuments({ idCursoVerano: id });
+    if (asignaciones > 0) {
+      return res.status(409).json({ error: "No se puede eliminar un curso que conserva asignaciones de profesores. Elimina o cierra primero esas asignaciones." });
     }
     const curso = await CursoVerano.findOneAndDelete({ idCursoVerano: id });
     if (!curso) {
@@ -177,10 +181,19 @@ router.put("/asignaciones/:id", async (req, res) => {
 router.delete("/asignaciones/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const asignacion = await AsignacionProfesorVerano.findByIdAndDelete(id);
+    const asignacion = await AsignacionProfesorVerano.findById(id);
     if (!asignacion) {
       return res.status(404).json({ error: "Asignación no encontrada" });
     }
+    const inscripciones = await InscripcionVerano.countDocuments({
+      idCursoVerano: asignacion.idCursoVerano,
+    });
+    if (inscripciones > 0) {
+      return res.status(409).json({
+        error: "No se puede eliminar una asignación de profesor mientras existan inscripciones asociadas al curso.",
+      });
+    }
+    await asignacion.deleteOne();
     res.json({ ok: true, mensaje: "Asignación eliminada" });
   } catch (error) {
     console.error("❌ DELETE /cursosVerano/asignaciones/:id:", error);
