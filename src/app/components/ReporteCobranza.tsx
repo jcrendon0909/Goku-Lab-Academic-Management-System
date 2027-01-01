@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
-import { fechaCalendarioDesdeInstant, formatearFechaDisplay } from '../../utils/fechas';
+import { fechaCalendarioDesdeInstant, formatearFechaDisplay, fechaHoyMexico } from '../../utils/fechas';
 
 interface Abono {
   abonoId?: string;
