@@ -114,6 +114,10 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     const periodoFebrero = alumnoFebrero.periodosMensuales.find(x => x.pagoId.endsWith("-2027-02"));
     assert.equal(periodoFebrero.status, "Pagado");
     assert.equal(periodoFebrero.saldo, 0);
+    assert.equal(periodoFebrero.abonosAplicados.length, 1,
+      "el abono debe aparecer en el detalle del periodo que cubre");
+    assert.equal(alumnoFebrero.movimientosAbono.length, 1,
+      "el movimiento recibido debe aparecer una sola vez en el historial");
     assert.equal(consultaFebrero.totales.totalRecolectado, 0);
 
     consulta = await fetch(`http://127.0.0.1:${server.address().port}/pagos/lista-completa?mes=1&anio=2027&vista=registro`);
