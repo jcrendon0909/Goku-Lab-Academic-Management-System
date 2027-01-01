@@ -3,6 +3,8 @@ import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { fechaCalendarioDesdeInstant, formatearFechaDisplay, fechaHoyMexico } from '../../utils/fechas';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
+import { SortableTableHead } from './ui/SortableTableHead';
 
 interface Abono {
   abonoId?: string;
@@ -31,7 +33,7 @@ export function ReporteCobranza() {
   const [totalGeneral, setTotalGeneral] = useState(0);
 
   const [filtroAlumno, setFiltroAlumno] = useState('');
-  const [ordenConfig, setOrdenConfig] = useState<{ key: keyof Abono; direccion: 'asc' | 'desc' } | null>(null);
+  const [ordenConfig, setOrdenConfig] = useState<SortState | null>(null);
 
   // Estado para edición
   const [editandoAbono, setEditandoAbono] = useState<Abono | null>(null);
@@ -83,32 +85,10 @@ export function ReporteCobranza() {
     return abonos.filter(a => a.estudiante.toLowerCase().includes(busqueda));
   }, [abonos, filtroAlumno]);
 
-  const abonosOrdenados = useMemo(() => {
-    if (!ordenConfig) return abonosFiltrados;
-    const { key, direccion } = ordenConfig;
-    const sorted = [...abonosFiltrados];
-    sorted.sort((a, b) => {
-      let aVal: any = a[key as keyof Abono];
-      let bVal: any = b[key as keyof Abono];
-      if (aVal === undefined || aVal === null) aVal = '';
-      if (bVal === undefined || bVal === null) bVal = '';
-      if (typeof aVal === 'string') aVal = aVal.toLowerCase();
-      if (typeof bVal === 'string') bVal = bVal.toLowerCase();
-      if (aVal < bVal) return direccion === 'asc' ? -1 : 1;
-      if (aVal > bVal) return direccion === 'asc' ? 1 : -1;
-      return 0;
-    });
-    return sorted;
-  }, [abonosFiltrados, ordenConfig]);
-
-  const handleSort = (key: keyof Abono) => {
-    setOrdenConfig(prev => {
-      if (prev?.key === key) {
-        return { key, direccion: prev.direccion === 'asc' ? 'desc' : 'asc' };
-      }
-      return { key, direccion: 'asc' };
-    });
-  };
+  const abonosOrdenados = useMemo(
+    () => sortRows(abonosFiltrados, ordenConfig),
+    [abonosFiltrados, ordenConfig]
+  );
 
   const exportarCsv = () => {
     const data = abonosOrdenados.map(a => ({
@@ -282,11 +262,6 @@ export function ReporteCobranza() {
 
   const decorativeVideos: { src: string; position: any }[] = [];
 
-  const getSortIcon = (key: keyof Abono) => {
-    if (ordenConfig?.key !== key) return '⇅';
-    return ordenConfig.direccion === 'asc' ? '↑' : '↓';
-  };
-
   return (
     <>
       <BackgroundVideo
@@ -405,54 +380,15 @@ export function ReporteCobranza() {
               <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#26AAA3] to-[#67A934] text-white">
-                    <th
-                      className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('fecha')}
-                    >
-                      Fecha {getSortIcon('fecha')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[120px] cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('estudiante')}
-                    >
-                      Estudiante {getSortIcon('estudiante')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-right text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('monto')}
-                    >
-                      Monto {getSortIcon('monto')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('metodoPago')}
-                    >
-                      Método {getSortIcon('metodoPago')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('concepto')}
-                    >
-                      Concepto {getSortIcon('concepto')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('factura')}
-                    >
-                      Factura {getSortIcon('factura')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('recibidoPor')}
-                    >
-                      Recibido por {getSortIcon('recibidoPor')}
-                    </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[150px] cursor-pointer hover:bg-white/10" onClick={() => handleSort('observaciones')}>
-                      Observaciones {getSortIcon('observaciones')}
-                    </th>
-                    <th className="px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap">
-                      Acciones
-                    </th>
+                    <SortableTableHead label="Fecha" sortKey="fecha" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Estudiante" sortKey="estudiante" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[120px]" />
+                    <SortableTableHead label="Monto" sortKey="monto" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} align="right" className="px-4 py-2.5 text-right text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Método" sortKey="metodoPago" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Concepto" sortKey="concepto" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Factura" sortKey="factura" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} align="center" className="px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Recibido por" sortKey="recibidoPor" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Observaciones" sortKey="observaciones" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[150px]" />
+                    <th className="px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white/50 divide-y divide-gray-200">
