@@ -226,8 +226,8 @@ export function EditorInscripciones() {
 
         {/* Tabla editable */}
         <div className="bg-white/20 backdrop-blur-md rounded-2xl overflow-hidden border border-white/20 shadow-xl flex-1 flex flex-col min-h-0">
-          <div className="overflow-x-auto overflow-y-auto flex-1">
-            <table className="w-full table-auto divide-y divide-white/10 text-sm">
+          <div className="gl-table-scroll  overflow-y-auto flex-1">
+            <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900">
                   <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Alumno / Grupo</th>
