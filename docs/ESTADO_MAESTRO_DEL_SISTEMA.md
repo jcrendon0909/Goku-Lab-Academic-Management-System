@@ -333,3 +333,12 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - La rama de auditoría contiene actualizaciones de dependencias y elimina dependencias no utilizadas; sus CI push/PR `53164973086` y `53164977517` aprobaron tanto `npm audit --audit-level=moderate` como `npm audit --omit=dev --audit-level=moderate`.
 - No se aplicaron actualizaciones de dependencias a `main` durante esta iteración. La mitigación está en PR #5 y debe llegar a producción mediante la fusión/despliegue controlados después de la copia de seguridad acordada.
 
+
+
+## 18. Protección de tarifa futura al registrar descuentos
+
+- El importe neto después de descuento se usa para calcular el saldo y el abono sugerido, pero al activar el cambio de tarifa mensual futura el formulario conserva como valor inicial la tarifa original (`montoOriginal`). Así, un descuento puntual no reduce silenciosamente la mensualidad de los meses siguientes.
+- La pantalla de pagos pasa ambos importes al modal: neto exigible y original de tarifa.
+- CI push run `53165181376` (run 793) y PR run `53165186848` (run 794), ambos aprobados, con pruebas, sintaxis, build y auditorías de dependencias.
+- Preview Cloudflare exitoso confirmado para el cambio visual en commit `67bcefb`: `https://0814948d.goku-lab-academic-management-system.pages.dev`. El commit posterior `7dfa8d2` ajusta la inicialización del modal; CI lo validó, pero no se ha confirmado todavía un preview Cloudflare específico para ese commit.
+
