@@ -280,6 +280,9 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - Consistencia de alumno: el cambio de nombre y la propagación a inscripciones, cargos y abonos ahora se ejecutan en una transacción única.
 - Profesores: la validación de grupos activos en baja/cambio de estatus ahora consulta dentro de la misma sesión transaccional.
 - Entorno local: `src/services/api.ts` prioriza el backend local o `VITE_API_URL` durante desarrollo y no permite que el `config.json` productivo desvíe por defecto una sesión local a producción.
-- Preview Cloudflare: último despliegue exitoso confirmado para el frontend en el commit `79b658f`, URL `https://02f62874.goku-lab-academic-management-system.pages.dev`. El commit funcional posterior `03fb7df` incluye ajustes backend; no se ha desplegado a Render.
+- Preview Cloudflare: despliegue exitoso confirmado para el head `a0bda98`, URL `https://27932f64.goku-lab-academic-management-system.pages.dev`; alias de rama `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. El backend sigue sin desplegarse a Render.
 - PR #5 sigue abierta y en borrador. No se han modificado documentos de MongoDB ni desplegado el backend.
 
+
+
+- Confirmación posterior: Cloudflare Pages terminó correctamente el despliegue del head documental `a0bda98` en `https://27932f64.goku-lab-academic-management-system.pages.dev`.
