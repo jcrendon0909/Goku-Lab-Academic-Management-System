@@ -223,6 +223,12 @@ router.patch("/:grupoId/profesor", requireRole("admin"), async (req, res) => {
     if (!fechaEfectiva) {
       return res.status(400).json({ error: "La fecha efectiva de asignación es inválida." });
     }
+    const fechaActual = parseFechaCalendario(fechaHoyCalendarioMexico());
+    if (fechaEfectiva > fechaActual) {
+      return res.status(400).json({
+        error: "Por ahora el cambio de profesor solo puede tener vigencia hoy o en una fecha pasada. La programación futura requiere un flujo de aprobación separado.",
+      });
+    }
 
     let nombreProfesor = "";
     if (idProfesor) {
@@ -247,7 +253,7 @@ router.patch("/:grupoId/profesor", requireRole("admin"), async (req, res) => {
       idProfesor,
       nombreProfesor,
       fechaEfectiva,
-      fechaActual: parseFechaCalendario(fechaHoyCalendarioMexico()),
+      fechaActual,
       usuario: req.user?.usuario || "admin",
     });
     await grupo.save();
@@ -501,6 +507,12 @@ router.patch("/:grupoId", requireRole("admin"), async (req, res) => {
       );
       if (!fechaEfectiva) {
         return res.status(400).json({ error: "La fecha efectiva de asignación es inválida." });
+      }
+      const fechaActual = parseFechaCalendario(fechaHoyCalendarioMexico());
+      if (fechaEfectiva > fechaActual) {
+        return res.status(400).json({
+          error: "Por ahora el cambio de profesor solo puede tener vigencia hoy o en una fecha pasada. La programación futura requiere un flujo de aprobación separado.",
+        });
       }
       registrarCambioProfesorGrupo(grupo, {
         idProfesor: profesorDestino?.idProfesor || "",
