@@ -269,3 +269,17 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - CI del head documental: run `53161691135` (run 699), aprobado.
 - Cloudflare Pages: preview desplegado para el código funcional `68ef3ac` en `https://c9009e73.goku-lab-academic-management-system.pages.dev`; el head documental `31a61cc` aún no tiene un despliegue independiente confirmado.
 - PR #5 continúa abierta y en borrador; Render backend y MongoDB permanecen sin cambios.
+
+
+## 13. Integridad adicional de fechas, vencimientos y operaciones atómicas
+
+- Último commit funcional al corte: `03fb7df32433faea89c64f98efe49d289d05f715`.
+- CI de push y pull request: runs `53162520433` y `53162525791` (ejecuciones 725 y 726), ambos completados con éxito. Pasaron pruebas de fechas, autenticación, historial de asignaciones, sintaxis backend, build frontend y auditorías de dependencias.
+- Fechas: `parseFechaHoraMexico` ahora rechaza fechas y horas locales imposibles y valida fechas ISO con offset; se añadieron pruebas de regresión.
+- Vencimientos: se centralizó `fechaCalendarioConDia`, que ajusta al último día válido del mes. La edición de día en `/pagos/actualizar-dia/:id` ahora actualiza también `fechaInicioPago` y solo permite cargos pendientes, activos y sin abonos; no altera movimientos pagados, parciales o cancelados.
+- Consistencia de alumno: el cambio de nombre y la propagación a inscripciones, cargos y abonos ahora se ejecutan en una transacción única.
+- Profesores: la validación de grupos activos en baja/cambio de estatus ahora consulta dentro de la misma sesión transaccional.
+- Entorno local: `src/services/api.ts` prioriza el backend local o `VITE_API_URL` durante desarrollo y no permite que el `config.json` productivo desvíe por defecto una sesión local a producción.
+- Preview Cloudflare: último despliegue exitoso confirmado para el frontend en el commit `79b658f`, URL `https://02f62874.goku-lab-academic-management-system.pages.dev`. El commit funcional posterior `03fb7df` incluye ajustes backend; no se ha desplegado a Render.
+- PR #5 sigue abierta y en borrador. No se han modificado documentos de MongoDB ni desplegado el backend.
+
