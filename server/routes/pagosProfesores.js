@@ -54,21 +54,33 @@ router.post('/', async (req, res) => {
   try {
     const { idProfesor, fecha, horasTrabajadas, metodoPago, observaciones } = req.body;
 
+    const horas = Number(horasTrabajadas ?? 0);
+    if (!Number.isFinite(horas) || horas < 0) {
+      return res.status(400).json({ error: 'Las horas/semanas registradas deben ser un número válido y no negativo.' });
+    }
+    const fechaPago = parseFechaCalendario(fecha || fechaHoyCalendarioMexico());
+    if (!fechaPago || Number.isNaN(fechaPago.getTime())) {
+      return res.status(400).json({ error: 'La fecha del pago no es válida.' });
+    }
+
     const profesor = await Profesor.findOne({ idProfesor }).lean();
     if (!profesor) {
       return res.status(404).json({ error: 'Profesor no encontrado' });
     }
 
+    const tipoPago = profesor.tipoPago || 'fijo_mensual';
     let montoCalculado = 0;
-    let tipoPago = profesor.tipoPago || 'fijo_mensual';
 
     if (tipoPago === 'por_hora') {
       const salarioPorHora = Number(profesor.salarioPorHora) || 0;
-      montoCalculado = (Number(horasTrabajadas) || 0) * salarioPorHora;
+      montoCalculado = horas * salarioPorHora;
     } else {
       const salarioMensual = Number(profesor.salarioMensual) || 0;
-      const semanas = Number(horasTrabajadas) || 1;
+      const semanas = horas || 1;
       montoCalculado = (salarioMensual / 4) * semanas;
+    }
+    if (!Number.isFinite(montoCalculado) || montoCalculado < 0) {
+      return res.status(400).json({ error: 'No se pudo calcular un monto de pago válido.' });
     }
 
     const nuevoPago = new PagoProfesor({
@@ -77,8 +89,8 @@ router.post('/', async (req, res) => {
       tipoPago,
       salarioPorHora: profesor.salarioPorHora || 0,
       salarioMensual: profesor.salarioMensual || 0,
-      fecha: parseFechaCalendario(fecha),
-      horasTrabajadas: Number(horasTrabajadas) || 0,
+      fecha: fechaPago,
+      horasTrabajadas: horas,
       montoCalculado,
       metodoPago: metodoPago || 'Efectivo',
       observaciones: observaciones || '',
@@ -106,17 +118,29 @@ router.patch('/:id', async (req, res) => {
 
     let montoCalculado = pago.montoCalculado;
     if (horasTrabajadas !== undefined) {
-      const horas = Number(horasTrabajadas) || 0;
+      const horas = Number(horasTrabajadas);
+      if (!Number.isFinite(horas) || horas < 0) {
+        return res.status(400).json({ error: 'Las horas/semanas registradas deben ser un número válido y no negativo.' });
+      }
       if (pago.tipoPago === 'por_hora') {
         montoCalculado = horas * (pago.salarioPorHora || 0);
       } else {
         const semanas = horas || 1;
         montoCalculado = (pago.salarioMensual / 4) * semanas;
       }
+      if (!Number.isFinite(montoCalculado) || montoCalculado < 0) {
+        return res.status(400).json({ error: 'No se pudo calcular un monto de pago válido.' });
+      }
+      pago.horasTrabajadas = horas;
     }
 
-    if (fecha !== undefined) pago.fecha = parseFechaCalendario(fecha);
-    if (horasTrabajadas !== undefined) pago.horasTrabajadas = Number(horasTrabajadas) || 0;
+    if (fecha !== undefined) {
+      const fechaPago = parseFechaCalendario(fecha);
+      if (!fechaPago || Number.isNaN(fechaPago.getTime())) {
+        return res.status(400).json({ error: 'La fecha del pago no es válida.' });
+      }
+      pago.fecha = fechaPago;
+    }
     pago.montoCalculado = montoCalculado;
     if (metodoPago) pago.metodoPago = metodoPago;
     if (observaciones !== undefined) pago.observaciones = observaciones;
