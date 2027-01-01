@@ -148,50 +148,71 @@ router.get("/:idAlumno", async (req, res) => {
 
 // PATCH /:idAlumno - Actualizar alumno (incluye nombre y cascada)
 router.patch("/:idAlumno", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let alumnoActualizado;
   try {
-    const { idAlumno } = req.params;
-    const { nombreAlumno, telefono, tutor, observaciones, estatus } = req.body;
-    const alumnoActual = await Alumno.findOne({ idAlumno });
-    if (!alumnoActual) return res.status(404).json({ error: "Alumno no encontrado" });
-    if (estatus !== undefined && estatus !== alumnoActual.estatus) {
-      return res.status(400).json({
-        error: "El estatus se cambia mediante las acciones Desactivar o Activar para conservar el historial.",
-      });
-    }
+    await session.withTransaction(async () => {
+      const { idAlumno } = req.params;
+      const { nombreAlumno, telefono, tutor, observaciones, estatus } = req.body;
+      const alumnoActual = await Alumno.findOne({ idAlumno }).session(session);
+      if (!alumnoActual) {
+        const error = new Error("Alumno no encontrado");
+        error.status = 404;
+        throw error;
+      }
+      if (estatus !== undefined && estatus !== alumnoActual.estatus) {
+        const error = new Error("El estatus se cambia mediante las acciones Desactivar o Activar para conservar el historial.");
+        error.status = 400;
+        throw error;
+      }
+      if (nombreAlumno !== undefined && (typeof nombreAlumno !== "string" || !nombreAlumno.trim())) {
+        const error = new Error("El nombre del alumno no es válido.");
+        error.status = 400;
+        throw error;
+      }
 
-    const updateData = {};
-    if (nombreAlumno !== undefined) updateData.nombreAlumno = nombreAlumno.trim();
-    if (telefono !== undefined) updateData.telefono = telefono;
-    if (tutor !== undefined) updateData.tutor = tutor;
-    if (observaciones !== undefined) updateData.observaciones = observaciones;
-    if (estatus !== undefined) updateData.estatus = estatus;
+      const updateData = {};
+      if (nombreAlumno !== undefined) updateData.nombreAlumno = nombreAlumno.trim();
+      if (telefono !== undefined) updateData.telefono = telefono;
+      if (tutor !== undefined) updateData.tutor = tutor;
+      if (observaciones !== undefined) updateData.observaciones = observaciones;
 
-    const alumno = await Alumno.findOneAndUpdate(
-      { idAlumno },
-      { $set: updateData },
-      { new: true }
-    );
-    if (!alumno) return res.status(404).json({ error: "Alumno no encontrado" });
-
-    if (nombreAlumno !== undefined) {
-      await Inscripcion.updateMany(
+      alumnoActualizado = await Alumno.findOneAndUpdate(
         { idAlumno },
-        { $set: { nombreAlumno: nombreAlumno.trim() } }
+        { $set: updateData },
+        { new: true, runValidators: true, session }
       );
-      await Pago.updateMany(
-        { idAlumno },
-        { $set: { nombreAlumno: nombreAlumno.trim() } }
-      );
-      await Abono.updateMany(
-        { idAlumno },
-        { $set: { nombreAlumno: nombreAlumno.trim() } }
-      );
-    }
+      if (!alumnoActualizado) {
+        const error = new Error("Alumno no encontrado");
+        error.status = 404;
+        throw error;
+      }
 
-    res.json(alumno);
+      if (nombreAlumno !== undefined) {
+        await Inscripcion.updateMany(
+          { idAlumno },
+          { $set: { nombreAlumno: nombreAlumno.trim() } },
+          { session }
+        );
+        await Pago.updateMany(
+          { idAlumno },
+          { $set: { nombreAlumno: nombreAlumno.trim() } },
+          { session }
+        );
+        await Abono.updateMany(
+          { idAlumno },
+          { $set: { nombreAlumno: nombreAlumno.trim() } },
+          { session }
+        );
+      }
+    });
+
+    res.json(alumnoActualizado);
   } catch (error) {
     console.error("❌ PATCH /alumnos/:idAlumno:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    await session.endSession();
   }
 });
 
