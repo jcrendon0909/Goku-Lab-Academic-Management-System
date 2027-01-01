@@ -55,10 +55,11 @@ Reglas ya validadas por el propietario:
 - PR: [#5 — Auditoría integral: integridad financiera, permisos y seguridad](https://github.com/jcrendon0909/Goku-Lab-Academic-Management-System/pull/5)
 - Rama: `audit/correcciones-integridad-inscripciones-2026-12-31`
 - Base: `main`
-- Último commit de auditoría al corte: `9088a7831aa74c39531d4e0fc1792ee82fdff812`
+- Último commit de auditoría al corte: `654a889e5123d7991475ee09dfd6d573c179eaf4`
 - Estado: abierta, en borrador; no fusionada.
-- CI del commit `a893cf4` aprobado (run `53134148742`); CI del head actual `9088a78` en ejecución (run `53134383879`).
-- Preview Cloudflare: despliegue exitoso confirmado para `a893cf4`, URL `https://7ec9ff5b.goku-lab-academic-management-system.pages.dev` y alias de rama `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. El build del head actual `9088a78` está en curso.
+- CI del commit `654a889` aprobado (run `53134458482`): build frontend y todas las pruebas/auditorías completadas correctamente.
+- Un CI previo del commit `42a6f42` detectó un error de sintaxis en el callback de ordenamiento de pagos a profesores; corregido en `654a889` y validado con CI exitoso.
+- Preview Cloudflare: despliegue exitoso confirmado para `a893cf4`, URL `https://7ec9ff5b.goku-lab-academic-management-system.pages.dev` y alias de rama `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. El build del head actual `654a889` está en curso.
 - Backend Render: no se ha desplegado la rama de auditoría.
 - MongoDB: no se modificaron documentos durante esta auditoría.
 
