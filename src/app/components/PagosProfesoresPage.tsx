@@ -97,6 +97,7 @@ export function PagosProfesoresPage() {
   const [busqueda, setBusqueda] = useState('');
   const [filtroTipo, setFiltroTipo] = useState<'todos' | 'por_hora' | 'fijo_mensual'>('todos');
   const [sortState, setSortState] = useState<SortState | null>({ key: 'totalMonto', direction: 'desc' });
+  const [sortDetalle, setSortDetalle] = useState<SortState | null>({ key: 'fecha', direction: 'desc' });
   
   // Estado para los acordeones (qué profesor está abierto)
   const [profesorExpandido, setProfesorExpandido] = useState<string | null>(null);
@@ -552,17 +553,17 @@ export function PagosProfesoresPage() {
                                 <table className="gl-data-table w-full text-sm text-left">
                                   <thead className="bg-gray-100 text-xs text-gray-500">
                                     <tr>
-                                      <th className="px-4 py-2">Fecha</th>
-                                      <th className="px-4 py-2 text-right">Horas/Sem.</th>
+                                      <SortableTableHead label="Fecha" sortKey="fecha" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2" />
+                                      <SortableTableHead label="Horas/Sem." sortKey="horasTrabajadas" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2 text-right" align="right" />
                                       <th className="px-4 py-2 text-right">Asistencia</th>
-                                      <th className="px-4 py-2 text-right">Monto</th>
-                                      <th className="px-4 py-2">Método</th>
-                                      <th className="px-4 py-2">Obs.</th>
+                                      <SortableTableHead label="Monto" sortKey="montoCalculado" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2 text-right" align="right" />
+                                      <SortableTableHead label="Método" sortKey="metodoPago" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2" />
+                                      <SortableTableHead label="Obs." sortKey="observaciones" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2" />
                                       <th className="px-4 py-2 text-right">Acciones</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-gray-100">
-                                    {grupo.pagos.map((p) => {
+                                    {sortRows(grupo.pagos, sortDetalle).map((p) => {
                                       let horasAsist: number | null = null;
                                       if (p.tipoPago === 'por_hora') {
                                         const lunes = lunesDeSemana(parsearFechaLocal(p.fecha));
