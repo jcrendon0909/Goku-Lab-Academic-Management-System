@@ -126,7 +126,14 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     });
     assert.equal(response.status, 200, await response.text());
     let cargosEditados = await Pago.find({ idAlumno: edicion.idAlumno }).sort({ fechaInicioPago: 1 });
-    assert.deepEqual(cargosEditados.map(x => x.estatus), ["Parcial", "Pendiente"]);
+    assert.deepEqual(
+      cargosEditados.map(x => ({ pagoId: x.pagoId, estatus: x.estatus })),
+      [
+        { pagoId: edicion.pagoId, estatus: "Parcial" },
+        { pagoId: edicion.pagoId.replace("2027-01", "2027-02"), estatus: "Pendiente" },
+      ],
+      JSON.stringify({ abono: await Abono.findOne({ abonoId }).lean(), cargos: cargosEditados.map(x => ({ pagoId: x.pagoId, estatus: x.estatus, fechaInicioPago: x.fechaInicioPago })) })
+    );
 
     response = await fetch(`${baseUrl}/${abonoId}`, {
       method: "DELETE",
