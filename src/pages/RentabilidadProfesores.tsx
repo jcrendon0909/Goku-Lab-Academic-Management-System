@@ -29,8 +29,6 @@ interface ProfesorRentabilidad {
   ingresosRegulares: number;
   ingresosExtras: number;
   costo: number;
-  costoRegular: number;
-  costoExtras: number;
   utilidad: number;
   porcentaje: number;
   cantidadGrupos: number;
@@ -288,11 +286,6 @@ export default function RentabilidadProfesores() {
                         </td>
                         <td className="px-4 py-4 text-right">
                           <div className="font-bold text-rose-500">{fmt(prof.costo)}</div>
-                          {prof.costoExtras > 0 && (
-                            <div className="text-[10px] text-gray-400 font-medium mt-0.5" title="Incluye Nómina de Extras">
-                              + {fmt(prof.costoExtras)} extras
-                            </div>
-                          )}
                         </td>
                         <td className="px-4 py-4 text-right">
                           <div className={`font-bold text-lg ${prof.utilidad >= 0 ? 'text-gray-900' : 'text-rose-600'}`}>
