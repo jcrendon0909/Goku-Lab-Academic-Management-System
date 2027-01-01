@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { Search, RefreshCw, Eye, Edit2, Trash2 } from 'lucide-react';
 import { formatearFechaDisplay, formatearFechaHoraMexico } from '../../utils/fechas';
-import { sortRows } from '../utils/tableSorting';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
+import { SortableTableHead } from './ui/SortableTableHead';
 
 interface Inscripcion {
   _id: string;
@@ -30,7 +31,7 @@ export function ConsultaInscripciones() {
   const [filtroAlumno, setFiltroAlumno] = useState('');
   const [filtroGrupo, setFiltroGrupo] = useState('');
   const [filtroEstatus, setFiltroEstatus] = useState('Todos');
-  const [sortConfig, setSortConfig] = useState<{ key: keyof Inscripcion; direction: 'asc' | 'desc' } | null>(null);
+  const [sortConfig, setSortConfig] = useState<SortState | null>(null);
 
   // Editar
   const [editando, setEditando] = useState<Inscripcion | null>(null);
@@ -173,19 +174,6 @@ export function ConsultaInscripciones() {
     [inscripcionesFiltradas, sortConfig]
   );
 
-  const requestSort = (key: keyof Inscripcion) => {
-    let direction: 'asc' | 'desc' = 'asc';
-    if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
-      direction = 'desc';
-    }
-    setSortConfig({ key, direction });
-  };
-
-  const getSortIcon = (key: keyof Inscripcion) => {
-    if (!sortConfig || sortConfig.key !== key) return '⇅';
-    return sortConfig.direction === 'asc' ? '↑' : '↓';
-  };
-
   if (cargando) {
     return (
       <div className="flex items-center justify-center min-h-full">
@@ -267,24 +255,14 @@ export function ConsultaInscripciones() {
             <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-gradient-to-r from-[#26AAA3] to-[#67A934] text-white">
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('idAlumno')}>
-                    ID Alumno {getSortIcon('idAlumno')}
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('nombreAlumno')}>
-                    Alumno {getSortIcon('nombreAlumno')}
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('grupoId')}>
-                    Grupo {getSortIcon('grupoId')}
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort("modalidad")}>Modalidad {getSortIcon("modalidad")}</th>
-                  <th className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('montoMensualidad')}>
-                    Monto {getSortIcon('montoMensualidad')}
-                  </th>
-                  <th className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort("diaPago")}>Día Pago {getSortIcon("diaPago")}</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('fechaInicioPago')}>
-                    Inicio Pago {getSortIcon('fechaInicioPago')}
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort("estatus")}>Estatus {getSortIcon("estatus")}</th>
+                  <SortableTableHead label="ID Alumno" sortKey="idAlumno" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Alumno" sortKey="nombreAlumno" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Grupo" sortKey="grupoId" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Modalidad" sortKey="modalidad" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Monto" sortKey="montoMensualidad" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} align="right" className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Día Pago" sortKey="diaPago" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} align="right" className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Inicio Pago" sortKey="fechaInicioPago" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Estatus" sortKey="estatus" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
                   <th className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider">Acciones</th>
                 </tr>
               </thead>
