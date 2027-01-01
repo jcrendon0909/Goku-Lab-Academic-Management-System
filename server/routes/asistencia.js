@@ -420,6 +420,8 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
     });
 
     // 1. Upsert de asistencias
+    const esAdmin = String(req.user?.rol || "").toLowerCase() === "admin";
+    const usuarioRegistro = req.user?.usuario || "admin";
     const ops = asistencias.map((a) => ({
       updateOne: {
         filter: {
@@ -430,7 +432,9 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
         },
         update: {
           $set: {
-            idProfesor: a.idProfesor,
+            // La identidad del profesor y el usuario que registra provienen del JWT,
+            // no de campos manipulables del payload enviado por el navegador.
+            idProfesor: esAdmin ? (a.idProfesor || "") : String(req.user?.idProfesor || ""),
             estado: a.estado || 'ausente',
             comentario: a.comentario || '',
             horaInicio: a.horaInicio || '',
@@ -438,7 +442,7 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
             tipoRegistro: a.tipoRegistro || 'regular',
             idGrupoRegular: a.idGrupoRegular || a.idGrupo,
             idReagendacion: a.idReagendacion || '',
-            registradoPor: registradoPor || '',
+            registradoPor: usuarioRegistro,
             updatedAt: new Date(),
           },
           $setOnInsert: {
