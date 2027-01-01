@@ -126,6 +126,57 @@ async function recalcularPagoDesdeAbonos(
   };
 }
 
+// Recalcula la distribución de un abono nuevo/editado sin alterar movimientos históricos.
+async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
+  const query = Pago.find({
+    idAlumno: abono.idAlumno,
+    grupoId: abono.grupoId,
+    activo: { $ne: false },
+    fechaInicioPago: { $gte: (await Pago.findOne({ pagoId: abono.pagoId }).session(session))?.fechaInicioPago },
+    estatus: { $nin: ["Cancelado", "Inactivo"] },
+    tipoPago: { $ne: "adelantado" },
+  }).sort({ fechaInicioPago: 1, pagoId: 1 });
+  if (session) query.session(session);
+  const pagos = await query;
+  const otrosQuery = Abono.find({
+    idAlumno: abono.idAlumno,
+    grupoId: abono.grupoId,
+    activo: { $ne: false },
+    abonoId: { $ne: abono.abonoId },
+  }).lean();
+  if (session) otrosQuery.session(session);
+  const otros = await otrosQuery;
+  let restante = Math.round((Number(abono.montoAbono) || 0) * 100);
+  const aplicaciones = [];
+  for (const periodo of pagos) {
+    if (restante <= 0 || periodo.estatus === "Pagado") continue;
+    const aplicadoOtros = otros.reduce((sum, item) => {
+      if (item.esquemaAplicacion === "periodos") {
+        return sum + (item.aplicaciones || []).filter(x => String(x.pagoId) === String(periodo.pagoId))
+          .reduce((n, x) => n + Math.round((Number(x.montoAplicado) || 0) * 100), 0);
+      }
+      return sum + (String(item.pagoId) === String(periodo.pagoId)
+        ? Math.round((Number(item.montoAbono) || 0) * 100) : 0);
+    }, 0);
+    const descuento = String(periodo.pagoId) === String(abono.pagoId) && abono.esDescuento
+      ? Math.max(Number(periodo.descuentoAplicado) || 0, Number(abono.descuentoPorcentaje) || 0)
+      : Number(periodo.descuentoAplicado) || 0;
+    const exigible = Math.round((Number(periodo.montoPago) || 0) * (1 - descuento / 100) * 100);
+    const pendiente = Math.max(0, exigible - aplicadoOtros);
+    const monto = Math.min(restante, pendiente);
+    if (monto > 0) {
+      aplicaciones.push({ pagoId: periodo.pagoId, montoAplicado: monto / 100 });
+      restante -= monto;
+    }
+  }
+  abono.aplicaciones = aplicaciones;
+  abono.saldoNoAplicado = restante / 100;
+  await abono.save(session ? { session } : undefined);
+  const ids = [...new Set(aplicaciones.map(x => x.pagoId))];
+  for (const id of ids) await recalcularPagoDesdeAbonos(id, { session });
+  return { aplicaciones, saldoNoAplicado: restante / 100, pagosRecalculados: ids };
+}
+
 // Helper: encuentra o crea el Pago base
 async function getOCrearPagoBase({ pagoId, idAlumno, grupoId, nombreAlumno, session }) {
   let pagoBase = await Pago.findOne({ pagoId }).session(session);
