@@ -17,6 +17,7 @@ export function PagosPage() {
     const [selectedPayment, setSelectedPayment] = useState<any>(null);
     const [showEditModal, setShowEditModal] = useState(false);
     const [abonoParaEditar, setAbonoParaEditar] = useState<any>(null);
+    const registrarAbonoEnCurso = useRef(false);
 
     // Filtros
     const [busquedaAlumno, setBusquedaAlumno] = useState('');
@@ -153,6 +154,8 @@ export function PagosPage() {
         mesesCubiertos?: number,
         aplicaSaldoAFavor?: boolean
     ) => {
+        if (registrarAbonoEnCurso.current) return;
+        registrarAbonoEnCurso.current = true;
         try {
             await registrarAbono({
                 pagoId,
@@ -173,6 +176,8 @@ export function PagosPage() {
             cargarDatos();
         } catch (error: any) {
             toast.error("Error al registrar: " + error.message);
+        } finally {
+            registrarAbonoEnCurso.current = false;
         }
     };
 
