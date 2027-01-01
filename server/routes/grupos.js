@@ -165,8 +165,12 @@ router.patch("/:grupoId/comentario", requireRole("admin", "profesor"), async (re
     if (!grupoActual) {
       return res.status(404).json({ error: "No se encontró el grupo" });
     }
+    const asignacionActual = obtenerAsignacionProfesorEnFecha(
+      grupoActual,
+      parseFechaCalendario(fechaHoyCalendarioMexico())
+    );
     if (String(req.user?.rol || "").toLowerCase() !== "admin" &&
-        String(grupoActual.idProfesor || "") !== String(req.user?.idProfesor || "")) {
+        String(asignacionActual?.idProfesor || "") !== String(req.user?.idProfesor || "")) {
       return res.status(403).json({ error: "Solo puedes editar el comentario de tus propios grupos." });
     }
 
