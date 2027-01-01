@@ -16,10 +16,10 @@ router.use(requireRole("admin"));
 // ============================================================
 // SINCRONIZACIÓN BÁSICA (se mantiene por compatibilidad)
 // ============================================================
-export async function sincronizarPagosDesdeInscripciones() {
+export async function sincronizarPagosDesdeInscripciones({ session = null } = {}) {
   const [inscripcionesActivas, inscripcionesCerradas, fechaHoy] = await Promise.all([
-    Inscripcion.find({ estatus: { $in: ["Activa", "activa", "ACTIVA"] } }).lean(),
-    Inscripcion.find({ estatus: { $in: ["Baja", "baja", "Finalizada", "finalizada"] } }).lean(),
+    Inscripcion.find({ estatus: { $in: ["Activa", "activa", "ACTIVA"] } }).session(session).lean(),
+    Inscripcion.find({ estatus: { $in: ["Baja", "baja", "Finalizada", "finalizada"] } }).session(session).lean(),
     Promise.resolve(parseFechaCalendario(fechaHoyCalendarioMexico())),
   ]);
 
@@ -31,7 +31,7 @@ export async function sincronizarPagosDesdeInscripciones() {
     ? await Abono.find({
         idAlumno: { $in: idsAlumnosCerrados },
         activo: { $ne: false },
-      }).select("idAlumno grupoId pagoId").lean()
+      }).select("idAlumno grupoId pagoId").session(session).lean()
     : [];
   const abonosPorInscripcion = new Map();
   for (const abono of abonosCerrados) {
@@ -75,7 +75,7 @@ export async function sincronizarPagosDesdeInscripciones() {
 
   let cargosCancelados = 0;
   if (cancelaciones.length) {
-    const resultadoCancelaciones = await Pago.bulkWrite(cancelaciones, { ordered: false });
+    const resultadoCancelaciones = await Pago.bulkWrite(cancelaciones, { ordered: false, ...(session ? { session } : {}) });
     cargosCancelados = resultadoCancelaciones.modifiedCount || 0;
   }
 
@@ -87,7 +87,7 @@ export async function sincronizarPagosDesdeInscripciones() {
     };
   }
 
-  const grupos = await Grupo.find().lean();
+  const grupos = await Grupo.find().session(session).lean();
   const gruposMap = new Map();
   for (const grupo of grupos) {
     const id = String(grupo.IdGrupo || grupo.idGrupo || "").trim();
@@ -169,9 +169,10 @@ export async function sincronizarPagosDesdeInscripciones() {
   let cargosNuevos = 0;
   if (bulkOps.length) {
     try {
-      const resultado = await Pago.bulkWrite(bulkOps, { ordered: false });
+      const resultado = await Pago.bulkWrite(bulkOps, { ordered: false, ...(session ? { session } : {}) });
       cargosNuevos = resultado.upsertedCount || 0;
     } catch (error) {
+      if (session) throw error;
       const errores = error.writeErrors || [];
       const soloDuplicados = errores.length > 0 && errores.every((item) => item.code === 11000);
       if (!soloDuplicados && error.code !== 11000) throw error;
