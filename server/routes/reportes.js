@@ -547,10 +547,7 @@ router.get("/utilidad-mensual", async (req, res) => {
         categoria: { $ne: "Profesores" },
         }).lean(),
         // La nómina se reconoce en el mes de captura del movimiento.
-        PagoProfesor.find({
-          createdAt: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin },
-          activo: { $ne: false },
-        }).lean(),
+        PagoProfesor.find(filtroPagoProfesorPorMesCaptura(rangoPagos.inicio, rangoPagos.fin)).lean(),
       ]);
 
       const ingresosVerano = inscripcionesVerano.reduce(
