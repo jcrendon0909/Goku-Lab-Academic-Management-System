@@ -177,6 +177,32 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     const abonoAnulado = await Abono.findOne({ abonoId });
     assert.equal(abonoAnulado.activo, false);
 
+    // Un registro histórico de $0 conserva el estado del cargo, pero nunca es ingreso efectivo.
+    const sinIngreso = await preparar("CERO");
+    const cargoCero = await Pago.findOne({ pagoId: sinIngreso.pagoId });
+    cargoCero.estatus = "Pagado";
+    cargoCero.fechaPago = new Date("2027-01-12T00:00:00.000Z");
+    await cargoCero.save();
+    await Abono.create({
+      abonoId: "ABO-TEST-CERO",
+      pagoId: sinIngreso.pagoId,
+      idAlumno: sinIngreso.idAlumno,
+      grupoId: sinIngreso.grupoId,
+      nombreAlumno: "Alumno de integración",
+      montoAbono: 0,
+      metodoAbono: "Efectivo",
+      fechaAbono: new Date("2027-01-12T00:00:00.000Z"),
+      notas: "Abono de $0 (mes sin pago)",
+      esDescuento: false,
+    });
+    const consultaCero = await fetch(`http://127.0.0.1:${server.address().port}/pagos/lista-completa?mes=1&anio=2027&vista=registro`);
+    assert.equal(consultaCero.status, 200);
+    const registroCero = await consultaCero.json();
+    const alumnoCero = registroCero.data.find(x => x.idAlumno === sinIngreso.idAlumno);
+    assert.ok(alumnoCero);
+    assert.equal(alumnoCero.periodosMensuales[0].tieneAbonosRegistrados, true);
+    assert.equal(registroCero.totales.totalRecolectado, 0);
+
     // Trece mensualidades: verifica que el flujo crea cargos más allá del horizonte de 12 meses.
     const futuro = await preparar("FUT", "2028-01-15");
     const cobroLargo = await postAbono(futuro, { montoAbono: 19500 });
