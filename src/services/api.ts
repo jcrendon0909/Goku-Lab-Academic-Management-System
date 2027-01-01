@@ -10,9 +10,11 @@ import { notifyDataChanged } from "../utils/dataSync";
 //   4. http://localhost:4000          → solo en desarrollo
 // ============================================================
 
-const DEFAULT_API_URL = import.meta.env.DEV
-  ? "http://localhost:4000"
-  : "https://goku-lab-academic-management-system-vqxv.onrender.com";
+const DEFAULT_API_URL =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV
+    ? "http://localhost:4000"
+    : "https://goku-lab-academic-management-system.onrender.com");
 
 const API_URL_STORAGE_KEY = "goku_api_url";
 
