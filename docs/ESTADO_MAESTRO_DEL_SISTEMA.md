@@ -349,5 +349,5 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - Los indicadores `totalPorRecolectar` y `totalRecolectado` ahora se calculan sobre todos los registros que cumplen los filtros actuales, antes de paginar. Cambiar de página ya no altera los totales del encabezado.
 - Se extrajo `calcularTotalesCobranza` y se añadieron pruebas que comprueban independencia de la página, exclusión de alumnos inactivos y selección del mes correcto.
 - CI push run `53165519479` (run 804) y PR run `53165524771` (run 805), ambos aprobados, incluyendo la nueva prueba.
-- Preview frontend exitoso confirmado en commit `b1cb80b`: `https://2e29af12.goku-lab-academic-management-system.pages.dev` (commit `7424d2e`, despliegue exitoso). El cambio de totales es backend y no se ha desplegado a Render.
+- Preview frontend exitoso confirmado en commit `b1cb80b`: `https://86c334ad.goku-lab-academic-management-system.pages.dev` (commit `8aa0947`, despliegue exitoso). El cambio de totales es backend y no se ha desplegado a Render.
 
