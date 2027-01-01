@@ -57,9 +57,9 @@ Reglas ya validadas por el propietario:
 - Base: `main`
 - Último commit de auditoría al corte: `df2568fba890923aa3e04c8315a7abc85d6d9e25`
 - Estado: abierta, en borrador; no fusionada.
-- CI del commit `df2568f` aprobado (run `53134597908`): build frontend, pruebas de calendario, autenticación, asignaciones históricas, sintaxis backend y auditorías de dependencias completadas correctamente.
+- CI del commit funcional `888c0b3` aprobado (run `53151376049`, ejecución 685): build frontend, pruebas existentes, sintaxis backend, compatibilidad de dependencias y auditorías de dependencias completadas correctamente.
 - Un CI previo del commit `42a6f42` detectó un error de sintaxis en el callback de ordenamiento de pagos a profesores; corregido en `654a889` y validado con CI exitoso.
-- Preview Cloudflare: despliegue exitoso confirmado para `a893cf4`, URL `https://7ec9ff5b.goku-lab-academic-management-system.pages.dev` y alias de rama `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. El build del head actual `df2568f` está en curso.
+- Preview Cloudflare: despliegue exitoso confirmado para `88e67d3`, URL `https://3d75f8df.goku-lab-academic-management-system.pages.dev`; el build del head `e95adfc` está en curso.
 - Backend Render: no se ha desplegado la rama de auditoría.
 - MongoDB: no se modificaron documentos durante esta auditoría.
 
@@ -209,9 +209,9 @@ No se ha desplegado el backend ni se han modificado datos de MongoDB por estos c
 
 ### Estado técnico confirmado
 
-- Head de PR #5: `b01666e35a86864471f56df6020cf8f6321f48b4`.
-- GitHub Actions run `53134668542`: completado con éxito; todos los pasos del job `build-and-test` concluyeron correctamente.
-- Cloudflare Pages: preview `a454d3fe.goku-lab-academic-management-system.pages.dev` desplegado correctamente para el mismo head.
+- Último commit funcional de PR #5: `888c0b3d1a53caccb1a35ebafe1df1db1828bae6`.
+- GitHub Actions run `53151376049` (ejecución 685): completado con éxito; todos los pasos del job `build-and-test` concluyeron correctamente.
+- Cloudflare Pages: preview `3d75f8df.goku-lab-academic-management-system.pages.dev` desplegado correctamente para el commit documental `88e67d3`; el head funcional `888c0b3` y la actualización documental `e95adfc` se están reconstruyendo.
 - PR #5: abierta, draft, no fusionada. Backend y MongoDB de producción sin cambios desde esta rama.
 
 ### Revisión estática adicional
@@ -235,4 +235,17 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - Asistencia: `idProfesor` y `registradoPor` se obtienen de la identidad autenticada en el servidor, no de valores manipulables del navegador.
 - Preview: las llamadas al backend quedan bloqueadas desde `*.pages.dev` para impedir que el frontend de pruebas consulte o modifique la base productiva.
 - Validación: CI exitoso en el head funcional `888c0b3` (run 685). La validación automatizada incluye build, sintaxis, tests existentes y auditorías de dependencias; no sustituye pruebas de integración con MongoDB replica set ni pruebas funcionales con escenarios reales.
+
+
+
+## 11. Estado más reciente — 1 de enero de 2027
+
+- PR #5 continúa abierta y en borrador; no está fusionada.
+- Último commit funcional: `888c0b3d1a53caccb1a35ebafe1df1db1828bae6`. CI `53151376049` (run 685) completado con éxito.
+- Commit documental actual al corte: `e95adfc294791c188554a414529cfdaaa6326a59`; su CI `53151483960` está en curso.
+- Cloudflare Pages está construyendo el commit `e95adfc`. El último preview exitoso conocido es `88e67d3` en `https://3d75f8df.goku-lab-academic-management-system.pages.dev`.
+- El frontend en `*.pages.dev` ahora bloquea la resolución del backend. El preview es visual solamente; no debe permitir login ni lecturas/escrituras a producción.
+- Render confirma que el único backend del sistema académico es `Goku-Lab-Academic-Management-System-backend`, conectado a `main`, auto-deploy activo; no hay servicio de staging.
+- Correcciones funcionales en esta continuación: validación de grupo destino y fechas de reagendación; cambios de tarifa limitados a inscripciones activas; `idProfesor` y `registradoPor` de asistencia derivados del JWT; bloqueo de API desde previews.
+- No se han modificado documentos de MongoDB ni desplegado backend desde la rama de auditoría.
 
