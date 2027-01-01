@@ -4,10 +4,20 @@ import { requireRole } from "../middleware/auth.js";
 import Profesor from "../models/Profesor.js";
 import Usuario from "../models/Usuario.js";
 import Grupo from "../models/Grupo.js";
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
+import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import Inscripcion from "../models/Inscripcion.js";
 import { generarId } from "../utils/generarId.js";
 
 const router = express.Router();
+
+async function contarGruposAsignadosActualmente(idProfesor) {
+  const grupos = await Grupo.find({ Estatus: "Activo" }).lean();
+  const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+  return grupos.filter((grupo) =>
+    obtenerAsignacionProfesorEnFecha(grupo, hoy)?.idProfesor === String(idProfesor)
+  ).length;
+}
 
 // ============================================================
 // GET / - Obtener todos los profesores (solo admin)
@@ -170,7 +180,7 @@ router.patch("/:id", requireRole("admin"), async (req, res) => {
         return res.status(400).json({ error: "Estatus inválido." });
       }
       if (estatus === "Inactivo") {
-        const gruposActivos = await Grupo.countDocuments({ idProfesor: id, Estatus: "Activo" });
+        const gruposActivos = await contarGruposAsignadosActualmente(id);
         if (gruposActivos > 0) {
           return res.status(409).json({
             error: "Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.",
@@ -342,10 +352,12 @@ router.get("/mis-grupos", async (req, res) => {
     }
 
     // Redirigir al endpoint de grupos con el id del profesor
-    const grupos = await Grupo.find({
-      idProfesor: idProfesor,
-      Estatus: "Activo",
-    }).lean();
+    const grupos = (await Grupo.find({ Estatus: "Activo" }).lean())
+      .map((grupo) => {
+        const asignacion = obtenerAsignacionProfesorEnFecha(grupo, parseFechaCalendario(fechaHoyCalendarioMexico()));
+        return asignacion ? { ...grupo, idProfesor: asignacion.idProfesor, nombreProfesor: asignacion.nombreProfesor } : grupo;
+      })
+      .filter((grupo) => String(grupo.idProfesor || "") === String(idProfesor));
 
     const gruposConAlumnos = await Promise.all(
       grupos.map(async (grupo) => {
