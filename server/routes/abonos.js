@@ -408,6 +408,54 @@ router.post("/", async (req, res) => {
         await recalcularPagoDesdeAbonos(aplicacion.pagoId, { session });
       }
 
+      let pagosFuturosActualizados = 0;
+      let pagosConAbonosPendientesRevision = 0;
+      if (nuevoMontoMensual && Number(nuevoMontoMensual) > 0) {
+        const inscripcionActiva = await Inscripcion.findOne({
+          idAlumno, grupoId, estatus: { $in: ["Activa", "activa", "ACTIVA"] },
+        }).session(session);
+        if (!inscripcionActiva) abortar("Solo se puede cambiar la mensualidad de una inscripción activa.");
+        const match = String(pagoId).match(/-(\d{4})-(\d{2})$/);
+        if (match) {
+          let anioSig = Number(match[1]);
+          let mesSig = Number(match[2]) + 1;
+          if (mesSig > 12) { mesSig = 1; anioSig += 1; }
+          const fechaInicioFuturos = new Date(Date.UTC(anioSig, mesSig - 1, 1));
+          const pagosConAbonos = await Abono.distinct("pagoId", {
+            idAlumno, grupoId, activo: { $ne: false },
+          }).session(session);
+          const pagosFuturos = await Pago.find({
+            idAlumno, grupoId, fechaInicioPago: { $gte: fechaInicioFuturos },
+            estatus: "Pendiente", activo: { $ne: false },
+            pagoId: { $nin: pagosConAbonos },
+          }).sort({ fechaInicioPago: 1 }).session(session);
+          pagosConAbonosPendientesRevision = await Pago.countDocuments({
+            idAlumno, grupoId, fechaInicioPago: { $gte: fechaInicioFuturos },
+            activo: { $ne: false }, pagoId: { $in: pagosConAbonos },
+          }).session(session);
+          for (const futuro of pagosFuturos) {
+            futuro.montoPago = Number(nuevoMontoMensual);
+            futuro.descuentoAplicado = 0;
+            futuro.notas = (futuro.notas || "") +
+              ` [Tarifa actualizada desde ${anioSig}-${String(mesSig).padStart(2, "0")}]`;
+            await futuro.save({ session });
+            pagosFuturosActualizados += 1;
+          }
+          const tarifaAnterior = Number(inscripcionActiva.montoMensualidad) || 0;
+          inscripcionActiva.montoMensualidad = Number(nuevoMontoMensual);
+          inscripcionActiva.historialModificaciones = inscripcionActiva.historialModificaciones || [];
+          inscripcionActiva.historialModificaciones.push({
+            fecha: new Date(),
+            usuario: req.user?.usuario || "admin",
+            cambios: { montoMensualidad: {
+              de: tarifaAnterior, a: Number(nuevoMontoMensual),
+              razon: "Cambio de tarifa desde abono",
+            } },
+          });
+          await inscripcionActiva.save({ session });
+        }
+      }
+
       respuesta = {
         status: 201,
         body: {
@@ -415,6 +463,8 @@ router.post("/", async (req, res) => {
           abono: nuevoAbono,
           aplicaciones,
           saldoNoAplicado: restanteCentavos / 100,
+          pagosFuturosActualizados,
+          pagosConAbonosPendientesRevision,
         },
       };
       return;
