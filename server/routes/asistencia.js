@@ -100,8 +100,10 @@ async function puedeAccederAlumno(req, idAlumno) {
   if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
   const idProfesor = String(req.user?.idProfesor || "");
   if (!idProfesor) return false;
-  const grupos = await Grupo.find({ idProfesor, Estatus: "Activo" }).select("IdGrupo").lean();
-  const idsGrupo = grupos.map((grupo) => grupo.IdGrupo);
+  const grupos = await Grupo.find({ Estatus: "Activo" }).select("IdGrupo idProfesor nombreProfesor fechaCreacion createdAt historialProfesores").lean();
+  const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+  const idsGrupo = grupos.filter((grupo) => obtenerAsignacionProfesorEnFecha(grupo, hoy)?.idProfesor === idProfesor)
+    .map((grupo) => grupo.IdGrupo);
   if (!idsGrupo.length) return false;
   return Boolean(await Inscripcion.exists({
     idAlumno,
