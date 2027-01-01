@@ -143,7 +143,7 @@ router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
         {
           idAlumno: idAlumno.trim(),
           grupoId: grupoActualId.trim(),
-          activo: true,
+          activo: { $ne: false },
           estatus: "Pendiente",
           fechaInicioPago: { $gt: fechaEfectiva },
           pagoId: { $nin: pagosConAbonos },
@@ -161,7 +161,7 @@ router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
       const pagosConAbonosPendientesRevision = await Pago.countDocuments({
         idAlumno: idAlumno.trim(),
         grupoId: grupoActualId.trim(),
-        activo: true,
+        activo: { $ne: false },
         fechaInicioPago: { $gt: fechaEfectiva },
         pagoId: { $in: pagosConAbonos },
       }).session(session);
@@ -411,7 +411,7 @@ router.patch("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
         idAlumno,
         grupoId,
         estatus: "Pendiente",
-        activo: true,
+        activo: { $ne: false },
         fechaInicioPago: { $gt: hoy },
         pagoId: { $nin: pagosConAbonos },
       });
@@ -509,7 +509,7 @@ router.delete("/:idAlumno/:grupoId", requireRole("admin"), async (req, res) => {
     const filtroFuturos = {
       idAlumno,
       grupoId,
-      activo: true,
+      activo: { $ne: false },
       fechaInicioPago: { $gt: fechaEfectiva },
     };
     const pagosCancelados = await Pago.updateMany(
@@ -631,7 +631,7 @@ router.patch("/:idAlumno/:grupoId/finalizar", requireRole("admin"), async (req, 
       {
         idAlumno,
         grupoId,
-        activo: true,
+        activo: { $ne: false },
         estatus: "Pendiente",
         fechaInicioPago: { $gt: fechaCorte },
         pagoId: { $nin: pagosConAbonos },
@@ -647,7 +647,7 @@ router.patch("/:idAlumno/:grupoId/finalizar", requireRole("admin"), async (req, 
     const pagosConAbonosPendientesRevision = await Pago.countDocuments({
       idAlumno,
       grupoId,
-      activo: true,
+      activo: { $ne: false },
       fechaInicioPago: { $gt: fechaCorte },
       pagoId: { $in: pagosConAbonos },
     });
