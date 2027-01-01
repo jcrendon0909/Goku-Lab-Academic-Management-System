@@ -263,7 +263,7 @@ export function PagosPage() {
                         <select
                             value={mesFiltro}
                             onChange={(e) => setMesFiltro(Number(e.target.value))}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 text-xs font-semibold focus:outline-none focus:border-cyan-400 transition-colors"
+                            className="gl-filter-control w-full bg-gray-50 text-xs font-semibold"
                         >
                             {Array.from({ length: 12 }, (_, i) => i + 1).map(m => (
                                 <option key={m} value={m}>
@@ -278,7 +278,7 @@ export function PagosPage() {
                             type="number"
                             value={anioFiltro}
                             onChange={(e) => setAnioFiltro(Number(e.target.value))}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 text-xs font-semibold focus:outline-none focus:border-cyan-400 transition-colors"
+                            className="gl-filter-control w-full bg-gray-50 text-xs font-semibold"
                             min={2020}
                             max={2030}
                         />
@@ -289,7 +289,7 @@ export function PagosPage() {
                             type="date"
                             value={fechaInicio}
                             onChange={(e) => setFechaInicio(e.target.value)}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 text-xs font-semibold focus:outline-none focus:border-cyan-400 transition-colors"
+                            className="gl-filter-control w-full bg-gray-50 text-xs font-semibold"
                         />
                     </div>
                     <div className="flex flex-col gap-1.5">
@@ -298,7 +298,7 @@ export function PagosPage() {
                             type="date"
                             value={fechaFin}
                             onChange={(e) => setFechaFin(e.target.value)}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 text-xs font-semibold focus:outline-none focus:border-cyan-400 transition-colors"
+                            className="gl-filter-control w-full bg-gray-50 text-xs font-semibold"
                         />
                     </div>
                 </div>
