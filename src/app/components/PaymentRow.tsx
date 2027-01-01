@@ -218,6 +218,14 @@ export function PaymentRow({
                                                 </div>
                                             </div>
                                             <div className="text-gray-500 mt-1">Vence: {formatearFecha(mes.vencimiento)}</div>
+                                            {Number(mes.descuentoAplicado) > 0 && (
+                                                <div className="mt-1 text-[10px] text-amber-700">
+                                                    Descuento aplicado: {Number(mes.descuentoAplicado)}%
+                                                    <span className="ml-1 text-gray-500">
+                                                        · Original ${formatearMonto(mes.montoOriginal ?? mes.monto)}
+                                                    </span>
+                                                </div>
+                                            )}
 
                                             <div className="mt-2 flex justify-between items-end border-t pt-2 font-medium">
                                                 <div className="flex flex-col">
