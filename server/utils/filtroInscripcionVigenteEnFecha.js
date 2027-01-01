@@ -13,7 +13,7 @@ export function filtroInscripcionVigenteEnFecha(fecha) {
     $and: [
       {
         $or: [
-          { estatus: { $in: ["Activa", "activa", "ACTIVA"] } },
+          { estatus: { $in: ["Activa", "activa", "ACTIVA", "active"] } },
           {
             estatus: { $in: ["Finalizada", "finalizada", "FINALIZADA"] },
             fechaFin: { $gte: fechaDia },
