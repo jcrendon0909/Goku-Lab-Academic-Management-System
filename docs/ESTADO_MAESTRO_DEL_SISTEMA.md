@@ -209,7 +209,7 @@ No se ha desplegado el backend ni se han modificado datos de MongoDB por estos c
 
 ### Estado técnico confirmado
 
-- Head de PR #5: `87d48f09847ef8f09f639fec00f305c790e8554b`.
+- Head de PR #5: `b01666e35a86864471f56df6020cf8f6321f48b4`.
 - GitHub Actions run `53134668542`: completado con éxito; todos los pasos del job `build-and-test` concluyeron correctamente.
 - Cloudflare Pages: preview `a454d3fe.goku-lab-academic-management-system.pages.dev` desplegado correctamente para el mismo head.
 - PR #5: abierta, draft, no fusionada. Backend y MongoDB de producción sin cambios desde esta rama.
@@ -225,4 +225,11 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - No ejecutar escrituras contra Atlas de producción ni migraciones de índices/datos hasta confirmar el backup reciente y su restaurabilidad.
 - No fusionar ni desplegar backend mientras falten pruebas funcionales y smoke tests en entorno aislado.
 - Los hallazgos históricos de colecciones financieras requieren conciliación; no corregirlos automáticamente.
+
+
+### Hallazgos y correcciones aplicadas en esta continuación
+
+- Reagendaciones: ahora se valida la existencia y estado activo del grupo destino antes de crear el movimiento; las fechas nueva y original se validan antes de convertirlas o resolver la asignación del profesor. Esto evita referencias a grupos inexistentes y errores internos por fechas inválidas.
+- Abonos: el cambio de mensualidad desde el registro de un abono ahora exige una inscripción activa del mismo alumno y grupo. No modifica la tarifa de una inscripción histórica dada de baja o finalizada.
+- Validación: CI exitoso en el head funcional `b01666e` (runs 677 y 678). La validación automatizada incluye build, sintaxis, tests existentes y auditorías de dependencias; no sustituye pruebas de integración con MongoDB replica set ni pruebas funcionales con escenarios reales.
 
