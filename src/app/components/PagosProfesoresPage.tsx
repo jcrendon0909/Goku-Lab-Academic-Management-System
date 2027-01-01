@@ -550,6 +550,7 @@ export function PagosProfesoresPage() {
                           <td colSpan={5} className="p-0 border-b border-gray-200">
                             <div className="bg-gray-50/50 p-4 pl-16">
                               <div className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm">
+                                <div className="gl-table-scroll">
                                 <table className="gl-data-table w-full text-sm text-left">
                                   <thead className="bg-gray-100 text-xs text-gray-500">
                                     <tr>
@@ -613,6 +614,7 @@ export function PagosProfesoresPage() {
                                     })}
                                   </tbody>
                                 </table>
+                                </div>
                               </div>
                             </div>
                           </td>
