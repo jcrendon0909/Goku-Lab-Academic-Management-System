@@ -198,6 +198,10 @@ export function PagosPage() {
     };
 
     const handleAnularAbono = async (abono: any) => {
+        const confirmar = window.confirm(
+            `Se anulará el movimiento ${abono.abonoId} y se recalcularán todas las mensualidades que cubre. ¿Deseas continuar?`
+        );
+        if (!confirmar) return;
         const motivo = window.prompt(
             `Motivo para anular el movimiento ${abono.abonoId}:`,
             'Corrección de captura'
