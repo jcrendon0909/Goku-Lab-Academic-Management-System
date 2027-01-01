@@ -396,8 +396,8 @@ router.post("/", async (req, res) => {
     if (pagoPrimerMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoPrimerMes.estatus)) {
       return res.status(409).json({ error: "El primer cargo del anticipo está inactivo o cancelado." });
     }
-    if (pagoPrimerMes.tipoPago === "adelantado") {
-      return res.status(409).json({ error: "El primer periodo ya está cubierto por un anticipo anterior." });
+    if (pagoPrimerMes.tipoPago === "adelantado" || String(pagoPrimerMes.estatus || "").toLowerCase() !== "pendiente") {
+      return res.status(409).json({ error: "El primer periodo no está pendiente; revisa su estado antes de registrar un anticipo." });
     }
     const abonosPrimerMes = await Abono.exists({
       pagoId,
@@ -423,9 +423,12 @@ router.post("/", async (req, res) => {
           error: `El cargo del periodo ${mesStr} está inactivo o cancelado. No se registró ningún movimiento.`,
         });
       }
-      if (pagoExistente?.tipoPago === "adelantado") {
+      if (pagoExistente && (
+        pagoExistente.tipoPago === "adelantado" ||
+        String(pagoExistente.estatus || "").toLowerCase() !== "pendiente"
+      )) {
         return res.status(409).json({
-          error: `El periodo ${mesStr} ya está cubierto por un anticipo anterior.`,
+          error: `El periodo ${mesStr} no está pendiente; no se registró ningún movimiento.`,
         });
       }
       const abonoExistente = await Abono.exists({
