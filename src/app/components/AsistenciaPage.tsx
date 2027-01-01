@@ -370,7 +370,7 @@ export function AsistenciaPage() {
 
   if (cargando && idProfesor) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4" />
           <p className="text-lg font-bold">Cargando grupos...</p>
