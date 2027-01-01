@@ -39,8 +39,18 @@ async function recalcularPagoDesdeAbonos(pagoId) {
     activo: { $ne: false },
   }).lean();
   const tieneAbonos = abonos.length > 0;
-  const totalAbonado = abonos.reduce((s, a) => s + (a.montoAbono || 0), 0);
-  const descuentoAplicado = abonos.reduce(
+  const totalAbonado = abonos.reduce((s, a) => s + (Number(a.montoAbono) || 0), 0);
+  // En datos históricos existen movimientos de $0 usados como marcadores de
+  // "mes sin pago". Si todos los movimientos son cero y el cargo ya estaba
+  // Pagado, conservar su estado y fecha históricos; no convertirlo en Parcial.
+  const soloMarcadoresCeroHistoricos =
+    tieneAbonos &&
+    abonos.every((abono) => (Number(abono.montoAbono) || 0) === 0 && !abono.esDescuento) &&
+    pago.estatus === "Pagado" &&
+    Boolean(pago.fechaPago);
+  const descuentoAplicado = soloMarcadoresCeroHistoricos
+    ? Number(pago.descuentoAplicado) || 0
+    : abonos.reduce(
     (maximo, abono) => {
       if (!abono.esDescuento) return maximo;
       const porcentaje = Math.min(
@@ -53,16 +63,16 @@ async function recalcularPagoDesdeAbonos(pagoId) {
   );
   const montoObjetivo = pago.montoPago * (1 - descuentoAplicado / 100);
 
-  let nuevoEstatus = "Pendiente";
-  let nuevaFechaPago = null;
+  let nuevoEstatus = soloMarcadoresCeroHistoricos ? pago.estatus : "Pendiente";
+  let nuevaFechaPago = soloMarcadoresCeroHistoricos ? pago.fechaPago : null;
 
-  if (tieneAbonos && totalAbonado >= montoObjetivo) {
+  if (!soloMarcadoresCeroHistoricos && tieneAbonos && totalAbonado >= montoObjetivo) {
     nuevoEstatus = "Pagado";
     const ultimo = [...abonos].sort(
       (a, b) => new Date(b.fechaAbono).getTime() - new Date(a.fechaAbono).getTime()
     )[0];
     nuevaFechaPago = ultimo.fechaAbono;
-  } else if (totalAbonado > 0) {
+  } else if (!soloMarcadoresCeroHistoricos && totalAbonado > 0) {
     nuevoEstatus = "Parcial";
   }
 
@@ -503,7 +513,9 @@ router.put("/:abonoId", async (req, res) => {
     });
     await abono.save();
 
-    const resultado = await recalcularPagoDesdeAbonos(abono.pagoId);
+    const recalculo = cambios.montoAbono
+      ? await recalcularPagoDesdeAbonos(abono.pagoId)
+      : { ok: true, skipped: true, reason: "Solo cambiaron datos descriptivos; se conservó el estado contable." };
     cache.flushAll();
 
     console.log("✏️ Abono editado: " + abonoId + " | pagoId: " + abono.pagoId);
@@ -511,7 +523,7 @@ router.put("/:abonoId", async (req, res) => {
       ok: true,
       message: "Abono actualizado con historial de modificaciones.",
       abono,
-      recalculo: resultado,
+      recalculo,
     });
   } catch (error) {
     console.error("❌ Error al editar abono:", error);
