@@ -2,7 +2,7 @@
 import { PaymentRow } from '../components/PaymentRow';
 import { RegisterPaymentModal } from '../components/RegisterPaymentModal';
 import { EditAbonoModal } from '../components/EditAbonoModal';
-import { apiFetch, registrarAbono, editarAbono } from '../../services/api';
+import { apiFetch, registrarAbono, editarAbono, anularAbono } from '../../services/api';
 import { toast } from "sonner";
 import { useSyncDataReload } from '../../utils/dataSync';
 import { fechaHoyMexico } from '../../utils/fechas';
@@ -197,6 +197,25 @@ export function PagosPage() {
         }
     };
 
+    const handleAnularAbono = async (abono: any) => {
+        const motivo = window.prompt(
+            `Motivo para anular el movimiento ${abono.abonoId}:`,
+            'Corrección de captura'
+        );
+        if (motivo === null) return;
+        if (!motivo.trim()) {
+            toast.error('Es necesario indicar el motivo de anulación');
+            return;
+        }
+        try {
+            await anularAbono(abono.abonoId, motivo.trim());
+            toast.success('Movimiento anulado y mensualidades recalculadas');
+            await cargarDatos();
+        } catch (error: any) {
+            toast.error(error.message || 'Error al anular abono');
+        }
+    };
+
     // ============================================================
     // RENDER
     // ============================================================
@@ -355,8 +374,8 @@ export function PagosPage() {
                                     setIsModalOpen(true);
                                 }}
                                 onChangePaymentDate={() => {}}
-                                onPrintReceipt={() => {}}
                                 onEditarAbono={handleEditarAbono}
+                                onAnularAbono={handleAnularAbono}
                             />
                         ))
                     ) : (
