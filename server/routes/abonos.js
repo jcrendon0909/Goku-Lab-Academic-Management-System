@@ -396,6 +396,13 @@ router.post("/", async (req, res) => {
     if (pagoPrimerMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoPrimerMes.estatus)) {
       return res.status(409).json({ error: "El primer cargo del anticipo está inactivo o cancelado." });
     }
+    const abonosPrimerMes = await Abono.exists({
+      pagoId,
+      activo: { $ne: false },
+    });
+    if (abonosPrimerMes) {
+      return res.status(409).json({ error: "El primer mes ya tiene abonos. Registra el movimiento como abono normal, no como anticipo." });
+    }
 
     // Prevalidar todos los meses antes de crear el primer abono para evitar anticipos parciales.
     for (let i = 1; i < meses; i++) {
@@ -411,6 +418,15 @@ router.post("/", async (req, res) => {
       if (pagoExistente && (pagoExistente.activo === false || ["Cancelado", "Inactivo"].includes(pagoExistente.estatus))) {
         return res.status(409).json({
           error: `El cargo del periodo ${mesStr} está inactivo o cancelado. No se registró ningún movimiento.`,
+        });
+      }
+      const abonoExistente = await Abono.exists({
+        pagoId: pagoIdMes,
+        activo: { $ne: false },
+      });
+      if (abonoExistente) {
+        return res.status(409).json({
+          error: `El periodo ${mesStr} ya tiene abonos. No se puede cubrir mediante anticipo.`,
         });
       }
     }
