@@ -38,6 +38,9 @@ jobs:
       - name: Run professor assignment history tests
         run: node --test server/utils/asignacionesProfesor.test.js
 
+      - name: Run attendance validation tests
+        run: node --test server/utils/asistenciaValidation.test.js
+
       - name: Check server JavaScript syntax
         run: |
           node --check server/index.js
@@ -65,6 +68,7 @@ jobs:
           node --check server/middleware/auth.js
           node --check server/utils/pagosHelper.js
           node --check server/utils/asignacionesProfesor.js
+          node --check server/utils/asistenciaValidation.js
           node --check server/utils/pagos.js
 
       - name: Verify archive dependency compatibility
