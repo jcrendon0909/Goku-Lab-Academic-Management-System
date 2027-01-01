@@ -5,6 +5,7 @@ import Inscripcion from "../models/Inscripcion.js";
 import Grupo from "../models/Grupo.js";
 import Pago from "../models/Pago.js";
 import Abono from "../models/Abono.js";
+import Alumno from "../models/Alumno.js";
 import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
 import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
@@ -261,6 +262,18 @@ router.post("/", requireRole("admin"), async (req, res) => {
         error.status = 404;
         throw error;
       }
+      if (String(grupo.Estatus || "Activo").toLowerCase() !== "activo") {
+        const error = new Error("No se pueden crear inscripciones en un grupo inactivo");
+        error.status = 409;
+        throw error;
+      }
+
+      const alumno = await Alumno.findOne({ idAlumno: datos.idAlumno.trim() }).session(session);
+      if (!alumno) {
+        const error = new Error("Alumno no encontrado");
+        error.status = 404;
+        throw error;
+      }
 
       const fechaInscripcion = parseFechaCalendario(datos.fechaInscripcion || fechaHoyCalendarioMexico());
       const fechaInicioPago = parseFechaCalendario(datos.fechaInicioPago || fechaInscripcion);
@@ -272,7 +285,7 @@ router.post("/", requireRole("admin"), async (req, res) => {
 
       nuevaInscripcion = new Inscripcion({
         idAlumno: datos.idAlumno.trim(),
-        nombreAlumno: datos.nombreAlumno || "",
+        nombreAlumno: alumno.nombre || datos.nombreAlumno || "",
         grupoId: datos.grupoId.trim(),
         modalidad: datos.modalidad || "Presencial",
         montoMensualidad:
