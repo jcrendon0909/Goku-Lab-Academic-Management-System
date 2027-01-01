@@ -80,6 +80,7 @@ export function registrarCambioProfesorGrupo(
       nombreProfesor: actualNombre,
       fechaInicio: inicio,
       fechaFin: fechaCambio,
+      fechaInicioInferida: true,
       fechaRegistro: new Date(),
       registradoPor: usuario,
     });
@@ -91,6 +92,7 @@ export function registrarCambioProfesorGrupo(
       nombreProfesor: nuevoNombre,
       fechaInicio: fechaCambio,
       fechaFin: null,
+      fechaInicioInferida: false,
       fechaRegistro: new Date(),
       registradoPor: usuario,
     });
