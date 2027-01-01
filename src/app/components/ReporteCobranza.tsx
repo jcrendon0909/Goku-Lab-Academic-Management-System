@@ -55,12 +55,16 @@ export function ReporteCobranza() {
       if (mes) params.append('mes', mes);
       if (anio) params.append('anio', anio);
       const res = await apiFetch(`/reportes/pagos?${params.toString()}`);
+      if (!res.ok) {
+        const detalle = await res.json().catch(() => ({}));
+        throw new Error(detalle.error || `Error al consultar cobranza (HTTP ${res.status})`);
+      }
       const data = await res.json();
       const abonosData = data.abonos || [];
       const totalesData = data.totales || [];
       setAbonos(abonosData);
       setTotales(totalesData);
-      const total = abonosData.reduce((sum: number, a: Abono) => sum + a.monto, 0);
+      const total = abonosData.reduce((sum: number, a: Abono) => sum + (Number(a.monto) || 0), 0);
       setTotalGeneral(total);
     } catch (error) {
       toast.error('Error al cargar reporte');
