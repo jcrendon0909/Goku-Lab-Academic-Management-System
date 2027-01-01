@@ -216,7 +216,7 @@ No se ha desplegado el backend ni se han modificado datos de MongoDB por estos c
 
 ### Revisión estática adicional
 
-Se inició lectura directa de modelos y rutas de inscripciones, pagos, abonos, autenticación, asistencia y calendario en la rama de auditoría. Se confirma que las operaciones financieras críticas usan transacciones en los flujos revisados y que la API está protegida globalmente por JWT, con restricciones administrativas adicionales en rutas de pagos y abonos.
+Se revisaron modelos y rutas de inscripciones, pagos, abonos, autenticación, asistencia, calendario y reagendaciones. Las operaciones financieras críticas revisadas usan transacciones; la API exige JWT y las rutas financieras añaden restricción administrativa. Se corrigieron validaciones de grupo/fechas en reagendaciones, cambios de tarifa solo para inscripciones activas y campos de auditoría de asistencia derivados del JWT.
 
 La revisión no se considera cerrada: aún falta completar el rastreo de todos los puntos de entrada que generan cargos, revisar concurrencia e idempotencia de movimientos, verificar permisos por rol en cada ruta y ampliar pruebas automatizadas específicas de finanzas. No interpretar el CI verde como validación de todos esos escenarios.
 
@@ -224,6 +224,7 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 
 - No ejecutar escrituras contra Atlas de producción ni migraciones de índices/datos hasta confirmar el backup reciente y su restaurabilidad.
 - No fusionar ni desplegar backend mientras falten pruebas funcionales y smoke tests en entorno aislado.
+- El preview de Cloudflare no cuenta con backend de staging: Render solo tiene el backend principal, configurado en `main`. Para impedir exposición de datos, la rama deshabilita las llamadas API desde hosts `*.pages.dev`. El preview sirve para revisión visual, no para login ni pruebas funcionales.
 - Los hallazgos históricos de colecciones financieras requieren conciliación; no corregirlos automáticamente.
 
 
@@ -231,5 +232,7 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 
 - Reagendaciones: ahora se valida la existencia y estado activo del grupo destino antes de crear el movimiento; las fechas nueva y original se validan antes de convertirlas o resolver la asignación del profesor. Esto evita referencias a grupos inexistentes y errores internos por fechas inválidas.
 - Abonos: el cambio de mensualidad desde el registro de un abono ahora exige una inscripción activa del mismo alumno y grupo. No modifica la tarifa de una inscripción histórica dada de baja o finalizada.
-- Validación: CI exitoso en el head funcional `b01666e` (runs 677 y 678). La validación automatizada incluye build, sintaxis, tests existentes y auditorías de dependencias; no sustituye pruebas de integración con MongoDB replica set ni pruebas funcionales con escenarios reales.
+- Asistencia: `idProfesor` y `registradoPor` se obtienen de la identidad autenticada en el servidor, no de valores manipulables del navegador.
+- Preview: las llamadas al backend quedan bloqueadas desde `*.pages.dev` para impedir que el frontend de pruebas consulte o modifique la base productiva.
+- Validación: CI exitoso en el head funcional `888c0b3` (run 685). La validación automatizada incluye build, sintaxis, tests existentes y auditorías de dependencias; no sustituye pruebas de integración con MongoDB replica set ni pruebas funcionales con escenarios reales.
 
