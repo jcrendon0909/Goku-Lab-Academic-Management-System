@@ -196,7 +196,7 @@ export function PagosPage() {
     // ============================================================
     if (cargando) {
         return (
-            <div className="flex items-center justify-center h-screen">
+            <div className="flex items-center justify-center min-h-full">
                 <div className="text-center">
                     <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#26AAA3] mx-auto mb-4"></div>
                     <p className="text-gray-600 font-bold">Cargando pagos...</p>
