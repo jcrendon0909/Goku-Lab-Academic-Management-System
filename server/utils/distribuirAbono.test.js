@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { distribuirAbonoEntrePeriodos, calcularImporteNetoPeriodo } from "./distribuirAbono.js";
+import { distribuirAbonoEntrePeriodos, calcularImporteNetoPeriodo, generarVencimientosMensuales } from "./distribuirAbono.js";
 
 const periodos = [
   { pagoId: "ALU1-GRU1-2027-01", fechaInicioPago: "2027-01-05", montoPendiente: 1500 },
@@ -80,4 +80,40 @@ test("el descuento se calcula por mensualidad y se distribuye sobre el total net
 
 test("el cálculo de descuento valida el porcentaje", () => {
   assert.throws(() => calcularImporteNetoPeriodo(1500, 101));
+});
+
+
+test("genera periodos futuros más allá de doce meses y ajusta vencimientos al fin de mes", () => {
+  const vencimientos = generarVencimientosMensuales({
+    fechaInicioPago: new Date("2027-01-01T00:00:00.000Z"),
+    diaPago: 31,
+    maxPeriodos: 15,
+  });
+  assert.equal(vencimientos.length, 15);
+  assert.equal(vencimientos[0].toISOString().slice(0, 10), "2027-01-31");
+  assert.equal(vencimientos[1].toISOString().slice(0, 10), "2027-02-28");
+  assert.equal(vencimientos[14].toISOString().slice(0, 10), "2028-03-31");
+});
+
+test("no genera un vencimiento posterior a la fecha fin de inscripción", () => {
+  const vencimientos = generarVencimientosMensuales({
+    fechaInicioPago: new Date("2027-01-01T00:00:00.000Z"),
+    diaPago: 15,
+    fechaFin: new Date("2027-03-10T00:00:00.000Z"),
+    maxPeriodos: 120,
+  });
+  assert.deepEqual(vencimientos.map(x => x.toISOString().slice(0, 10)), [
+    "2027-01-15",
+    "2027-02-15",
+  ]);
+});
+
+test("limita el calendario a 120 periodos como protección operativa", () => {
+  const vencimientos = generarVencimientosMensuales({
+    fechaInicioPago: new Date("2027-01-01T00:00:00.000Z"),
+    diaPago: 5,
+    maxPeriodos: 500,
+  });
+  assert.equal(vencimientos.length, 120);
+  assert.equal(vencimientos[119].toISOString().slice(0, 10), "2036-12-05");
 });
