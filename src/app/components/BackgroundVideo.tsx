@@ -28,7 +28,7 @@ const BackgroundVideo: React.FC<BackgroundVideoProps> = ({ videoSrc, decorativeV
         Tu navegador no soporta videos HTML5.
       </video>
 
-      <div className="absolute top-0 left-0 w-full h-full bg-black/30 backdrop-blur-sm"></div>
+      <div className="absolute top-0 left-0 w-full h-full min-h-full bg-black/30 backdrop-blur-sm pointer-events-none"></div>
 
       {decorativeVideos.map((v, index) => (
         <video
