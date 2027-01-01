@@ -286,3 +286,17 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 
 
 - Confirmación posterior: Cloudflare Pages terminó correctamente el despliegue del head documental `a0bda98` en `https://27932f64.goku-lab-academic-management-system.pages.dev`.
+
+
+## 14. Auditoría de asistencia y validaciones financieras adicionales
+
+- Head funcional/documental al corte: `e691820cdbcd44af0331c189f50d09d8e8cafca7`.
+- CI del head: push run `53163681737` (run 758) y PR run `53163686203` (run 759), ambos completados con éxito. Se aprobaron pruebas de calendario, autenticación, historial de asignaciones, nuevas pruebas de validación de asistencia, sintaxis backend, build frontend y auditorías de dependencias.
+- Asistencia: antes de escribir registros, el backend comprueba que el alumno tenga inscripción vigente en el grupo y fecha, o que exista una reagendación real hacia esa sesión. Rechaza alumnos ajenos, IDs de reagendación no relacionados, estados desconocidos y duplicados. La identidad de quien registra o cancela la sesión se toma de la sesión autenticada, no del payload del navegador.
+- Asistencia: se separa el upsert de registros regulares y reagendados para que un mismo alumno pueda aparecer en ambas modalidades sin que un registro sobrescriba al otro. Se añadieron pruebas unitarias de validación estructural y se incorporaron al CI.
+- Abonos: se valida que el cargo base encontrado corresponda al mismo alumno y grupo indicados antes de registrar un abono o anticipo; evita vincular un movimiento a un cargo de otro alumno por una combinación incorrecta de identificadores.
+- Gastos: creación y edición usan lista explícita de campos permitidos. No se permite que un payload de edición altere estado activo, creador o campos de eliminación; se validan concepto, monto y fecha.
+- Pagos a profesores: se validan fechas y horas/semanas no negativas tanto al crear como al editar; se rechazan importes calculados inválidos. La fórmula vigente de salario fijo mensual se conserva, sin cambiar reglas de negocio.
+- Cloudflare Pages: último despliegue frontend exitoso confirmado en el commit `669bc84`, preview `https://3def81e5.goku-lab-academic-management-system.pages.dev`. Los commits posteriores de esta iteración son backend, pruebas y documentación; no equivalen a un despliegue de backend.
+- PR #5 continúa abierta y en borrador. No se fusionó, no se desplegó Render y no se modificaron documentos de MongoDB.
+
