@@ -129,3 +129,25 @@ test("deduplica un movimiento repetido en el historial de una inscripción", () 
     totalRecolectado: 3000,
   });
 });
+
+
+test("no cuenta como ingreso un cargo histórico pagado con abono de cero", () => {
+  const condonado = {
+    id: "CONDONADO",
+    activo: true,
+    movimientosAbono: [],
+    periodosMensuales: [{
+      vencimiento: "2027-01-10T00:00:00.000Z",
+      saldo: 0,
+      pagado: 1500,
+      status: "Pagado",
+      fechaPagoReal: "2027-01-12T00:00:00.000Z",
+      abonosAplicados: [],
+      tieneAbonosRegistrados: true,
+    }],
+  };
+  assert.deepEqual(calcularTotalesCobranza([condonado], 1, 2027), {
+    totalPorRecolectar: 0,
+    totalRecolectado: 0,
+  });
+});
