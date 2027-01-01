@@ -244,7 +244,7 @@ export function ConsultaInscripciones() {
               placeholder="Buscar por alumno o ID..."
               value={filtroAlumno}
               onChange={(e) => setFiltroAlumno(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl pl-10 pr-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+              className="gl-filter-control gl-filter-control--dark w-full pl-10 pr-4"
             />
           </div>
           <div className="flex-1 min-w-[120px]">
@@ -253,13 +253,13 @@ export function ConsultaInscripciones() {
               placeholder="Grupo ID..."
               value={filtroGrupo}
               onChange={(e) => setFiltroGrupo(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+              className="gl-filter-control gl-filter-control--dark w-full px-4"
             />
           </div>
           <select
             value={filtroEstatus}
             onChange={(e) => setFiltroEstatus(e.target.value)}
-            className="bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+            className="gl-filter-control gl-filter-control--dark w-auto"
           >
             <option value="Todos" className="text-gray-900">Todos los estatus</option>
             <option value="Activa" className="text-gray-900">Activas</option>
