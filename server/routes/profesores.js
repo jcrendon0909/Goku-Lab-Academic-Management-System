@@ -147,81 +147,99 @@ router.post("/", requireRole("admin"), async (req, res) => {
 // PATCH /:id - Actualizar un profesor (todos los campos)
 // ============================================================
 router.patch("/:id", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let resultado;
   try {
-    const { id } = req.params;
-    const {
-      nombre,
-      telefono,
-      email,
-      fechaNacimiento,
-      tipoPago,
-      salarioPorHora,
-      salarioMensual,
-      estatus,
-    } = req.body;
+    await session.withTransaction(async () => {
+      const { id } = req.params;
+      const {
+        nombre,
+        telefono,
+        email,
+        fechaNacimiento,
+        tipoPago,
+        salarioPorHora,
+        salarioMensual,
+        estatus,
+      } = req.body;
 
-    console.log("📥 PATCH /profesores/:id - ID:", id);
-    console.log("📥 Datos recibidos:", req.body);
+      const profesor = await Profesor.findOne({ idProfesor: id }).session(session);
+      if (!profesor) {
+        const error = new Error("Profesor no encontrado");
+        error.status = 404;
+        throw error;
+      }
 
-    const profesor = await Profesor.findOne({ idProfesor: id });
-    if (!profesor) {
-      return res.status(404).json({ error: "Profesor no encontrado" });
-    }
-
-    if (nombre !== undefined) profesor.nombre = nombre.trim();
-    if (telefono !== undefined) profesor.telefono = telefono;
-    if (email !== undefined) profesor.email = email;
-    if (fechaNacimiento !== undefined) profesor.fechaNacimiento = fechaNacimiento;
-    if (tipoPago !== undefined) {
-      profesor.tipoPago = tipoPago;
-      if (tipoPago === "por_hora") {
-        profesor.salarioMensual = 0;
-        if (salarioPorHora !== undefined) profesor.salarioPorHora = salarioPorHora;
+      if (nombre !== undefined) profesor.nombre = String(nombre).trim();
+      if (telefono !== undefined) profesor.telefono = telefono;
+      if (email !== undefined) profesor.email = email;
+      if (fechaNacimiento !== undefined) profesor.fechaNacimiento = fechaNacimiento;
+      if (tipoPago !== undefined) {
+        if (!["por_hora", "fijo_mensual"].includes(tipoPago)) {
+          const error = new Error("Tipo de pago inválido.");
+          error.status = 400;
+          throw error;
+        }
+        profesor.tipoPago = tipoPago;
+        if (tipoPago === "por_hora") {
+          profesor.salarioMensual = 0;
+          if (salarioPorHora !== undefined) profesor.salarioPorHora = salarioPorHora;
+        } else {
+          profesor.salarioPorHora = 0;
+          if (salarioMensual !== undefined) profesor.salarioMensual = salarioMensual;
+        }
       } else {
-        profesor.salarioPorHora = 0;
-        if (salarioMensual !== undefined) profesor.salarioMensual = salarioMensual;
-      }
-    } else {
-      if (salarioPorHora !== undefined && profesor.tipoPago === "por_hora") {
-        profesor.salarioPorHora = salarioPorHora;
-      }
-      if (salarioMensual !== undefined && profesor.tipoPago === "fijo_mensual") {
-        profesor.salarioMensual = salarioMensual;
-      }
-    }
-    if (estatus !== undefined) {
-      if (!["Activo", "Inactivo"].includes(estatus)) {
-        return res.status(400).json({ error: "Estatus inválido." });
-      }
-      if (estatus === "Inactivo") {
-        const gruposActivos = await contarGruposAsignadosActualmente(id);
-        if (gruposActivos > 0) {
-          return res.status(409).json({
-            error: "Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.",
-            gruposActivos,
-          });
+        if (salarioPorHora !== undefined && profesor.tipoPago === "por_hora") {
+          profesor.salarioPorHora = salarioPorHora;
+        }
+        if (salarioMensual !== undefined && profesor.tipoPago === "fijo_mensual") {
+          profesor.salarioMensual = salarioMensual;
         }
       }
-      profesor.estatus = estatus;
-    }
-
-    await profesor.save();
-    if (estatus !== undefined) {
-      const usuarioVinculado = await Usuario.findOne({ idProfesor: id });
-      if (usuarioVinculado) {
-        usuarioVinculado.activo = estatus === "Activo";
-        await usuarioVinculado.save();
+      if (estatus !== undefined) {
+        if (!["Activo", "Inactivo"].includes(estatus)) {
+          const error = new Error("Estatus inválido.");
+          error.status = 400;
+          throw error;
+        }
+        if (estatus === "Inactivo") {
+          const gruposActivos = await contarGruposAsignadosActualmente(id);
+          if (gruposActivos > 0) {
+            const error = new Error("Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.");
+            error.status = 409;
+            error.gruposActivos = gruposActivos;
+            throw error;
+          }
+        }
+        profesor.estatus = estatus;
       }
-    }
+
+      await profesor.save({ session });
+      if (estatus !== undefined) {
+        const usuarioVinculado = await Usuario.findOne({ idProfesor: id }).session(session);
+        if (usuarioVinculado) {
+          usuarioVinculado.activo = estatus === "Activo";
+          if (nombre !== undefined) usuarioVinculado.nombreCompleto = String(nombre).trim();
+          await usuarioVinculado.save({ session });
+        }
+      }
+
+      resultado = profesor;
+    });
 
     res.json({
       ok: true,
       mensaje: "Profesor actualizado",
-      profesor,
+      profesor: resultado,
     });
   } catch (error) {
     console.error("❌ PATCH /profesores/:id:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({
+      error: error.message,
+      ...(error.gruposActivos !== undefined ? { gruposActivos: error.gruposActivos } : {}),
+    });
+  } finally {
+    await session.endSession();
   }
 });
 
