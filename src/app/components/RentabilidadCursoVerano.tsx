@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { ArrowLeft, Users, User } from 'lucide-react';
 import { formatearFechaDisplay } from '../../utils/fechas';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 
 interface RentabilidadData {
   idCursoVerano: string;
@@ -38,6 +40,10 @@ export function RentabilidadCursoVerano() {
   const [cargando, setCargando] = useState(true);
   const [data, setData] = useState<RentabilidadData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sortInscripciones, setSortInscripciones] = useState<SortState | null>({ key: 'alumno', direction: 'asc' });
+  const [sortAsignaciones, setSortAsignaciones] = useState<SortState | null>({ key: 'profesor', direction: 'asc' });
+  const inscripcionesOrdenadas = useMemo(() => sortRows(data?.detalle.inscripciones || [], sortInscripciones), [data, sortInscripciones]);
+  const asignacionesOrdenadas = useMemo(() => sortRows(data?.detalle.asignaciones || [], sortAsignaciones), [data, sortAsignaciones]);
 
   useEffect(() => {
     const cargarDatos = async () => {
@@ -137,15 +143,15 @@ export function RentabilidadCursoVerano() {
                 <table className="gl-data-table w-full text-sm">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-4 py-2 text-left">Alumno</th>
-                      <th className="px-4 py-2 text-left">Monto</th>
-                      <th className="px-4 py-2 text-left">Semanas</th>
-                      <th className="px-4 py-2 text-left">Inicio</th>
-                      <th className="px-4 py-2 text-left">Fin</th>
+                      <SortableTableHead label="Alumno" sortKey="alumno" sortState={sortInscripciones} onSort={(key) => setSortInscripciones((current) => nextSortState(current, key))} className="px-4 py-2 text-left" />
+                      <SortableTableHead label="Monto" sortKey="monto" sortState={sortInscripciones} onSort={(key) => setSortInscripciones((current) => nextSortState(current, key))} className="px-4 py-2 text-right" align="right" />
+                      <SortableTableHead label="Semanas" sortKey="semanas" sortState={sortInscripciones} onSort={(key) => setSortInscripciones((current) => nextSortState(current, key))} className="px-4 py-2 text-left" />
+                      <SortableTableHead label="Inicio" sortKey="fechaInicio" sortState={sortInscripciones} onSort={(key) => setSortInscripciones((current) => nextSortState(current, key))} className="px-4 py-2 text-left" />
+                      <SortableTableHead label="Fin" sortKey="fechaFin" sortState={sortInscripciones} onSort={(key) => setSortInscripciones((current) => nextSortState(current, key))} className="px-4 py-2 text-left" />
                     </tr>
                   </thead>
                   <tbody>
-                    {data.detalle.inscripciones.map((ins) => (
+                    {inscripcionesOrdenadas.map((ins) => (
                       <tr key={ins.id} className="border-t border-gray-100">
                         <td className="px-4 py-2">{ins.alumno}</td>
                         <td className="px-4 py-2 font-bold text-green-700">{formatearMoneda(ins.monto)}</td>
