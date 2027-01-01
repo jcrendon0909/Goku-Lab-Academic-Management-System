@@ -864,7 +864,7 @@ router.put('/sesion/:id/lista', requireRole("admin", "profesor"), async (req, re
 router.patch('/sesion/:id/estado', requireRole("admin", "profesor"), async (req, res) => {
   try {
     const { id } = req.params;
-    const { estado, motivo, canceladoPor, observaciones, registradoPor } = req.body;
+    const { estado, motivo, observaciones } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ error: 'ID de sesión inválido' });
@@ -881,9 +881,9 @@ router.patch('/sesion/:id/estado', requireRole("admin", "profesor"), async (req,
 
     sesion.estado = estado;
     if (motivo !== undefined) sesion.motivo = motivo;
-    if (canceladoPor !== undefined) sesion.canceladoPor = canceladoPor;
+    if (estado === 'cancelada') sesion.canceladoPor = req.user?.usuario || ''; 
     if (observaciones !== undefined) sesion.observaciones = observaciones;
-    if (registradoPor) sesion.registradoPor = registradoPor;
+    sesion.registradoPor = req.user?.usuario || ''; 
 
     await sesion.save();
 
