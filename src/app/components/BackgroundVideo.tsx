@@ -22,7 +22,7 @@ const BackgroundVideo: React.FC<BackgroundVideoProps> = ({ videoSrc, decorativeV
         loop
         muted
         playsInline
-        className="absolute top-0 left-0 w-full h-full object-cover"
+        className="absolute top-0 left-0 w-full h-full min-h-full object-cover pointer-events-none"
       >
         <source src={videoSrc} type="video/mp4" />
         Tu navegador no soporta videos HTML5.
