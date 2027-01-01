@@ -95,3 +95,19 @@ test("resuelve al profesor que estaba asignado en la fecha de la clase", async (
     "PRO002"
   );
 });
+
+test("normaliza la fecha de creación con hora antes de registrar el cambio del mismo día", () => {
+  const grupo = {
+    idProfesor: "PRO001",
+    nombreProfesor: "Uno",
+    createdAt: new Date("2026-12-31T18:30:00.000Z"),
+    historialProfesores: [],
+  };
+  registrarCambioProfesorGrupo(grupo, {
+    idProfesor: "PRO002",
+    nombreProfesor: "Dos",
+    fechaEfectiva: new Date("2026-12-31T00:00:00.000Z"),
+    fechaActual: new Date("2026-12-31T00:00:00.000Z"),
+  });
+  assert.equal(grupo.idProfesor, "PRO002");
+});
