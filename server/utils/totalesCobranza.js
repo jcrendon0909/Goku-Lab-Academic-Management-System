@@ -40,7 +40,8 @@ export function calcularTotalesCobranza(pagos, mes, anio) {
 
       // Compatibilidad con cargos históricos pagados sin documento Abono.
       for (const periodo of periodos) {
-        if (Array.isArray(periodo.abonosAplicados) && periodo.abonosAplicados.length) continue;
+        if (periodo.tieneAbonosRegistrados === true ||
+            (Array.isArray(periodo.abonosAplicados) && periodo.abonosAplicados.length)) continue;
         if (periodo.status !== "Pagado" || !periodo.fechaPagoReal) continue;
         const fecha = new Date(periodo.fechaPagoReal);
         if (!Number.isNaN(fecha.getTime()) &&
