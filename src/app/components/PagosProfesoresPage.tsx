@@ -487,8 +487,8 @@ export function PagosProfesoresPage() {
 
       {/* Tabla Acordeón Agrupada */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
+        <div className="gl-table-scroll ">
+          <table className="gl-data-table w-full text-sm text-left">
             <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500 font-bold">
               <tr>
                 <th className="px-4 py-3 w-12"></th>
@@ -546,7 +546,7 @@ export function PagosProfesoresPage() {
                           <td colSpan={5} className="p-0 border-b border-gray-200">
                             <div className="bg-gray-50/50 p-4 pl-16">
                               <div className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm">
-                                <table className="w-full text-sm text-left">
+                                <table className="gl-data-table w-full text-sm text-left">
                                   <thead className="bg-gray-100 text-xs text-gray-500">
                                     <tr>
                                       <th className="px-4 py-2">Fecha</th>
