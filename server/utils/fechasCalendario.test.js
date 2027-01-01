@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseFechaCalendario,
+  fechaCalendarioConDia,
   rangoMesCalendario,
   parseFechaHoraMexico,
   fechaCalendarioMexico,
@@ -18,6 +19,13 @@ test("una fecha civil se conserva como medianoche UTC", () => {
 test("rechaza fechas civiles imposibles y acepta años bisiestos", () => {
   assert.equal(parseFechaCalendario("2026-02-29"), null);
   assert.equal(parseFechaCalendario("2028-02-29").toISOString(), "2028-02-29T00:00:00.000Z");
+});
+
+test("ajusta el día de vencimiento al último día del mes sin cambiar el periodo", () => {
+  assert.equal(fechaCalendarioConDia("2026-02-10", 31).toISOString(), "2026-02-28T00:00:00.000Z");
+  assert.equal(fechaCalendarioConDia("2028-02-10", 29).toISOString(), "2028-02-29T00:00:00.000Z");
+  assert.equal(fechaCalendarioConDia("2026-09-10", 15).toISOString(), "2026-09-15T00:00:00.000Z");
+  assert.equal(fechaCalendarioConDia("2026-09-10", 0), null);
 });
 
 test("el rango de septiembre incluye el día 1 y excluye el 1 de octubre", () => {
