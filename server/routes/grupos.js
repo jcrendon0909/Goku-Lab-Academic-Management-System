@@ -11,6 +11,7 @@ import { generarId } from "../utils/generarId.js";
 import { registrarCambioProfesorGrupo, obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 import { parseFechaFlexible } from "../utils/parseFechas.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { inscripcionCuentaParaCalendario } from "../utils/inscripcionCalendario.js";
 import {
   crearOActualizarPagoDeInscripcion,
   normalizarDatosPago,
@@ -37,23 +38,6 @@ const filtroInscripcionesPorGrupo = (idGrupo) => ({
     { IdGrupo: idGrupo },
   ],
 });
-
-const esInscripcionActiva = (ins) => {
-  const estatus = String(ins?.estatus || "Activa").trim().toLowerCase();
-  return estatus !== "baja";
-};
-
-const inscripcionCuentaParaCalendario = (ins) => {
-  if (!esInscripcionActiva(ins)) return false;
-  const fechaInscripcion = ins.fechaInscripcion
-    ? parseFechaCalendario(ins.fechaInscripcion)
-    : null;
-  const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
-  if (fechaInscripcion && fechaInscripcion > hoy) {
-    return false;
-  }
-  return true;
-};
 
 // ===== GET / =====
 router.get("/", async (req, res) => {
