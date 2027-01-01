@@ -170,7 +170,7 @@ export function RentabilidadCursoVerano() {
               <p className="text-gray-500">No hay profesores asignados.</p>
             ) : (
               <div className="gl-table-scroll ">
-                <table className="gl-data-table w-full text-sm">
+                <table className="gl-data-table gl-data-table w-full text-sm">
                   <thead className="bg-gray-50">
                     <tr>
                       <th className="px-4 py-2 text-left">Profesor</th>
