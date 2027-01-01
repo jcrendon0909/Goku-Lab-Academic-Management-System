@@ -87,7 +87,7 @@ export function ReporteGlobal() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-3 bg-white rounded-xl shadow-sm p-2 border border-gray-100">
+          <div className="gl-filter-toolbar bg-white rounded-xl shadow-sm p-2 border border-gray-100">
             <select value={mes} onChange={(e) => setMes(Number(e.target.value))} className="gl-filter-control w-auto">
               {MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
             </select>
