@@ -160,8 +160,9 @@ async function calcularAplicacionesAbono({
   const permiteCrearFuturos = Boolean(
     inscripcion && ["Activa", "activa", "ACTIVA"].includes(String(inscripcion.estatus))
   );
+  const esBaja = ["Baja", "baja"].includes(String(inscripcion?.estatus));
   const fechaFin = parseFechaCalendario(
-    inscripcion?.fechaFin || (["Baja", "baja"].includes(String(inscripcion?.estatus)) ? inscripcion?.fechaBaja : null)
+    esBaja ? (inscripcion?.fechaBaja || inscripcion?.fechaFin) : inscripcion?.fechaFin
   );
 
   const otrosQuery = Abono.find({
@@ -384,6 +385,11 @@ router.post("/", async (req, res) => {
     }
     if (esDescuento && (!Number.isFinite(descuentoNumerico) || descuentoNumerico < 0 || descuentoNumerico > 100)) {
       return res.status(400).json({ error: "El descuento debe ser un número entre 0 y 100 por ciento." });
+    }
+    if (montoTotal > 0 && esDescuento && descuentoNumerico === 100) {
+      return res.status(400).json({
+        error: "Una condonación del 100% se registra con un abono de $0; un movimiento positivo requiere un porcentaje menor al 100%.",
+      });
     }
     if (nuevoMontoMensual !== undefined && nuevoMontoMensual !== null &&
         (!Number.isFinite(Number(nuevoMontoMensual)) || Number(nuevoMontoMensual) <= 0)) {
