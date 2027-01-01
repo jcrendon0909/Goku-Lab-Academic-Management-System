@@ -18,7 +18,7 @@ interface RegisterPaymentModalProps {
         descuentoPorcentaje?: number,
         mesesCubiertos?: number,
         aplicaSaldoAFavor?: boolean
-    ) => void;
+    ) => void | Promise<void>;
 }
 
 export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPaymentModalProps) {
@@ -31,9 +31,11 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
     const [aplicaSaldoAFavor, setAplicaSaldoAFavor] = useState<boolean>(false);
     const [cambiarTarifa, setCambiarTarifa] = useState<boolean>(false);
     const [nuevoMonto, setNuevoMonto] = useState<number | string>(payment.montoOriginal ?? payment.montoTotal ?? 0);
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isSubmitting) return;
 
         const montoAbono = Number(monto);
         // ✅ Permitir 0, pero no valores negativos
@@ -56,20 +58,25 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
             return;
         }
 
-        onConfirm(
-            pagoId,
-            montoAbono,
-            metodo,
-            fechaAbono,
-            payment.idAlumno,
-            payment.grupoId,
-            payment.nombreAlumno,
-            tarifaFutura,
-            esDescuento,
-            esDescuento && montoAbono > 0 ? descuentoPorcentaje : 0,
-            mesesCubiertos,
-            aplicaSaldoAFavor
-        );
+        setIsSubmitting(true);
+        try {
+            await onConfirm(
+                pagoId,
+                montoAbono,
+                metodo,
+                fechaAbono,
+                payment.idAlumno,
+                payment.grupoId,
+                payment.nombreAlumno,
+                tarifaFutura,
+                esDescuento,
+                esDescuento && montoAbono > 0 ? descuentoPorcentaje : 0,
+                mesesCubiertos,
+                aplicaSaldoAFavor
+            );
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -245,15 +252,17 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
                         <button
                             type="button"
                             onClick={onClose}
+                            disabled={isSubmitting}
                             className="px-5 py-2.5 rounded-xl text-xs font-bold text-gray-500 hover:bg-gray-100 transition-colors"
                         >
                             Cancelar
                         </button>
                         <button
                             type="submit"
-                            className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-cyan-500 hover:bg-cyan-600 shadow-sm shadow-cyan-500/20 transition-all"
+                            disabled={isSubmitting}
+                            className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-cyan-500 hover:bg-cyan-600 shadow-sm shadow-cyan-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            Confirmar Abono
+                            {isSubmitting ? 'Registrando...' : 'Confirmar Abono'}
                         </button>
                     </div>
                 </form>
