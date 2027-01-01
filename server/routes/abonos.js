@@ -274,14 +274,14 @@ router.post("/", async (req, res) => {
             grupoId,
             fechaInicioPago: { $gte: fechaInicioFuturos },
             estatus: "Pendiente",
-            activo: true,
+            activo: { $ne: false },
             pagoId: { $nin: pagosConAbonos },
           }).sort({ fechaInicioPago: 1 });
           pagosConAbonosPendientesRevision = await Pago.countDocuments({
             idAlumno,
             grupoId,
             fechaInicioPago: { $gte: fechaInicioFuturos },
-            activo: true,
+            activo: { $ne: false },
             pagoId: { $in: pagosConAbonos },
           });
 
