@@ -221,6 +221,9 @@ router.post("/", async (req, res) => {
       if (!pagoCero) {
         return res.status(404).json({ error: "No se encontró el cargo mensual para registrar la condonación." });
       }
+      if (pagoCero.activo === false || ["Cancelado", "Inactivo"].includes(pagoCero.estatus)) {
+        return res.status(409).json({ error: "El cargo está inactivo o cancelado. Revisa su conciliación antes de registrar un nuevo movimiento." });
+      }
       if (pagoCero.tipoPago === "adelantado") {
         return res.status(409).json({ error: "No se puede modificar un anticipo mediante un abono de $0." });
       }
@@ -253,6 +256,9 @@ router.post("/", async (req, res) => {
       const pagoMes = await Pago.findOne({ pagoId });
       if (!pagoMes) {
         return res.status(404).json({ error: "No se encontró el cargo mensual para registrar el abono." });
+      }
+      if (pagoMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoMes.estatus)) {
+        return res.status(409).json({ error: "El cargo está inactivo o cancelado. Revisa su conciliación antes de registrar un nuevo movimiento." });
       }
       if (pagoMes.tipoPago === "adelantado") {
         return res.status(409).json({ error: "Este cargo forma parte de un anticipo; requiere conciliación específica." });
@@ -447,6 +453,9 @@ router.post("/", async (req, res) => {
           notas: `Cubierto por anticipo – mes ${i + 1} de ${meses}`,
         });
       } else {
+        if (pagoMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoMes.estatus)) {
+          return res.status(409).json({ error: "Uno de los cargos del periodo está inactivo o cancelado. Revisa su conciliación antes de registrar el anticipo." });
+        }
         pagoMes.montoPago = 0;
         pagoMes.estatus = "Pagado";
         pagoMes.tipoPago = "adelantado";
