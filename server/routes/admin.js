@@ -199,6 +199,19 @@ router.get("/inscripciones", async (req, res) => {
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
     const filtro = String(req.query.filtro || "").trim();
     const grupo = String(req.query.grupo || "").trim();
+    const sortFields = {
+      idAlumno: "idAlumno",
+      nombreAlumno: "nombreAlumno",
+      grupoId: "grupoId",
+      montoMensualidad: "montoMensualidad",
+      diaPago: "diaPago",
+      fechaInicioPago: "fechaInicioPago",
+      modalidad: "modalidad",
+      comentarios: "comentarios",
+      estatus: "estatus",
+    };
+    const sortField = sortFields[String(req.query.sort || "nombreAlumno")] || "nombreAlumno";
+    const sortDirection = req.query.direction === "desc" ? -1 : 1;
     const query = {};
 
     if (filtro) {
@@ -209,7 +222,7 @@ router.get("/inscripciones", async (req, res) => {
 
     const [inscripciones, total] = await Promise.all([
       Inscripcion.find(query)
-        .sort({ nombreAlumno: 1, idAlumno: 1, grupoId: 1 })
+        .sort({ [sortField]: sortDirection, idAlumno: 1, grupoId: 1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),
