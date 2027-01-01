@@ -50,6 +50,12 @@ router.patch("/:idAlumno/mover", requireRole("admin"), async (req, res) => {
     if (!fechaEfectiva) {
       return res.status(400).json({ error: "La fecha efectiva del cambio es inválida." });
     }
+    const hoyCalendario = parseFechaCalendario(fechaHoyCalendarioMexico());
+    if (fechaEfectiva < hoyCalendario) {
+      return res.status(409).json({
+        error: "El cambio de grupo se aplica desde hoy o hacia adelante. Un traslado retroactivo requiere conciliación explícita de asistencias y cargos para no duplicar periodos.",
+      });
+    }
 
     let resultado;
     await session.withTransaction(async () => {
