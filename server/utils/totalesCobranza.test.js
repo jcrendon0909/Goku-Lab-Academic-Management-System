@@ -111,3 +111,21 @@ test("conserva ingresos históricos pagados sin documento Abono", () => {
     totalRecolectado: 900,
   });
 });
+
+test("deduplica un movimiento repetido en el historial de una inscripción", () => {
+  const movimiento = {
+    abonoId: "ABO-UNICO",
+    montoAbono: 3000,
+    fechaAbono: "2027-01-08T00:00:00.000Z",
+  };
+  const resultado = calcularTotalesCobranza([{
+    id: "A",
+    activo: true,
+    movimientosAbono: [movimiento, { ...movimiento }],
+    periodosMensuales: [],
+  }], 1, 2027);
+  assert.deepEqual(resultado, {
+    totalPorRecolectar: 0,
+    totalRecolectado: 3000,
+  });
+});
