@@ -44,19 +44,27 @@ export function PaymentRow({
     const [anioHoy, mesHoy] = hoy.split("-").map(Number);
     const totalMesesHoy = anioHoy * 12 + mesHoy - 1;
 
-    const sumMontoReal = periodosRaw.reduce((sum: number, m: any) => {
-        if (!m.vencimiento || m.status === "Programado") return sum;
+    // Los totales deben usar el mismo conjunto de periodos: si se suman
+    // anticipos de meses futuros contra solo cargos vencidos, el resumen muestra
+    // más abonado que total y oculta el adeudo real.
+    const periodosParaTotales = periodosRaw.filter((m: any) => {
+        if (!m.vencimiento) return false;
         const [anioVence, mesVence] = String(m.vencimiento).slice(0, 7).split("-").map(Number);
         const totalMesesVence = anioVence * 12 + mesVence - 1;
-        if (totalMesesVence <= totalMesesHoy) {
-            return sum + (m.monto || 0);
-        }
-        return sum;
-    }, 0);
+        if (vista === "registro") return m.status === "Pagado";
+        if (vista === "proximos") return totalMesesVence > totalMesesHoy;
+        return totalMesesVence <= totalMesesHoy && m.status !== "Programado";
+    });
 
-    const totalGlobalMonto = periodosRaw.length > 0 ? sumMontoReal : (payment.montoTotal || 0);
-    const totalGlobalPagado = periodosRaw.reduce((sum: number, m: any) => sum + (m.pagado || 0), 0) || payment.montoPagado || 0;
-    const totalGlobalAdeudo = Math.max(0, totalGlobalMonto - totalGlobalPagado);
+    const totalGlobalMonto = periodosRaw.length > 0
+        ? periodosParaTotales.reduce((sum: number, m: any) => sum + (Number(m.monto) || 0), 0)
+        : (payment.montoTotal || 0);
+    const totalGlobalPagado = periodosRaw.length > 0
+        ? periodosParaTotales.reduce((sum: number, m: any) => sum + (Number(m.pagado) || 0), 0)
+        : (payment.montoPagado || 0);
+    const totalGlobalAdeudo = periodosRaw.length > 0
+        ? periodosParaTotales.reduce((sum: number, m: any) => sum + (Number(m.saldo) || 0), 0)
+        : Math.max(0, totalGlobalMonto - totalGlobalPagado);
 
     const mesesAMostrar = periodosRaw.filter((m: any) => {
         if (!m.vencimiento) return false;
