@@ -319,13 +319,13 @@ export function ProfesoresPage() {
                   placeholder="🔍 Buscar..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  className="border-2 border-white/30 rounded-full px-4 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B5CF6] focus:border-transparent bg-white/80 backdrop-blur-sm w-32 sm:w-44 transition-all"
+                  className="gl-filter-control w-32 sm:w-44 rounded-full bg-white/80 backdrop-blur-sm"
                 />
               </div>
               <select
                 value={filtroEstatus}
                 onChange={(e) => setFiltroEstatus(e.target.value as any)}
-                className="border-2 border-white/30 rounded-full px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B5CF6] focus:border-transparent bg-white/80 backdrop-blur-sm cursor-pointer"
+                className="gl-filter-control w-auto rounded-full bg-white/80 backdrop-blur-sm cursor-pointer"
               >
                 <option value="Todos">👥 Todos</option>
                 <option value="Activo">🟢 Activos</option>
