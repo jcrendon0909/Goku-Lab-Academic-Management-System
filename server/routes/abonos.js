@@ -593,6 +593,15 @@ router.put("/:abonoId", async (req, res) => {
     if (Object.keys(cambios).length === 0) {
       return res.json({ ok: true, message: "Sin cambios", abono });
     }
+    if (cambios.montoAbono && (
+      !pago ||
+      pago.activo === false ||
+      ["Cancelado", "Inactivo"].includes(pago.estatus)
+    )) {
+      return res.status(409).json({
+        error: "No se puede modificar el monto de un abono asociado a un cargo inactivo o cancelado. Requiere conciliación administrativa.",
+      });
+    }
 
     abono.historialModificaciones = abono.historialModificaciones || [];
     abono.historialModificaciones.push({
@@ -634,6 +643,11 @@ router.delete("/:abonoId", async (req, res) => {
     if (pago?.tipoPago === "adelantado") {
       return res.status(409).json({
         error: "La anulación de un abono de anticipo requiere una conciliación específica. El movimiento se conservó sin cambios.",
+      });
+    }
+    if (!pago || pago.activo === false || ["Cancelado", "Inactivo"].includes(pago.estatus)) {
+      return res.status(409).json({
+        error: "No se puede anular un abono asociado a un cargo inactivo o cancelado. Requiere conciliación administrativa.",
       });
     }
 
