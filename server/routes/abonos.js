@@ -8,7 +8,7 @@ import Alumno from "../models/Alumno.js";
 import { generarId } from "../utils/generarId.js";
 import { crearPagoId } from "../utils/pagos.js";
 import cache from "../utils/cache.js";
-import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
@@ -84,19 +84,22 @@ async function recalcularPagoDesdeAbonos(
     totalAbonado > 0;
   const preservarEstadoHistorico =
     soloMarcadoresCeroHistoricos || condonacionCeroHistorica || preservarDescuentoHistorico;
+  const descuentosDeAplicaciones = abonos.reduce((maximo, abono) => {
+    const aplicacionesDelCargo = (abono.aplicaciones || []).filter(
+      aplicacion => String(aplicacion.pagoId) === String(pagoId)
+    );
+    return aplicacionesDelCargo.reduce((actual, aplicacion) => {
+      const porcentaje = Math.min(Math.max(Number(aplicacion.descuentoPorcentaje) || 0, 0), 100);
+      return Math.max(actual, porcentaje);
+    }, maximo);
+  }, 0);
+  const descuentoDirecto = abonosDelCargo.reduce((maximo, abono) => {
+    if (!abono.esDescuento) return maximo;
+    return Math.max(maximo, Math.min(Math.max(Number(abono.descuentoPorcentaje) || 0, 0), 100));
+  }, 0);
   const descuentoAplicado = preservarEstadoHistorico
     ? Number(pago.descuentoAplicado) || 0
-    : abonosDelCargo.reduce(
-    (maximo, abono) => {
-      if (!abono.esDescuento) return maximo;
-      const porcentaje = Math.min(
-        Math.max(Number(abono.descuentoPorcentaje) || 0, 0),
-        100
-      );
-      return Math.max(maximo, porcentaje);
-    },
-    0
-  );
+    : Math.max(descuentoDirecto, descuentosDeAplicaciones);
   const montoObjetivo = pago.montoPago * (1 - descuentoAplicado / 100);
 
   let nuevoEstatus = preservarEstadoHistorico ? pago.estatus : "Pendiente";
@@ -127,6 +130,132 @@ async function recalcularPagoDesdeAbonos(
 }
 
 // Recalcula la distribución de un abono nuevo/editado sin alterar movimientos históricos.
+/**
+ * Crea solo los cargos futuros necesarios para aplicar el anticipo.
+ * El límite de 120 periodos es una protección operativa; fechaFin siempre prevalece.
+ * Nunca modifica cargos existentes ni transforma movimientos históricos.
+ */
+async function calcularAplicacionesAbono({
+  idAlumno,
+  grupoId,
+  pagoAncla,
+  montoCentavos,
+  descuentoPorcentaje = 0,
+  abonoIdExcluir = null,
+  session = null,
+}) {
+  const queryInscripcion = Inscripcion.findOne({ idAlumno, grupoId });
+  if (session) queryInscripcion.session(session);
+  const inscripcion = await queryInscripcion;
+  const permiteCrearFuturos = Boolean(
+    inscripcion && ["Activa", "activa", "ACTIVA"].includes(String(inscripcion.estatus))
+  );
+  const fechaFin = inscripcion?.fechaFin ? parseFechaCalendario(inscripcion.fechaFin) : null;
+
+  const otrosQuery = Abono.find({
+    idAlumno,
+    grupoId,
+    activo: { $ne: false },
+    ...(abonoIdExcluir ? { abonoId: { $ne: abonoIdExcluir } } : {}),
+  }).lean();
+  if (session) otrosQuery.session(session);
+  const otrosAbonos = await otrosQuery;
+
+  let restante = Math.max(0, Math.round(Number(montoCentavos) || 0));
+  const aplicaciones = [];
+  const fechaAncla = parseFechaCalendario(pagoAncla.fechaInicioPago);
+  if (!fechaAncla) {
+    const error = new Error("El cargo de origen no tiene una fecha de periodo válida.");
+    error.status = 409;
+    throw error;
+  }
+
+  const diaPago = Math.min(Math.max(Number(inscripcion?.diaPago || pagoAncla.diaPago) || 1, 1), 31);
+  const montoMensual = Number(inscripcion?.montoMensualidad || pagoAncla.montoPago) || 0;
+  if (!(montoMensual > 0)) {
+    const error = new Error("No se encontró una mensualidad válida para generar periodos futuros.");
+    error.status = 409;
+    throw error;
+  }
+
+  for (let offset = 0; offset < 120 && restante > 0; offset += 1) {
+    const anio = fechaAncla.getUTCFullYear() + Math.floor((fechaAncla.getUTCMonth() + offset) / 12);
+    const mes = (fechaAncla.getUTCMonth() + offset) % 12;
+    const primerDiaMes = new Date(Date.UTC(anio, mes, 1));
+    if (fechaFin && primerDiaMes > new Date(Date.UTC(fechaFin.getUTCFullYear(), fechaFin.getUTCMonth(), 1))) break;
+
+    const pagoIdPeriodo = offset === 0
+      ? String(pagoAncla.pagoId)
+      : crearPagoId(idAlumno, grupoId, `${anio}-${String(mes + 1).padStart(2, "0")}`);
+    let periodoQuery = Pago.findOne({ pagoId: pagoIdPeriodo });
+    if (session) periodoQuery.session(session);
+    let periodo = await periodoQuery;
+
+    if (!periodo && permiteCrearFuturos) {
+      const vencimiento = fechaCalendarioConDia(primerDiaMes, diaPago);
+      periodo = new Pago({
+        pagoId: pagoIdPeriodo,
+        idAlumno,
+        grupoId,
+        nombreAlumno: inscripcion.nombreAlumno || pagoAncla.nombreAlumno || idAlumno,
+        nombreCurso: pagoAncla.nombreCurso || "Curso",
+        diaPago,
+        montoPago: montoMensual,
+        fechaInicioPago: vencimiento,
+        activo: true,
+        estatus: "Pendiente",
+        fechaPago: null,
+        descuentoAplicado: 0,
+        tipoPago: "normal",
+        periodo: "Mes",
+        notas: "Generado para aplicar anticipo de mensualidades futuras",
+      });
+      await periodo.save(session ? { session } : undefined);
+    }
+    if (!periodo || periodo.activo === false || ["Cancelado", "Inactivo"].includes(periodo.estatus)) continue;
+
+    const aplicadoOtros = otrosAbonos.reduce((sum, item) => {
+      if (item.esquemaAplicacion === "periodos") {
+        return sum + (item.aplicaciones || [])
+          .filter(x => String(x.pagoId) === pagoIdPeriodo)
+          .reduce((n, x) => n + Math.round((Number(x.montoAplicado) || 0) * 100), 0);
+      }
+      return sum + (String(item.pagoId) === pagoIdPeriodo
+        ? Math.round((Number(item.montoAbono) || 0) * 100) : 0);
+    }, 0);
+
+    const descuentoOtros = otrosAbonos.reduce((maximo, item) => {
+      const directo = String(item.pagoId) === pagoIdPeriodo && item.esDescuento
+        ? Number(item.descuentoPorcentaje) || 0 : 0;
+      const aplicado = (item.aplicaciones || [])
+        .filter(x => String(x.pagoId) === pagoIdPeriodo)
+        .reduce((m, x) => Math.max(m, Number(x.descuentoPorcentaje) || 0), 0);
+      return Math.max(maximo, directo, aplicado);
+    }, 0);
+    const descuentoNuevo = Number(descuentoPorcentaje) || 0;
+    const descuentoPeriodo = Math.min(100, Math.max(
+      Number(periodo.descuentoAplicado) || 0,
+      descuentoOtros,
+      descuentoNuevo
+    ));
+    const exigible = Math.round((Number(periodo.montoPago) || montoMensual) *
+      (1 - descuentoPeriodo / 100) * 100);
+    const pendiente = Math.max(0, exigible - aplicadoOtros);
+    if (pendiente <= 0 || periodo.estatus === "Pagado") continue;
+
+    const montoAplicado = Math.min(restante, pendiente);
+    aplicaciones.push({
+      pagoId: pagoIdPeriodo,
+      montoAplicado: montoAplicado / 100,
+      descuentoPorcentaje: descuentoNuevo > 0 ? descuentoPeriodo : 0,
+    });
+    restante -= montoAplicado;
+  }
+
+  return { aplicaciones, saldoNoAplicado: restante / 100 };
+}
+
+// Recalcula la distribución de un abono editado y, si es necesario, crea los cargos futuros.
 async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
   const idsAnteriores = (abono.aplicaciones || []).map(x => String(x.pagoId));
   const anclaQuery = Pago.findOne({ pagoId: abono.pagoId });
@@ -137,58 +266,26 @@ async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
     error.status = 409;
     throw error;
   }
-  const query = Pago.find({
+
+  const resultado = await calcularAplicacionesAbono({
     idAlumno: abono.idAlumno,
     grupoId: abono.grupoId,
-    activo: { $ne: false },
-    fechaInicioPago: { $gte: ancla.fechaInicioPago },
-    estatus: { $nin: ["Cancelado", "Inactivo"] },
-    tipoPago: { $ne: "adelantado" },
-  }).sort({ fechaInicioPago: 1, pagoId: 1 });
-  if (session) query.session(session);
-  const pagos = await query;
-  const otrosQuery = Abono.find({
-    idAlumno: abono.idAlumno,
-    grupoId: abono.grupoId,
-    activo: { $ne: false },
-    abonoId: { $ne: abono.abonoId },
-  }).lean();
-  if (session) otrosQuery.session(session);
-  const otros = await otrosQuery;
-  let restante = Math.round((Number(abono.montoAbono) || 0) * 100);
-  const aplicaciones = [];
-  for (const periodo of pagos) {
-    if (restante <= 0) continue;
-    const aplicadoOtros = otros.reduce((sum, item) => {
-      if (item.esquemaAplicacion === "periodos") {
-        return sum + (item.aplicaciones || []).filter(x => String(x.pagoId) === String(periodo.pagoId))
-          .reduce((n, x) => n + Math.round((Number(x.montoAplicado) || 0) * 100), 0);
-      }
-      return sum + (String(item.pagoId) === String(periodo.pagoId)
-        ? Math.round((Number(item.montoAbono) || 0) * 100) : 0);
-    }, 0);
-    const descuento = String(periodo.pagoId) === String(abono.pagoId) && abono.esDescuento
-      ? Math.max(Number(periodo.descuentoAplicado) || 0, Number(abono.descuentoPorcentaje) || 0)
-      : Number(periodo.descuentoAplicado) || 0;
-    const exigible = Math.round((Number(periodo.montoPago) || 0) * (1 - descuento / 100) * 100);
-    if (periodo.estatus === "Pagado" && aplicadoOtros === 0 && !idsAnteriores.includes(String(periodo.pagoId))) continue;
-    const pendiente = Math.max(0, exigible - aplicadoOtros);
-    const monto = Math.min(restante, pendiente);
-    if (monto > 0) {
-      aplicaciones.push({ pagoId: periodo.pagoId, montoAplicado: monto / 100 });
-      restante -= monto;
-    }
-  }
-  abono.aplicaciones = aplicaciones;
-  abono.saldoNoAplicado = restante / 100;
+    pagoAncla: ancla,
+    montoCentavos: Math.round((Number(abono.montoAbono) || 0) * 100),
+    descuentoPorcentaje: abono.esDescuento ? Number(abono.descuentoPorcentaje) || 0 : 0,
+    abonoIdExcluir: abono.abonoId,
+    session,
+  });
+  abono.aplicaciones = resultado.aplicaciones;
+  abono.saldoNoAplicado = resultado.saldoNoAplicado;
   await abono.save(session ? { session } : undefined);
   const ids = [...new Set([
     ...idsAnteriores,
-    ...aplicaciones.map(x => String(x.pagoId)),
+    ...resultado.aplicaciones.map(x => String(x.pagoId)),
     ...(abono.esDescuento ? [String(abono.pagoId)] : []),
   ])];
   for (const id of ids) await recalcularPagoDesdeAbonos(id, { session });
-  return { aplicaciones, saldoNoAplicado: restante / 100, pagosRecalculados: ids };
+  return { ...resultado, pagosRecalculados: ids };
 }
 
 // Helper: encuentra o crea el Pago base
@@ -364,46 +461,16 @@ router.post("/", async (req, res) => {
         );
       }
 
-      const pagosPeriodo = await Pago.find({
+      const resultadoDistribucion = await calcularAplicacionesAbono({
         idAlumno,
         grupoId,
-        activo: { $ne: false },
-        fechaInicioPago: { $gte: pagoSeleccionado.fechaInicioPago },
-        estatus: { $nin: ["Cancelado", "Inactivo"] },
-        tipoPago: { $ne: "adelantado" },
-      }).sort({ fechaInicioPago: 1, pagoId: 1 }).session(session);
-
-      const abonosInscripcion = await Abono.find({
-        idAlumno, grupoId, activo: { $ne: false },
-      }).session(session).lean();
-
-      let restanteCentavos = Math.round(montoTotal * 100);
-      const aplicaciones = [];
-      for (const periodo of pagosPeriodo) {
-        if (restanteCentavos <= 0) break;
-        if (periodo.estatus === "Pagado") continue;
-
-        const abonosAplicados = abonosInscripcion.reduce((sum, abono) => {
-          if (abono.esquemaAplicacion === "periodos") {
-            return sum + (abono.aplicaciones || [])
-              .filter(x => String(x.pagoId) === String(periodo.pagoId))
-              .reduce((n, x) => n + Math.round((Number(x.montoAplicado) || 0) * 100), 0);
-          }
-          return sum + (String(abono.pagoId) === String(periodo.pagoId)
-            ? Math.round((Number(abono.montoAbono) || 0) * 100) : 0);
-        }, 0);
-
-        const descuentoExistente = Math.max(Number(periodo.descuentoAplicado) || 0,
-          String(periodo.pagoId) === String(pagoId) && esDescuento ? descuentoNumerico : 0);
-        const exigibleCentavos = Math.round((Number(periodo.montoPago) || 0) *
-          (1 - descuentoExistente / 100) * 100);
-        const pendienteCentavos = Math.max(0, exigibleCentavos - abonosAplicados);
-        if (pendienteCentavos <= 0) continue;
-
-        const aplicadoCentavos = Math.min(restanteCentavos, pendienteCentavos);
-        aplicaciones.push({ pagoId: periodo.pagoId, montoAplicado: aplicadoCentavos / 100 });
-        restanteCentavos -= aplicadoCentavos;
-      }
+        pagoAncla: pagoSeleccionado,
+        montoCentavos: Math.round(montoTotal * 100),
+        descuentoPorcentaje: esDescuento ? descuentoNumerico : 0,
+        session,
+      });
+      const aplicaciones = resultadoDistribucion.aplicaciones;
+      const restanteCentavos = Math.round(resultadoDistribucion.saldoNoAplicado * 100);
 
       const nuevoAbono = new Abono({
         abonoId: await generarId("abono"),
