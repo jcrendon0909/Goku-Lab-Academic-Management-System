@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import { requireRole } from "../middleware/auth.js";
 import Alumno from "../models/Alumno.js";
 import Inscripcion from "../models/Inscripcion.js";
@@ -249,103 +250,119 @@ router.delete("/:idAlumno", requireRole("admin"), async (req, res) => {
 
 // ✅ PATCH /:idAlumno/desactivar - Desactivar un alumno (baja lógica)
 router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let resultado;
   try {
-    const { idAlumno } = req.params;
-    const alumno = await Alumno.findOne({ idAlumno });
-    if (!alumno) {
-      return res.status(404).json({ error: "Alumno no encontrado" });
-    }
-
-    const fechaEfectiva = parseFechaCalendario(
-      req.body?.fechaBaja || fechaHoyCalendarioMexico()
-    );
-    if (!fechaEfectiva) {
-      return res.status(400).json({ error: "La fecha efectiva de baja es inválida." });
-    }
-    const motivo = String(req.body?.motivo || "Alumno desactivado").trim();
-
-    const inscripcionesActivas = await Inscripcion.find({
-      idAlumno,
-      estatus: { $in: ["Activa", "activa", "ACTIVA", "Inactiva", "inactiva"] },
-    });
-
-    for (const inscripcion of inscripcionesActivas) {
-      const fechaInicioInscripcion = parseFechaCalendario(
-        inscripcion.fechaInicioPago || inscripcion.fechaInscripcion
-      );
-      if (fechaInicioInscripcion && fechaEfectiva < fechaInicioInscripcion) {
-        return res.status(400).json({
-          error: "La fecha de baja no puede ser anterior al inicio de alguna de las inscripciones del alumno.",
-          grupoId: inscripcion.grupoId,
-        });
+    await session.withTransaction(async () => {
+      const { idAlumno } = req.params;
+      const alumno = await Alumno.findOne({ idAlumno }).session(session);
+      if (!alumno) {
+        const error = new Error("Alumno no encontrado");
+        error.status = 404;
+        throw error;
       }
-    }
 
-    let pagosFuturosCancelados = 0;
-    let pagosConAbonosPendientesRevision = 0;
-    for (const inscripcion of inscripcionesActivas) {
-      const estatusAnterior = inscripcion.estatus;
-      inscripcion.estatus = "Baja";
-      inscripcion.fechaBaja = fechaEfectiva;
-      inscripcion.motivoBaja = motivo;
-      inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
-      inscripcion.historialModificaciones.push({
-        fecha: new Date(),
-        usuario: req.user?.usuario || "admin",
-        cambios: {
-          estatus: { de: estatusAnterior, a: "Baja" },
-          fechaBaja: fechaEfectiva,
-          motivoBaja: motivo,
-        },
-      });
-      await inscripcion.save();
-
-      const pagosConAbonos = await Abono.distinct("pagoId", {
-        idAlumno,
-        grupoId: inscripcion.grupoId,
-        activo: { $ne: false },
-      });
-      const filtroFuturos = {
-        idAlumno,
-        grupoId: inscripcion.grupoId,
-        activo: { $ne: false },
-        fechaInicioPago: { $gt: fechaEfectiva },
-      };
-      const cancelados = await Pago.updateMany(
-        {
-          ...filtroFuturos,
-          estatus: "Pendiente",
-          pagoId: { $nin: pagosConAbonos },
-        },
-        {
-          $set: {
-            activo: false,
-            estatus: "Cancelado",
-            fechaBaja: new Date(),
-          },
-        }
+      const fechaEfectiva = parseFechaCalendario(
+        req.body?.fechaBaja || fechaHoyCalendarioMexico()
       );
-      pagosFuturosCancelados += cancelados.modifiedCount || 0;
-      pagosConAbonosPendientesRevision += await Pago.countDocuments({
-        ...filtroFuturos,
-        pagoId: { $in: pagosConAbonos },
-      });
-    }
+      if (!fechaEfectiva) {
+        const error = new Error("La fecha efectiva de baja es inválida.");
+        error.status = 400;
+        throw error;
+      }
+      const motivo = String(req.body?.motivo || "Alumno desactivado").trim();
 
-    alumno.estatus = "Inactivo";
-    await alumno.save();
-    await sincronizarPagosDesdeInscripciones();
+      const inscripcionesActivas = await Inscripcion.find({
+        idAlumno,
+        estatus: { $in: ["Activa", "activa", "ACTIVA", "Inactiva", "inactiva"] },
+      }).session(session);
 
-    res.json({
-      ok: true,
-      mensaje: "Alumno desactivado; se conservaron los movimientos históricos.",
-      inscripcionesDadasDeBaja: inscripcionesActivas.length,
-      pagosFuturosCancelados,
-      pagosConAbonosPendientesRevision,
+      for (const inscripcion of inscripcionesActivas) {
+        const fechaInicioInscripcion = parseFechaCalendario(
+          inscripcion.fechaInicioPago || inscripcion.fechaInscripcion
+        );
+        if (fechaInicioInscripcion && fechaEfectiva < fechaInicioInscripcion) {
+          const error = new Error("La fecha de baja no puede ser anterior al inicio de alguna de las inscripciones del alumno.");
+          error.status = 400;
+          error.grupoId = inscripcion.grupoId;
+          throw error;
+        }
+      }
+
+      let pagosFuturosCancelados = 0;
+      let pagosConAbonosPendientesRevision = 0;
+      for (const inscripcion of inscripcionesActivas) {
+        const estatusAnterior = inscripcion.estatus;
+        inscripcion.estatus = "Baja";
+        inscripcion.fechaBaja = fechaEfectiva;
+        inscripcion.motivoBaja = motivo;
+        inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
+        inscripcion.historialModificaciones.push({
+          fecha: new Date(),
+          usuario: req.user?.usuario || "admin",
+          cambios: {
+            estatus: { de: estatusAnterior, a: "Baja" },
+            fechaBaja: fechaEfectiva,
+            motivoBaja: motivo,
+          },
+        });
+        await inscripcion.save({ session });
+
+        const pagosConAbonos = await Abono.distinct("pagoId", {
+          idAlumno,
+          grupoId: inscripcion.grupoId,
+          activo: { $ne: false },
+        }).session(session);
+        const filtroFuturos = {
+          idAlumno,
+          grupoId: inscripcion.grupoId,
+          activo: { $ne: false },
+          fechaInicioPago: { $gt: fechaEfectiva },
+        };
+        const cancelados = await Pago.updateMany(
+          {
+            ...filtroFuturos,
+            estatus: "Pendiente",
+            pagoId: { $nin: pagosConAbonos },
+          },
+          {
+            $set: {
+              activo: false,
+              estatus: "Cancelado",
+              fechaBaja: new Date(),
+            },
+          },
+          { session }
+        );
+        pagosFuturosCancelados += cancelados.modifiedCount || 0;
+        pagosConAbonosPendientesRevision += await Pago.countDocuments({
+          ...filtroFuturos,
+          pagoId: { $in: pagosConAbonos },
+        }).session(session);
+      }
+
+      alumno.estatus = "Inactivo";
+      await alumno.save({ session });
+      await sincronizarPagosDesdeInscripciones({ session });
+
+      resultado = {
+        ok: true,
+        mensaje: "Alumno desactivado; se conservaron los movimientos históricos.",
+        inscripcionesDadasDeBaja: inscripcionesActivas.length,
+        pagosFuturosCancelados,
+        pagosConAbonosPendientesRevision,
+      };
     });
+
+    res.json(resultado);
   } catch (error) {
     console.error("❌ PATCH /alumnos/:idAlumno/desactivar:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({
+      error: error.message,
+      ...(error.grupoId ? { grupoId: error.grupoId } : {}),
+    });
+  } finally {
+    await session.endSession();
   }
 });
 
