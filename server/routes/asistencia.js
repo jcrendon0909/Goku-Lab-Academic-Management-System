@@ -395,14 +395,17 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
     // como titular o como profesor real de la sesión.
     if (String(req.user?.rol || "").toLowerCase() !== "admin") {
       for (const asistencia of asistencias) {
-        const grupoPermitido = await puedeAccederGrupo(req, asistencia.idGrupo, asistencia.fecha);
         const fecha = parseFechaUTC(asistencia.fecha);
         const sesion = await SesionClase.findOne({
           idGrupo: asistencia.idGrupo,
           fecha,
         }).lean();
-        const sesionPermitida = sesion && await puedeAccederSesion(req, sesion);
-        if (!grupoPermitido && !sesionPermitida) {
+        // Si ya existe una sesión, su asignación histórica/snapshot es la autoridad.
+        // La asignación actual del grupo no debe permitir sobrescribir la asistencia de otro profesor.
+        const accesoPermitido = sesion
+          ? await puedeAccederSesion(req, sesion)
+          : await puedeAccederGrupo(req, asistencia.idGrupo, asistencia.fecha);
+        if (!accesoPermitido) {
           return res.status(403).json({
             error: "No tienes permisos para registrar asistencia en el grupo " + asistencia.idGrupo,
           });
