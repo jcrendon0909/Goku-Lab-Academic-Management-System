@@ -311,13 +311,13 @@ export function PagosPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     <div className="bg-cyan-50 border border-cyan-100 rounded-2xl p-4 shadow-sm">
-                        <p className="text-[10px] font-bold text-cyan-600 uppercase tracking-wider">Por recolectar</p>
+                        <p className="text-[10px] font-bold text-cyan-600 uppercase tracking-wider">Adeudo del mes</p>
                         <p className="text-2xl font-black text-cyan-900 mt-1">
                             ${totales.totalPorRecolectar.toLocaleString('es-MX')}
                         </p>
                     </div>
                     <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-4 shadow-sm">
-                        <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Recolectado</p>
+                        <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Recibido en el mes</p>
                         <p className="text-2xl font-black text-emerald-900 mt-1">
                             ${totales.totalRecolectado.toLocaleString('es-MX')}
                         </p>
