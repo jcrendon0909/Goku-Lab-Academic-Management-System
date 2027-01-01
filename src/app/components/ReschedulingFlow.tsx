@@ -6,6 +6,8 @@ import BackgroundVideo from './BackgroundVideo';
 import { Calendar, RefreshCw, User, BookOpen, Clock, Repeat, Trash2, Search, Filter } from 'lucide-react';
 import ReagendacionForm from './ReagendacionForm';
 import { formatearFechaHoraMexico } from '../../utils/fechas';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 
 interface Reagendacion {
   _id: string;
@@ -57,6 +59,7 @@ export function ReschedulingFlow() {
   const [alumnoSeleccionado, setAlumnoSeleccionado] = useState('');
   const [grupoSeleccionado, setGrupoSeleccionado] = useState('');
   const [filtro, setFiltro] = useState('');
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'fechaHoraNueva', direction: 'desc' });
   const [dataForm, setDataForm] = useState<any>(null);
 
   // ✅ Grupos filtrados según el alumno seleccionado
@@ -183,15 +186,18 @@ export function ReschedulingFlow() {
   };
 
   // Filtrar reagendaciones
-  const reagendacionesFiltradas = reagendaciones.filter(r => {
-    if (!filtro) return true;
-    const q = filtro.toLowerCase();
-    return (
-      r.nombreAlumno.toLowerCase().includes(q) ||
-      r.nombreCurso.toLowerCase().includes(q) ||
-      r.ReagendacionId.toLowerCase().includes(q)
-    );
-  });
+  const reagendacionesFiltradas = useMemo(() => {
+    const filtradas = reagendaciones.filter(r => {
+      if (!filtro) return true;
+      const q = filtro.toLowerCase();
+      return (
+        r.nombreAlumno.toLowerCase().includes(q) ||
+        r.nombreCurso.toLowerCase().includes(q) ||
+        r.ReagendacionId.toLowerCase().includes(q)
+      );
+    });
+    return sortRows(filtradas, sortState);
+  }, [reagendaciones, filtro, sortState]);
 
   if (cargando) {
     return (
@@ -312,14 +318,14 @@ export function ReschedulingFlow() {
             <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900">
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">ID</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Alumno</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Curso</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Origen</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Destino</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Fecha Nueva</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Tipo</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Modalidad</th>
+                  <SortableTableHead label="ID" sortKey="ReagendacionId" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Alumno" sortKey="nombreAlumno" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Curso" sortKey="nombreCurso" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Origen" sortKey="fechaHoraOriginal" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Destino" sortKey="idGrupoNuevo" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Fecha Nueva" sortKey="fechaHoraNueva" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Tipo" sortKey="tipoReagendacion" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Modalidad" sortKey="modalidad" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
                   <th className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider">Acciones</th>
                 </tr>
               </thead>
