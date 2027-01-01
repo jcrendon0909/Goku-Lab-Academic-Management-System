@@ -177,6 +177,13 @@ Requisitos añadidos por el propietario el 1 de enero de 2027:
 - Pagos a profesores: filtros normalizados y ordenamiento por profesor, tipo, número de pagos y total.
 - Consulta de asistencias: contenedor compartido y ordenamiento por fecha, grupo, profesor, estado y comentario.
 - GōkuLab Experiences: contenedor compartido y ordenamiento de inscripciones por alumno, monto, fecha de cobro, semanas, inicio y fin.
+- Historial de pagos de Experiences: ordenamiento por fecha efectiva, importe, método y referencia.
+- Administración de usuarios: ordenamiento por usuario, nombre, rol e ID de profesor.
+- Reagendaciones: ordenamiento por ID, alumno, curso, origen, destino, fecha, tipo y modalidad.
+- Rentabilidad de profesores: ordenamiento de la tabla principal por profesor, ingresos, costos, utilidad y margen.
+- Editor de inscripciones: ordenamiento desde el servidor (no solo la página cargada) por nombre, alumno, grupo, mensualidad, día de pago, fecha de inicio, modalidad, comentarios y estatus.
+- Reporte global, cobranza, asistencia, pagos y pantallas de reagendación: controles de filtro con estilos compartidos.
+- Páginas de pagos, reporte global, carga de curso de verano, asistencia, usuarios, calendario y reagendación: se eliminaron restricciones de altura de viewport anidadas en pantallas de contenido/carga.
 - Reporte de cobranza y rentabilidad de Experiences: contenedores adaptados al estilo compartido.
 
 ### Pendiente de validación visual
