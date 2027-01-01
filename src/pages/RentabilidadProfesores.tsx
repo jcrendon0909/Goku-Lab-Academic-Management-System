@@ -252,7 +252,7 @@ export default function RentabilidadProfesores() {
               ) : (
                 dataProcesada.map((prof, index) => {
                   const isExpanded = expandido === prof.idProfesor;
-                  const isTop = index === 0 && orden === 'utilidad';
+                  const isTop = index === 0 && orden === 'utilidad' && !sortState;
 
                   return (
                     <React.Fragment key={prof.idProfesor}>
