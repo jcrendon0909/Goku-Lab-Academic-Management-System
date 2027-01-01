@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { SortableTableHead } from '../app/components/ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../app/utils/tableSorting';
 // 🆕 CORREGIDO: Ahora sube solo un nivel porque está en src/pages/
 import { apiFetch } from '../services/api';
 import { toast } from 'sonner';
@@ -67,6 +69,7 @@ export default function RentabilidadProfesores() {
   const [filtroMes, setFiltroMes] = useState(getMesString());
   const [busqueda, setBusqueda] = useState('');
   const [orden, setOrden] = useState<'utilidad' | 'ingresos' | 'margen'>('utilidad');
+  const [sortState, setSortState] = useState<SortState | null>(null);
   
   // Acordeón
   const [expandido, setExpandido] = useState<string | null>(null);
@@ -125,6 +128,7 @@ export default function RentabilidadProfesores() {
       p.nombre.toLowerCase().includes(busqueda.toLowerCase())
     );
 
+    if (sortState) return sortRows(filtrada, sortState);
     filtrada.sort((a, b) => {
       if (orden === 'utilidad') return b.utilidad - a.utilidad;
       if (orden === 'ingresos') return b.ingresos - a.ingresos;
@@ -133,7 +137,7 @@ export default function RentabilidadProfesores() {
     });
 
     return filtrada;
-  }, [data, busqueda, orden]);
+  }, [data, busqueda, orden, sortState]);
 
   const toggleAcordeon = (id: string) => {
     setExpandido(prev => prev === id ? null : id);
@@ -229,11 +233,11 @@ export default function RentabilidadProfesores() {
             <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500 font-bold">
               <tr>
                 <th className="px-4 py-4 w-12 text-center">#</th>
-                <th className="px-4 py-4">Profesor</th>
-                <th className="px-4 py-4 text-right">Ingresos</th>
-                <th className="px-4 py-4 text-right">Costos</th>
-                <th className="px-4 py-4 text-right">Utilidad</th>
-                <th className="px-4 py-4 w-48">Margen</th>
+                <SortableTableHead label="Profesor" sortKey="nombre" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-4" />
+                <SortableTableHead label="Ingresos" sortKey="ingresos" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-4 text-right" align="right" />
+                <SortableTableHead label="Costos" sortKey="costo" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-4 text-right" align="right" />
+                <SortableTableHead label="Utilidad" sortKey="utilidad" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-4 text-right" align="right" />
+                <SortableTableHead label="Margen" sortKey="porcentaje" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-4 w-48" />
                 <th className="px-4 py-4 w-12"></th>
               </tr>
             </thead>
