@@ -249,3 +249,15 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - Correcciones funcionales en esta continuación: validación de grupo destino y fechas de reagendación; cambios de tarifa limitados a inscripciones activas; `idProfesor` y `registradoPor` de asistencia derivados del JWT; bloqueo de API desde previews.
 - No se han modificado documentos de MongoDB ni desplegado backend desde la rama de auditoría.
 
+
+
+## 12. Continuación de revisión — recordatorios de pago
+
+- Commit funcional/documental al corte: `68ef3acfcb15438476188105ec969d5b0e90bc0c`.
+- CI GitHub Actions run `53161476615` (run 697): completado con éxito; todos los pasos de `build-and-test` aprobados, incluyendo pruebas de fechas, autenticación, asignaciones históricas, sintaxis backend, build frontend y auditorías de dependencias.
+- Se corrigió el texto de recordatorios de WhatsApp: ahora utiliza saltos de línea reales, no los caracteres literales `\\n`, y presenta la fecha de vencimiento exacta del cargo.
+- La selección de recordatorios se basa en el rango del día civil de `fechaInicioPago`, que en el libro mensual representa la fecha efectiva de vencimiento generada para cada cargo. Esto conserva correctamente los vencimientos ajustados al último día de meses cortos; no sustituirlo por una comparación simple con `diaPago`.
+- El saldo recordado descuenta los abonos activos y aplica el porcentaje de descuento guardado en el cargo. Los cargos inactivos y los que no están en estado pendiente/parcial quedan excluidos.
+- Preview: último despliegue exitoso confirmado en Cloudflare para el commit `7475ddf`, URL `https://099104a0.goku-lab-academic-management-system.pages.dev`. No se ha confirmado aún un despliegue para el head `68ef3ac`.
+- PR #5 permanece abierta y en borrador. No se fusionó ni se desplegó backend; MongoDB no fue modificado.
+
