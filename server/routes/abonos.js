@@ -181,9 +181,18 @@ router.post("/", async (req, res) => {
     const fechaAbono = parseFechaAbono(fechaAbonoRaw);
     if (!fechaAbono) return res.status(400).json({ error: "Fecha inválida" });
     const montoTotal = Number(montoAbono);
-    const descuentoNumerico = Number(descuentoPorcentaje) || 0;
+    const descuentoNumerico = descuentoPorcentaje === undefined || descuentoPorcentaje === null
+      ? 0
+      : Number(descuentoPorcentaje);
+    if (typeof esDescuento !== "boolean") {
+      return res.status(400).json({ error: "El indicador de descuento debe ser verdadero o falso." });
+    }
     if (esDescuento && (!Number.isFinite(descuentoNumerico) || descuentoNumerico < 0 || descuentoNumerico > 100)) {
-      return res.status(400).json({ error: "El descuento debe estar entre 0 y 100 por ciento." });
+      return res.status(400).json({ error: "El descuento debe ser un número entre 0 y 100 por ciento." });
+    }
+    if (nuevoMontoMensual !== undefined && nuevoMontoMensual !== null &&
+        (!Number.isFinite(Number(nuevoMontoMensual)) || Number(nuevoMontoMensual) <= 0)) {
+      return res.status(400).json({ error: "La nueva mensualidad debe ser un número mayor que cero." });
     }
     const mesesSolicitados = Number(mesesCubiertos);
     if (!Number.isInteger(mesesSolicitados) || mesesSolicitados < 1 || mesesSolicitados > 24) {
