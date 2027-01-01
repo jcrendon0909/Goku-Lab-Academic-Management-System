@@ -16,6 +16,36 @@ export function calcularImporteNetoPeriodo(montoMensual, descuentoPorcentaje = 0
   return Math.round(montoCentavos * (1 - descuento / 100)) / 100;
 }
 
+/** Genera vencimientos mensuales civiles, incluyendo meses más allá del horizonte ordinario. */
+export function generarVencimientosMensuales({
+  fechaInicioPago,
+  diaPago,
+  fechaFin = null,
+  maxPeriodos = 120,
+}) {
+  const inicio = fechaInicioPago instanceof Date ? fechaInicioPago : new Date(fechaInicioPago);
+  const fin = fechaFin
+    ? (fechaFin instanceof Date ? fechaFin : new Date(fechaFin))
+    : null;
+  const dia = Number(diaPago);
+  const limite = Math.min(120, Math.max(0, Math.floor(Number(maxPeriodos) || 0)));
+  if (Number.isNaN(inicio.getTime()) || (fin && Number.isNaN(fin.getTime())) ||
+      !Number.isInteger(dia) || dia < 1 || dia > 31) {
+    throw new Error("Los datos para generar vencimientos mensuales no son válidos.");
+  }
+  const vencimientos = [];
+  for (let offset = 0; offset < limite; offset += 1) {
+    const indiceMes = inicio.getUTCFullYear() * 12 + inicio.getUTCMonth() + offset;
+    const anio = Math.floor(indiceMes / 12);
+    const mes = indiceMes % 12;
+    const ultimoDia = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+    const vencimiento = new Date(Date.UTC(anio, mes, Math.min(dia, ultimoDia)));
+    if (fin && vencimiento > fin) break;
+    vencimientos.push(vencimiento);
+  }
+  return vencimientos;
+}
+
 export function distribuirAbonoEntrePeriodos({ montoAbono, periodos = [] }) {
   const totalCentavos = aCentavos(montoAbono);
   if (!Number.isFinite(totalCentavos) || totalCentavos < 0) {
