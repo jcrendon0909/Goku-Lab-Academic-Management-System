@@ -1,0 +1,155 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import mongoose from "mongoose";
+import { once } from "node:events";
+import abonosRoutes from "./abonos.js";
+import Pago from "../models/Pago.js";
+import Abono from "../models/Abono.js";
+import Inscripcion from "../models/Inscripcion.js";
+import Counter from "../models/Counter.js";
+
+const mongoUri = process.env.MONGODB_TEST_URI;
+
+test("flujo real de anticipos: distribución, descuento, edición, anulación y periodos futuros", {
+  skip: !mongoUri,
+}, async () => {
+  await mongoose.connect(mongoUri);
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    req.user = { rol: "admin", usuario: "test-integracion" };
+    next();
+  });
+  app.use("/abonos", abonosRoutes);
+
+  const server = app.listen(0);
+  await once(server, "listening");
+  const baseUrl = `http://127.0.0.1:${server.address().port}/abonos`;
+
+  const limpiar = async () => {
+    await Promise.all([
+      Pago.deleteMany({}),
+      Abono.deleteMany({}),
+      Inscripcion.deleteMany({}),
+      Counter.deleteMany({}),
+    ]);
+  };
+
+  const preparar = async (sufijo, fechaFin = "2028-01-15") => {
+    const idAlumno = `TEST-ALU-${sufijo}`;
+    const grupoId = `TEST-GRU-${sufijo}`;
+    const pagoId = `${idAlumno}-${grupoId}-2027-01`;
+    const fechaInicioPago = new Date("2027-01-15T00:00:00.000Z");
+    await Inscripcion.create({
+      idAlumno,
+      nombreAlumno: "Alumno de integración",
+      grupoId,
+      montoMensualidad: 1500,
+      diaPago: 15,
+      fechaInicioPago,
+      fechaFin: fechaFin ? new Date(`${fechaFin}T00:00:00.000Z`) : null,
+      estatus: "Activa",
+    });
+    await Pago.create({
+      pagoId,
+      idAlumno,
+      grupoId,
+      nombreAlumno: "Alumno de integración",
+      nombreCurso: "Curso de prueba",
+      diaPago: 15,
+      montoPago: 1500,
+      fechaInicioPago,
+      activo: true,
+      estatus: "Pendiente",
+      fechaPago: null,
+      descuentoAplicado: 0,
+      tipoPago: "normal",
+    });
+    return { idAlumno, grupoId, pagoId };
+  };
+
+  const postAbono = async (fixture, payload) => {
+    const response = await fetch(baseUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...fixture,
+        nombreAlumno: "Alumno de integración",
+        metodoAbono: "Efectivo",
+        fechaAbono: "2027-01-15",
+        ...payload,
+      }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 201, JSON.stringify(body));
+    return body;
+  };
+
+  try {
+    await limpiar();
+
+    // Un solo movimiento de $3,000 cubre enero y febrero, sin duplicar el ingreso.
+    const dosMeses = await preparar("DOS");
+    const cobroDosMeses = await postAbono(dosMeses, { montoAbono: 3000 });
+    assert.equal(cobroDosMeses.aplicaciones.length, 2);
+    assert.deepEqual(cobroDosMeses.aplicaciones.map(x => x.montoAplicado), [1500, 1500]);
+    assert.equal(cobroDosMeses.saldoNoAplicado, 0);
+    const cargosDosMeses = await Pago.find({ idAlumno: dosMeses.idAlumno }).sort({ fechaInicioPago: 1 });
+    assert.equal(cargosDosMeses.length, 2);
+    assert.deepEqual(cargosDosMeses.map(x => x.estatus), ["Pagado", "Pagado"]);
+    const movimientoDosMeses = await Abono.find({ idAlumno: dosMeses.idAlumno });
+    assert.equal(movimientoDosMeses.length, 1);
+    assert.equal(movimientoDosMeses[0].montoAbono, 3000);
+
+    // El 10% se aplica a cada mensualidad: $2,700 cubren dos cargos netos de $1,350.
+    const descuento = await preparar("DESC");
+    const cobroConDescuento = await postAbono(descuento, {
+      montoAbono: 2700,
+      esDescuento: true,
+      descuentoPorcentaje: 10,
+    });
+    assert.equal(cobroConDescuento.aplicaciones.length, 2);
+    assert.deepEqual(cobroConDescuento.aplicaciones.map(x => x.montoAplicado), [1350, 1350]);
+    const cargosConDescuento = await Pago.find({ idAlumno: descuento.idAlumno }).sort({ fechaInicioPago: 1 });
+    assert.deepEqual(cargosConDescuento.map(x => x.estatus), ["Pagado", "Pagado"]);
+    assert.deepEqual(cargosConDescuento.map(x => x.descuentoAplicado), [10, 10]);
+
+    // Editar redistribuye el mismo movimiento; anularlo revierte todos los periodos cubiertos.
+    const edicion = await preparar("EDIT");
+    const cobroEditable = await postAbono(edicion, { montoAbono: 3000 });
+    const abonoId = cobroEditable.abono.abonoId;
+    let response = await fetch(`${baseUrl}/${abonoId}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ montoAbono: 1000 }),
+    });
+    assert.equal(response.status, 200, await response.text());
+    let cargosEditados = await Pago.find({ idAlumno: edicion.idAlumno }).sort({ fechaInicioPago: 1 });
+    assert.deepEqual(cargosEditados.map(x => x.estatus), ["Parcial", "Pendiente"]);
+
+    response = await fetch(`${baseUrl}/${abonoId}`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ motivo: "Prueba automatizada" }),
+    });
+    assert.equal(response.status, 200, await response.text());
+    const cargosAnulados = await Pago.find({ idAlumno: edicion.idAlumno }).sort({ fechaInicioPago: 1 });
+    assert.deepEqual(cargosAnulados.map(x => x.estatus), ["Pendiente", "Pendiente"]);
+    const abonoAnulado = await Abono.findOne({ abonoId });
+    assert.equal(abonoAnulado.activo, false);
+
+    // Trece mensualidades: verifica que el flujo crea cargos más allá del horizonte de 12 meses.
+    const futuro = await preparar("FUT", "2028-01-15");
+    const cobroLargo = await postAbono(futuro, { montoAbono: 19500 });
+    assert.equal(cobroLargo.aplicaciones.length, 13);
+    assert.equal(cobroLargo.saldoNoAplicado, 0);
+    const cargosFuturos = await Pago.find({ idAlumno: futuro.idAlumno });
+    assert.equal(cargosFuturos.length, 13);
+    assert.ok(cargosFuturos.every(x => x.estatus === "Pagado"));
+  } finally {
+    await limpiar();
+    await new Promise(resolve => server.close(resolve));
+    await mongoose.disconnect();
+  }
+});
