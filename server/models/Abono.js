@@ -19,6 +19,17 @@ const abonoSchema = new mongoose.Schema(
     esDescuento: { type: Boolean, default: false },
     aplicaSaldoAFavor: { type: Boolean, default: false },
     mesesCubiertos: { type: Number, default: 1 },
+    // Aplicación contable del movimiento a una o varias mensualidades.
+    // Los abonos históricos sin esquemaAplicacion conservan su interpretación original.
+    esquemaAplicacion: { type: String, enum: ["periodos"], default: undefined },
+    aplicaciones: {
+      type: [{
+        pagoId: { type: String, required: true },
+        montoAplicado: { type: Number, required: true, min: 0 },
+      }],
+      default: undefined,
+    },
+    saldoNoAplicado: { type: Number, default: 0, min: 0 },
     descuentoPorcentaje: { type: Number, default: 0, min: 0, max: 100 },
     activo: { type: Boolean, default: true, index: true },
     fechaAnulacion: { type: Date, default: null },
