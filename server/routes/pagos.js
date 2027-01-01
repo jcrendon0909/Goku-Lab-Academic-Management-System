@@ -213,17 +213,11 @@ router.get("/lista-completa", async (req, res) => {
     } = req.query;
 
     const busquedaTexto = String(busqueda || "").trim().slice(0, 100);
-    const busquedaEscapada = busquedaTexto.replace(/[.*+?^${}()|[\]\\]/g, "\\    const cacheKey = `pagos-${mes}-${anio}-${vista}-${busqueda}-${page}-${limit}-${criterioFechaPagados}`;
-    const cachedData = cache.get(cacheKey);
-    if (cachedData) return res.json(cachedData);
-
-    const pageNum = parseInt(page);
-    const limitNum = parseInt(limit);
-    const skip = (pageNum - 1) * limitNum;");
+    const busquedaEscapada = busquedaTexto.replace(/[.*+?^\u0024{}()|[\]\\]/g, caracter => "\\" + caracter);
     const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
     const limitNum = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 50));
     const skip = (pageNum - 1) * limitNum;
-    const cacheKey = `pagos-${mes}-${anio}-${vista}-${busquedaTexto}-${pageNum}-${limitNum}-${criterioFechaPagados}`;
+    const cacheKey = \`pagos-\${mes}-\${anio}-\${vista}-\${busquedaTexto}-\${pageNum}-\${limitNum}-\${criterioFechaPagados}\`;
     const cachedData = cache.get(cacheKey);
     if (cachedData) return res.json(cachedData);
 
