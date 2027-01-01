@@ -7,6 +7,7 @@ import Abono from "../models/Abono.js";
 import Grupo from "../models/Grupo.js";
 import { generarId } from "../utils/generarId.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
 
 const router = express.Router();
@@ -21,8 +22,10 @@ async function gruposPermitidosProfesor(req) {
   if (String(req.user?.rol || "").toLowerCase() === "admin") return null;
   const idProfesor = String(req.user?.idProfesor || "");
   if (!idProfesor) return [];
-  const grupos = await Grupo.find({ idProfesor, Estatus: "Activo" }).select("IdGrupo").lean();
-  return grupos.map((grupo) => grupo.IdGrupo).filter(Boolean);
+  const grupos = await Grupo.find({ Estatus: "Activo" }).select("IdGrupo idProfesor nombreProfesor fechaCreacion createdAt historialProfesores").lean();
+  const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+  return grupos.filter((grupo) => obtenerAsignacionProfesorEnFecha(grupo, hoy)?.idProfesor === idProfesor)
+    .map((grupo) => grupo.IdGrupo).filter(Boolean);
 }
 
 // GET / - Obtener todos los alumnos (con conteo de cursos activos y búsqueda)
