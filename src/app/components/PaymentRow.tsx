@@ -85,6 +85,13 @@ export function PaymentRow({
     );
 
     const vencido = !esProgramado && estaVencido(payment.fechaLimite, payment.status);
+    const movimientosConCredito = (payment.movimientosAbono || []).filter(
+        (movimiento: any) => Number(movimiento.saldoNoAplicado) > 0
+    );
+    const saldoDisponible = movimientosConCredito.reduce(
+        (total: number, movimiento: any) => total + Number(movimiento.saldoNoAplicado || 0),
+        0
+    );
 
     const handleEditarAbono = (abono: any) => {
         if (!onEditarAbono || !abono?.abonoId) return;
@@ -168,6 +175,30 @@ export function PaymentRow({
                     {payment.status}
                 </div>
             </div>
+
+            {saldoDisponible > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wide text-amber-800">
+                            Crédito disponible sin aplicar
+                        </span>
+                        <span className="text-sm font-black text-amber-900">
+                            ${formatearMonto(saldoDisponible)}
+                        </span>
+                    </div>
+                    <div className="mt-2 space-y-1">
+                        {movimientosConCredito.map((movimiento: any) => (
+                            <div key={movimiento.abonoId} className="flex flex-wrap justify-between gap-2 text-[11px] text-amber-800">
+                                <span>{movimiento.abonoId} · recibido {formatearFecha(movimiento.fechaAbono)}</span>
+                                <span className="font-semibold">${formatearMonto(movimiento.saldoNoAplicado)}</span>
+                            </div>
+                        ))}
+                    </div>
+                    <p className="mt-2 text-[10px] text-amber-700">
+                        Este importe ya fue registrado como ingreso; permanece disponible y no se suma nuevamente a la cobranza.
+                    </p>
+                </div>
+            )}
 
             {mesesAMostrar.length > 0 && (
                 <div className="border-t border-gray-100 pt-3">
