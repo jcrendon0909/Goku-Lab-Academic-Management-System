@@ -24,80 +24,92 @@ function puedeGestionarReagendacion(req, reagendacion) {
 }
 
 async function cancelarReagendacion(reagendacion, req) {
-  if (reagendacion.estatus !== "reagendado") {
-    throw new Error("La reagendación ya está cancelada.");
-  }
+  const session = await mongoose.startSession();
+  let resultado;
 
-  const fechaCancelacion = new Date();
-  const idReagendacion = reagendacion.ReagendacionId;
-  const motivo = String(req.body?.motivo || "Cancelada desde calendario").trim();
-
-  reagendacion.estatus = "cancelado";
-  reagendacion.fechaCancelacion = fechaCancelacion;
-  reagendacion.usuarioCancelacion = req.user?.usuario || "admin";
-  reagendacion.motivoCancelacion = motivo;
-  await reagendacion.save();
-
-  if (reagendacion.fechaHoraOriginal) {
-    const fechaOriginalDia = parseFechaCalendario(
-      fechaCalendarioMexico(reagendacion.fechaHoraOriginal)
-    );
-    const rangoOriginal = rangoDiaCalendario(fechaOriginalDia);
-    const asistenciaOriginal = await Asistencia.findOne({
-      idReagendacion,
-      idAlumno: reagendacion.idAlumno,
-      idGrupo: reagendacion.idGrupoOrigen,
-      fecha: { $gte: rangoOriginal.inicio, $lt: rangoOriginal.fin },
-    });
-
-    if (asistenciaOriginal) {
-      if (reagendacion.asistenciaOriginalExistia) {
-        asistenciaOriginal.estado = reagendacion.estadoOriginalAsistencia || "ausente";
-        asistenciaOriginal.comentario = reagendacion.comentarioOriginalAsistencia || "";
-        asistenciaOriginal.horaInicio = reagendacion.horaInicioOriginal || "";
-        asistenciaOriginal.horaFin = reagendacion.horaFinOriginal || "";
-        asistenciaOriginal.registradoPor = reagendacion.registradoPorOriginal || "";
-        asistenciaOriginal.idReagendacion = "";
-      } else {
-        asistenciaOriginal.estado = "cancelado";
-        asistenciaOriginal.comentario = motivo;
+  try {
+    await session.withTransaction(async () => {
+      const documento = await Reagendacion.findById(reagendacion._id).session(session);
+      if (!documento || documento.estatus !== "reagendado") {
+        throw new Error("La reagendación ya está cancelada o no existe.");
       }
-      await asistenciaOriginal.save();
-    }
-  }
 
-  if (reagendacion.fechaHoraNueva) {
-    const fechaDestinoDia = parseFechaCalendario(
-      fechaCalendarioMexico(reagendacion.fechaHoraNueva)
-    );
-    const rangoDestino = rangoDiaCalendario(fechaDestinoDia);
-    const idGrupoDestino = reagendacion.idGrupoNuevo || reagendacion.idGrupoOrigen;
-    const comentarioDestino = reagendacion.fechaHoraOriginal
-      ? "Reagendado desde " + formatearFechaHoraMexico(reagendacion.fechaHoraOriginal)
-      : "Clase reagendada";
-    const asistenciaDestino = await Asistencia.findOne({
-      idAlumno: reagendacion.idAlumno,
-      idGrupo: idGrupoDestino,
-      fecha: { $gte: rangoDestino.inicio, $lt: rangoDestino.fin },
-      $or: [
-        { idReagendacion },
-        { comentario: comentarioDestino },
-      ],
+      const fechaCancelacion = new Date();
+      const idReagendacion = documento.ReagendacionId;
+      const motivo = String(req.body?.motivo || "Cancelada desde calendario").trim();
+
+      documento.estatus = "cancelado";
+      documento.fechaCancelacion = fechaCancelacion;
+      documento.usuarioCancelacion = req.user?.usuario || "admin";
+      documento.motivoCancelacion = motivo;
+      await documento.save({ session });
+
+      if (documento.fechaHoraOriginal) {
+        const fechaOriginalDia = parseFechaCalendario(
+          fechaCalendarioMexico(documento.fechaHoraOriginal)
+        );
+        const rangoOriginal = rangoDiaCalendario(fechaOriginalDia);
+        const asistenciaOriginal = await Asistencia.findOne({
+          idReagendacion,
+          idAlumno: documento.idAlumno,
+          idGrupo: documento.idGrupoOrigen,
+          fecha: { $gte: rangoOriginal.inicio, $lt: rangoOriginal.fin },
+        }).session(session);
+
+        if (asistenciaOriginal) {
+          if (documento.asistenciaOriginalExistia) {
+            asistenciaOriginal.estado = documento.estadoOriginalAsistencia || "ausente";
+            asistenciaOriginal.comentario = documento.comentarioOriginalAsistencia || "";
+            asistenciaOriginal.horaInicio = documento.horaInicioOriginal || "";
+            asistenciaOriginal.horaFin = documento.horaFinOriginal || "";
+            asistenciaOriginal.registradoPor = documento.registradoPorOriginal || "";
+            asistenciaOriginal.idReagendacion = "";
+          } else {
+            asistenciaOriginal.estado = "cancelado";
+            asistenciaOriginal.comentario = motivo;
+          }
+          await asistenciaOriginal.save({ session });
+        }
+      }
+
+      if (documento.fechaHoraNueva) {
+        const fechaDestinoDia = parseFechaCalendario(
+          fechaCalendarioMexico(documento.fechaHoraNueva)
+        );
+        const rangoDestino = rangoDiaCalendario(fechaDestinoDia);
+        const idGrupoDestino = documento.idGrupoNuevo || documento.idGrupoOrigen;
+        const comentarioDestino = documento.fechaHoraOriginal
+          ? "Reagendado desde " + formatearFechaHoraMexico(documento.fechaHoraOriginal)
+          : "Clase reagendada";
+        const asistenciaDestino = await Asistencia.findOne({
+          idAlumno: documento.idAlumno,
+          idGrupo: idGrupoDestino,
+          fecha: { $gte: rangoDestino.inicio, $lt: rangoDestino.fin },
+          $or: [
+            { idReagendacion },
+            { comentario: comentarioDestino },
+          ],
+        }).session(session);
+
+        if (asistenciaDestino) {
+          asistenciaDestino.estado = "cancelado";
+          asistenciaDestino.comentario = motivo;
+          asistenciaDestino.idReagendacion = idReagendacion;
+          await asistenciaDestino.save({ session });
+        }
+      }
+
+      resultado = {
+        ReagendacionId: idReagendacion,
+        fechaCancelacion,
+        motivoCancelacion: motivo,
+      };
     });
-
-    if (asistenciaDestino) {
-      asistenciaDestino.estado = "cancelado";
-      asistenciaDestino.comentario = motivo;
-      asistenciaDestino.idReagendacion = idReagendacion;
-      await asistenciaDestino.save();
-    }
+  } finally {
+    await session.endSession();
   }
 
-  return {
-    ReagendacionId: idReagendacion,
-    fechaCancelacion,
-    motivoCancelacion: motivo,
-  };
+  return resultado;
 }
 
 
