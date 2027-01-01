@@ -211,7 +211,7 @@ export function EditorInscripciones() {
               type="text"
               placeholder="Buscar por alumno o ID..."
               value={filtro}
-              onChange={(e) => setFiltro(e.target.value)}
+              onChange={(e) => { setFiltro(e.target.value); setPagina(1); }}
               className="gl-filter-control gl-filter-control--dark w-full pl-10 pr-4"
             />
           </div>
@@ -220,7 +220,7 @@ export function EditorInscripciones() {
               type="text"
               placeholder="Grupo ID..."
               value={filtroGrupo}
-              onChange={(e) => setFiltroGrupo(e.target.value)}
+              onChange={(e) => { setFiltroGrupo(e.target.value); setPagina(1); }}
               className="gl-filter-control gl-filter-control--dark w-full px-4"
             />
           </div>
