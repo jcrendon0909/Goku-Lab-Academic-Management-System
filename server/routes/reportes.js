@@ -13,6 +13,7 @@ import PagoExperience from "../models/PagoExperience.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import CursoVerano from "../models/CursoVerano.js";
 import { rangoMesCalendario, rangoMesMexico, fechaHoyCalendarioMexico, parseFechaCalendario } from "../utils/fechasCalendario.js";
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 
 const router = express.Router();
 
@@ -182,34 +183,31 @@ router.get("/rentabilidad-profesores", async (req, res) => {
       activo: { $ne: false },
     };
 
-    const abonos = await Abono.aggregate([
-      { $match: filtroAbonos },
-      {
-        $lookup: {
-          from: "grupos",
-          localField: "grupoId",
-          foreignField: "IdGrupo",
-          as: "grupoInfo",
-        },
-      },
-      { $unwind: { path: "$grupoInfo", preserveNullAndEmptyArrays: true } },
-      {
-        $lookup: {
-          from: "profesores",
-          localField: "grupoInfo.idProfesor",
-          foreignField: "idProfesor",
-          as: "profesorInfo",
-        },
-      },
-      { $unwind: { path: "$profesorInfo", preserveNullAndEmptyArrays: true } },
-    ]);
+    const abonos = await Abono.find(filtroAbonos).lean();
+    const gruposIds = [...new Set(abonos.map((abono) => String(abono.grupoId || "").trim()).filter(Boolean))];
+    const grupos = gruposIds.length
+      ? await Grupo.find({ IdGrupo: { $in: gruposIds } }).lean()
+      : [];
+    const gruposPorId = new Map(grupos.map((grupo) => [String(grupo.IdGrupo), grupo]));
 
-    console.log(`📊 Abonos del mes: ${abonos.length}`);
+    // La atribución histórica se resuelve con la asignación vigente en la fecha
+    // del abono, no con el profesor que actualmente aparece en el grupo.
+    const abonosConProfesor = abonos.map((abono) => {
+      const grupo = gruposPorId.get(String(abono.grupoId || ""));
+      const fechaAbono = parseFechaCalendario(abono.fechaAbono);
+      const asignacion = grupo && fechaAbono
+        ? obtenerAsignacionProfesorEnFecha(grupo, fechaAbono)
+        : null;
+      return { ...abono, profesorAsignado: asignacion };
+    });
+
+    const abonosAtribuidos = abonosConProfesor;
+
 
     const ingresosPorProfesor = {};
-    for (const abono of abonos) {
-      const profesorId = abono.profesorInfo?.idProfesor || "sin-profesor";
-      const profesorNombre = abono.profesorInfo?.nombre || "Sin profesor";
+    for (const abono of abonosAtribuidos) {
+      const profesorId = abono.profesorAsignado?.idProfesor || "sin-profesor";
+      const profesorNombre = abono.profesorAsignado?.nombreProfesor || "Sin profesor";
       const grupoId = abono.grupoId;
       const grupoNombre = abono.grupoInfo?.nombreCurso || "Sin grupo";
       const monto = abono.montoAbono || 0;
