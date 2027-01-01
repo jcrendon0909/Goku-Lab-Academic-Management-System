@@ -95,12 +95,35 @@ function mexicoLocalAUTC(anio, mes, dia, hora = 0, minuto = 0, segundo = 0) {
   return new Date(candidato);
 }
 
+function esFechaCivilHoraValida(anio, mes, dia, hora, minuto, segundo = 0) {
+  const ultimoDia = mes >= 1 && mes <= 12
+    ? new Date(Date.UTC(anio, mes, 0)).getUTCDate()
+    : 0;
+  return Number.isInteger(anio) && Number.isInteger(mes) && Number.isInteger(dia) &&
+    Number.isInteger(hora) && Number.isInteger(minuto) && Number.isInteger(segundo) &&
+    dia >= 1 && dia <= ultimoDia &&
+    hora >= 0 && hora <= 23 &&
+    minuto >= 0 && minuto <= 59 &&
+    segundo >= 0 && segundo <= 59;
+}
+
 /** Parsea un datetime-local como hora CDMX; ISO con Z/offset conserva su instante. */
 export function parseFechaHoraMexico(valor) {
   if (!valor) return null;
   if (valor instanceof Date) return Number.isNaN(valor.getTime()) ? null : new Date(valor);
   const texto = String(valor).trim();
-  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(texto)) {
+  const tieneOffset = /(Z|[+-]\d{2}:?\d{2})$/i.test(texto);
+  if (tieneOffset) {
+    const matchISO = texto.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i);
+    if (!matchISO || !esFechaCivilHoraValida(
+      Number(matchISO[1]), Number(matchISO[2]), Number(matchISO[3]),
+      Number(matchISO[4]), Number(matchISO[5]), Number(matchISO[6] || 0)
+    )) return null;
+    const offset = matchISO[7];
+    if (offset.toUpperCase() !== "Z") {
+      const offsetDigits = offset.slice(1).replace(":", "");
+      if (Number(offsetDigits.slice(0, 2)) > 23 || Number(offsetDigits.slice(2, 4)) > 59) return null;
+    }
     const fecha = new Date(texto);
     return Number.isNaN(fecha.getTime()) ? null : fecha;
   }
@@ -112,17 +135,7 @@ export function parseFechaHoraMexico(valor) {
     const hora = Number(match[4]);
     const minuto = Number(match[5]);
     const segundo = Number(match[6] || 0);
-    const ultimoDia = mes >= 1 && mes <= 12
-      ? new Date(Date.UTC(anio, mes, 0)).getUTCDate()
-      : 0;
-
-    if (
-      dia < 1 || dia > ultimoDia ||
-      hora < 0 || hora > 23 ||
-      minuto < 0 || minuto > 59 ||
-      segundo < 0 || segundo > 59
-    ) return null;
-
+    if (!esFechaCivilHoraValida(anio, mes, dia, hora, minuto, segundo)) return null;
     return mexicoLocalAUTC(anio, mes, dia, hora, minuto, segundo);
   }
   const fecha = new Date(texto);
