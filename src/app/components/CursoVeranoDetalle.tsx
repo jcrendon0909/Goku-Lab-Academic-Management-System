@@ -421,8 +421,8 @@ export function CursoVeranoDetalle() {
                 😅 No hay alumnos inscritos aún.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full divide-y divide-gray-200">
+              <div className="gl-table-scroll ">
+                <table className="gl-data-table w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
                       <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Alumno</th>
@@ -579,8 +579,8 @@ export function CursoVeranoDetalle() {
                                   <span className="text-xs text-gray-500">{ins.pagos?.filter((pago) => pago.activo !== false).length || 0} movimiento(s) activo(s)</span>
                                 </div>
                                 {ins.pagos && ins.pagos.length > 0 ? (
-                                  <div className="overflow-x-auto">
-                                    <table className="w-full text-sm">
+                                  <div className="gl-table-scroll ">
+                                    <table className="gl-data-table w-full text-sm">
                                       <thead><tr className="text-left text-xs text-gray-500"><th className="py-1">Fecha efectiva</th><th>Importe</th><th>Método</th><th>Referencia / notas</th><th>Acciones</th></tr></thead>
                                       <tbody>
                                         {ins.pagos.map((pago) => (
