@@ -149,7 +149,7 @@ async function verificarConflictosHorario({
       diaClase: diaSemanaCapitalized,
     }).lean();
     const gruposProfesor = gruposProfesorCandidatos.filter((grupo) =>
-      obtenerAsignacionProfesorEnFecha(grupo, fecha)?.idProfesor === String(idProfesor)
+      obtenerAsignacionProfesorEnFecha(grupo, parseFechaCalendario(fechaCalendarioMexico(fecha)))?.idProfesor === String(idProfesor)
     );
 
     // Verificar si alguno coincide en horario
@@ -261,10 +261,12 @@ router.post("/", requireRole("admin"), async (req, res) => {
     }
 
     // Preparar datos de profesores
-    const fechaNuevaAsignacion = parseFechaHoraMexico(fechaHoraNueva);
-    const fechaOriginalAsignacion = fechaHoraOriginal
+    const fechaNuevaInstant = parseFechaHoraMexico(fechaHoraNueva);
+    const fechaNuevaAsignacion = parseFechaCalendario(fechaCalendarioMexico(fechaNuevaInstant));
+    const fechaOriginalInstant = fechaHoraOriginal
       ? parseFechaHoraMexico(fechaHoraOriginal)
-      : fechaNuevaAsignacion;
+      : fechaNuevaInstant;
+    const fechaOriginalAsignacion = parseFechaCalendario(fechaCalendarioMexico(fechaOriginalInstant));
     const asignacionOriginal = obtenerAsignacionProfesorEnFecha(grupoOrigen, fechaOriginalAsignacion);
     const asignacionNueva = obtenerAsignacionProfesorEnFecha(grupoNuevo || grupoOrigen, fechaNuevaAsignacion);
     const idProfesorOriginal = asignacionOriginal?.idProfesor || "";
