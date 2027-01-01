@@ -287,7 +287,7 @@ export function ReporteCobranza() {
                   placeholder="Mes"
                   value={mes}
                   onChange={(e) => setMes(e.target.value)}
-                  className="w-12 bg-transparent text-white placeholder-white/60 text-sm focus:outline-none"
+                  className="gl-filter-control gl-filter-control--dark w-12 border-0 bg-transparent"
                   min="1"
                   max="12"
                 />
