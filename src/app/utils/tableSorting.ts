@@ -29,7 +29,7 @@ export function sortRows<T>(
   rows: readonly T[],
   state: SortState | null,
   getValue: (row: T, key: string) => unknown = (row, key) =>
-    (row as Record<string, unknown>)[key],
+    (row as unknown as Record<string, unknown>)[key],
 ): T[] {
   if (!state) return [...rows];
   const direction = state.direction === "asc" ? 1 : -1;
