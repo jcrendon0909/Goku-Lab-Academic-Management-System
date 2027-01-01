@@ -203,3 +203,26 @@ Requisitos añadidos por el propietario el 1 de enero de 2027:
 - Ejecutar build/CI del último commit y revisar preview Cloudflare antes de considerar validado el frontend.
 
 No se ha desplegado el backend ni se han modificado datos de MongoDB por estos cambios de interfaz.
+
+
+## 10. Continuación de auditoría — 1 de enero de 2027
+
+### Estado técnico confirmado
+
+- Head de PR #5: `87d48f09847ef8f09f639fec00f305c790e8554b`.
+- GitHub Actions run `53134668542`: completado con éxito; todos los pasos del job `build-and-test` concluyeron correctamente.
+- Cloudflare Pages: preview `a454d3fe.goku-lab-academic-management-system.pages.dev` desplegado correctamente para el mismo head.
+- PR #5: abierta, draft, no fusionada. Backend y MongoDB de producción sin cambios desde esta rama.
+
+### Revisión estática adicional
+
+Se inició lectura directa de modelos y rutas de inscripciones, pagos, abonos, autenticación, asistencia y calendario en la rama de auditoría. Se confirma que las operaciones financieras críticas usan transacciones en los flujos revisados y que la API está protegida globalmente por JWT, con restricciones administrativas adicionales en rutas de pagos y abonos.
+
+La revisión no se considera cerrada: aún falta completar el rastreo de todos los puntos de entrada que generan cargos, revisar concurrencia e idempotencia de movimientos, verificar permisos por rol en cada ruta y ampliar pruebas automatizadas específicas de finanzas. No interpretar el CI verde como validación de todos esos escenarios.
+
+### Riesgos y decisiones que permanecen bloqueados
+
+- No ejecutar escrituras contra Atlas de producción ni migraciones de índices/datos hasta confirmar el backup reciente y su restaurabilidad.
+- No fusionar ni desplegar backend mientras falten pruebas funcionales y smoke tests en entorno aislado.
+- Los hallazgos históricos de colecciones financieras requieren conciliación; no corregirlos automáticamente.
+
