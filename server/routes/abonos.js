@@ -119,22 +119,22 @@ async function recalcularPagoDesdeAbonos(
 }
 
 // Helper: encuentra o crea el Pago base
-async function getOCrearPagoBase({ pagoId, idAlumno, grupoId, nombreAlumno }) {
-  let pagoBase = await Pago.findOne({ pagoId });
+async function getOCrearPagoBase({ pagoId, idAlumno, grupoId, nombreAlumno, session }) {
+  let pagoBase = await Pago.findOne({ pagoId }).session(session);
   if (pagoBase) return pagoBase;
 
   const pagoIdSinMes = crearPagoId(idAlumno, grupoId);
-  pagoBase = await Pago.findOne({ pagoId: pagoIdSinMes });
+  pagoBase = await Pago.findOne({ pagoId: pagoIdSinMes }).session(session);
   if (pagoBase) return pagoBase;
 
   const inscripcion = await Inscripcion.findOne({
     idAlumno,
     grupoId,
     estatus: { $in: ["Activa", "activa", "ACTIVA"] },
-  });
+  }).session(session);
   if (!inscripcion) return null;
 
-  pagoBase = await Pago.create({
+  pagoBase = new Pago({
     pagoId: pagoIdSinMes,
     idAlumno,
     grupoId,
@@ -149,6 +149,7 @@ async function getOCrearPagoBase({ pagoId, idAlumno, grupoId, nombreAlumno }) {
     descuentoAplicado: 0,
     tipoPago: "normal",
   });
+  await pagoBase.save({ session });
   console.log(`✅ Pago base creado automáticamente: ${pagoIdSinMes}`);
   return pagoBase;
 }
@@ -157,6 +158,7 @@ async function getOCrearPagoBase({ pagoId, idAlumno, grupoId, nombreAlumno }) {
 // POST / – REGISTRAR ABONO
 // ============================================================
 router.post("/", async (req, res) => {
+  let session;
   try {
     const {
       pagoId,
@@ -181,9 +183,7 @@ router.post("/", async (req, res) => {
       !idAlumno ||
       !grupoId
     ) {
-      return res
-        .status(400)
-        .json({ error: "Faltan datos obligatorios o monto inválido" });
+      return res.status(400).json({ error: "Faltan datos obligatorios o monto inválido" });
     }
 
     const fechaAbono = parseFechaAbono(fechaAbonoRaw);
@@ -208,77 +208,237 @@ router.post("/", async (req, res) => {
     }
     const meses = mesesSolicitados;
 
-    const pagoBase = await getOCrearPagoBase({
-      pagoId,
-      idAlumno,
-      grupoId,
-      nombreAlumno,
-    });
-    if (!pagoBase) {
-      return res
-        .status(404)
-        .json({ error: "No se encontró inscripción activa para este alumno" });
-    }
+    session = await mongoose.startSession();
+    let respuesta;
 
-    const diaPago = pagoBase.diaPago || 1;
-    const fechaInicio = parseFechaCalendario(pagoBase.fechaInicioPago);
+    await session.withTransaction(async () => {
+      const abortar = (mensaje, status = 409) => {
+        const error = new Error(mensaje);
+        error.status = status;
+        throw error;
+      };
 
-    // CASO $0: condonación explícita del 100% para un cargo mensual normal.
-    if (montoTotal === 0) {
-      const pagoCero = await Pago.findOne({ pagoId });
-      if (!pagoCero) {
-        return res.status(404).json({ error: "No se encontró el cargo mensual para registrar la condonación." });
-      }
-      if (pagoCero.activo === false || ["Cancelado", "Inactivo"].includes(pagoCero.estatus)) {
-        return res.status(409).json({ error: "El cargo está inactivo o cancelado. Revisa su conciliación antes de registrar un nuevo movimiento." });
-      }
-      if (String(pagoCero.estatus || "").toLowerCase() === "pagado") {
-        return res.status(409).json({ error: "El cargo ya está pagado. Para corregirlo, edita el abono existente; no registres otro movimiento." });
-      }
-      if (pagoCero.tipoPago === "adelantado") {
-        return res.status(409).json({ error: "No se puede modificar un anticipo mediante un abono de $0." });
-      }
-      const nuevoAbono = new Abono({
-        abonoId: await generarId("abono"),
+      const pagoBase = await getOCrearPagoBase({
         pagoId,
         idAlumno,
         grupoId,
-        nombreAlumno: nombreAlumno || pagoBase.nombreAlumno,
-        montoAbono: 0,
-        metodoAbono: metodoAbono || "Efectivo",
-        fechaAbono,
-        notas: "Mes sin pago (condonación del 100%)",
-        esDescuento: true,
-        descuentoPorcentaje: 100,
+        nombreAlumno,
+        session,
       });
-      await nuevoAbono.save();
+      if (!pagoBase) abortar("No se encontró inscripción activa para este alumno", 404);
 
-      const recalculo = await recalcularPagoDesdeAbonos(pagoId, { preservarPagadoConDescuentoLegacy: true });
-      cache.flushAll();
-      return res.status(201).json({
-        message: "Mes sin pago registrado como condonación del 100%.",
-        abono: nuevoAbono,
-        recalculo,
-      });
-    }
+      const diaPago = pagoBase.diaPago || 1;
+      const fechaInicio = parseFechaCalendario(pagoBase.fechaInicioPago);
 
-    // CASO NORMAL: 1 mes
-    if (meses === 1) {
-      const pagoMes = await Pago.findOne({ pagoId });
-      if (!pagoMes) {
-        return res.status(404).json({ error: "No se encontró el cargo mensual para registrar el abono." });
-      }
-      if (pagoMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoMes.estatus)) {
-        return res.status(409).json({ error: "El cargo está inactivo o cancelado. Revisa su conciliación antes de registrar un nuevo movimiento." });
-      }
-      if (String(pagoMes.estatus || "").toLowerCase() === "pagado") {
-        return res.status(409).json({ error: "El cargo ya está pagado. Para corregirlo, edita el abono existente; no registres otro movimiento." });
-      }
-      if (pagoMes.tipoPago === "adelantado") {
-        return res.status(409).json({ error: "Este cargo forma parte de un anticipo; requiere conciliación específica." });
+      // CASO $0: condonación explícita del 100% para un cargo mensual normal.
+      if (montoTotal === 0) {
+        const pagoCero = await Pago.findOne({ pagoId }).session(session);
+        if (!pagoCero) abortar("No se encontró el cargo mensual para registrar la condonación.", 404);
+        if (pagoCero.activo === false || ["Cancelado", "Inactivo"].includes(pagoCero.estatus)) {
+          abortar("El cargo está inactivo o cancelado. Revisa su conciliación antes de registrar un nuevo movimiento.");
+        }
+        if (String(pagoCero.estatus || "").toLowerCase() === "pagado") {
+          abortar("El cargo ya está pagado. Para corregirlo, edita el abono existente; no registres otro movimiento.");
+        }
+        if (pagoCero.tipoPago === "adelantado") {
+          abortar("No se puede modificar un anticipo mediante un abono de $0.");
+        }
+
+        const nuevoAbono = new Abono({
+          abonoId: await generarId("abono"),
+          pagoId,
+          idAlumno,
+          grupoId,
+          nombreAlumno: nombreAlumno || pagoBase.nombreAlumno,
+          montoAbono: 0,
+          metodoAbono: metodoAbono || "Efectivo",
+          fechaAbono,
+          notas: "Mes sin pago (condonación del 100%)",
+          esDescuento: true,
+          descuentoPorcentaje: 100,
+        });
+        await nuevoAbono.save({ session });
+        const recalculo = await recalcularPagoDesdeAbonos(pagoId, {
+          preservarPagadoConDescuentoLegacy: true,
+          session,
+        });
+        respuesta = {
+          status: 201,
+          body: {
+            message: "Mes sin pago registrado como condonación del 100%.",
+            abono: nuevoAbono,
+            recalculo,
+          },
+        };
+        return;
       }
 
-      const nuevoAbono = new Abono({
+      // CASO NORMAL: 1 mes
+      if (meses === 1) {
+        const pagoMes = await Pago.findOne({ pagoId }).session(session);
+        if (!pagoMes) abortar("No se encontró el cargo mensual para registrar el abono.", 404);
+        if (pagoMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoMes.estatus)) {
+          abortar("El cargo está inactivo o cancelado. Revisa su conciliación antes de registrar un nuevo movimiento.");
+        }
+        if (String(pagoMes.estatus || "").toLowerCase() === "pagado") {
+          abortar("El cargo ya está pagado. Para corregirlo, edita el abono existente; no registres otro movimiento.");
+        }
+        if (pagoMes.tipoPago === "adelantado") {
+          abortar("Este cargo forma parte de un anticipo; requiere conciliación específica.");
+        }
+
+        const nuevoAbono = new Abono({
+          abonoId: await generarId("abono"),
+          pagoId,
+          idAlumno,
+          grupoId,
+          nombreAlumno: nombreAlumno || pagoBase.nombreAlumno,
+          montoAbono: montoTotal,
+          metodoAbono: metodoAbono || "Efectivo",
+          fechaAbono,
+          numeroDeabono: "1",
+          notas: `Abono para ${pagoId}`,
+          esDescuento,
+          descuentoPorcentaje: esDescuento ? descuentoNumerico : 0,
+        });
+        await nuevoAbono.save({ session });
+
+        const recalculo = await recalcularPagoDesdeAbonos(pagoId, {
+          preservarPagadoConDescuentoLegacy: true,
+          session,
+        });
+
+        let pagosFuturosActualizados = 0;
+        let pagosConAbonosPendientesRevision = 0;
+        if (nuevoMontoMensual && Number(nuevoMontoMensual) > 0) {
+          const nuevaTarifa = Number(nuevoMontoMensual);
+          const match = pagoId.match(/-(\d{4})-(\d{2})$/);
+
+          if (match) {
+            const anioAbono = parseInt(match[1]);
+            const mesAbono = parseInt(match[2]);
+            let anioSig = anioAbono;
+            let mesSig = mesAbono + 1;
+            if (mesSig > 12) {
+              mesSig = 1;
+              anioSig++;
+            }
+
+            const fechaInicioFuturos = new Date(Date.UTC(anioSig, mesSig - 1, 1));
+            const pagosConAbonos = await Abono.distinct("pagoId", {
+              idAlumno,
+              grupoId,
+              activo: { $ne: false },
+            }).session(session);
+            const pagosFuturos = await Pago.find({
+              idAlumno,
+              grupoId,
+              fechaInicioPago: { $gte: fechaInicioFuturos },
+              estatus: "Pendiente",
+              activo: { $ne: false },
+              pagoId: { $nin: pagosConAbonos },
+            }).sort({ fechaInicioPago: 1 }).session(session);
+            pagosConAbonosPendientesRevision = await Pago.countDocuments({
+              idAlumno,
+              grupoId,
+              fechaInicioPago: { $gte: fechaInicioFuturos },
+              activo: { $ne: false },
+              pagoId: { $in: pagosConAbonos },
+            }).session(session);
+
+            pagosFuturosActualizados = pagosFuturos.length;
+            for (const pagoFut of pagosFuturos) {
+              const montoAnterior = pagoFut.montoPago;
+              pagoFut.montoPago = nuevaTarifa;
+              pagoFut.descuentoAplicado = 0;
+              pagoFut.notas =
+                (pagoFut.notas || "") +
+                ` [Tarifa actualizada $${montoAnterior} → $${nuevaTarifa} desde ${anioSig}-${String(mesSig).padStart(2, "0")}]`;
+              await pagoFut.save({ session });
+            }
+
+            const inscripcion = await Inscripcion.findOne({ idAlumno, grupoId }).session(session);
+            if (inscripcion && inscripcion.montoMensualidad !== nuevaTarifa) {
+              const tarifaAnterior = inscripcion.montoMensualidad;
+              inscripcion.montoMensualidad = nuevaTarifa;
+              inscripcion.historialModificaciones =
+                inscripcion.historialModificaciones || [];
+              inscripcion.historialModificaciones.push({
+                fecha: new Date(),
+                usuario: req.user?.usuario || "admin",
+                cambios: {
+                  montoMensualidad: {
+                    de: tarifaAnterior,
+                    a: nuevaTarifa,
+                    razon: "Cambio de tarifa desde abono",
+                  },
+                },
+              });
+              await inscripcion.save({ session });
+            }
+          }
+        }
+
+        respuesta = {
+          status: 201,
+          body: {
+            message: "Abono registrado",
+            abonos: [nuevoAbono],
+            recalculo,
+            pagosFuturosActualizados,
+            pagosConAbonosPendientesRevision,
+          },
+        };
+        return;
+      }
+
+      // CASO ANTICIPO
+      const pagoPrimerMes = await Pago.findOne({ pagoId }).session(session);
+      if (!pagoPrimerMes) abortar("No se encontró el pago del primer mes del anticipo", 404);
+      if (pagoPrimerMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoPrimerMes.estatus)) {
+        abortar("El primer cargo del anticipo está inactivo o cancelado.");
+      }
+      if (pagoPrimerMes.tipoPago === "adelantado" || String(pagoPrimerMes.estatus || "").toLowerCase() !== "pendiente") {
+        abortar("El primer periodo no está pendiente; revisa su estado antes de registrar un anticipo.");
+      }
+      const abonosPrimerMes = await Abono.exists({
+        pagoId,
+        activo: { $ne: false },
+      }).session(session);
+      if (abonosPrimerMes) {
+        abortar("El primer mes ya tiene abonos. Registra el movimiento como abono normal, no como anticipo.");
+      }
+
+      // Prevalidar todos los meses antes de crear el primer abono para evitar anticipos parciales.
+      for (let i = 1; i < meses; i++) {
+        const mesIndexTotal = fechaInicio.getUTCMonth() + i;
+        const anioMes = fechaInicio.getUTCFullYear() + Math.floor(mesIndexTotal / 12);
+        const mesIndex = mesIndexTotal % 12;
+        const ultimoDia = new Date(Date.UTC(anioMes, mesIndex + 1, 0)).getUTCDate();
+        const diaReal = Math.min(diaPago, ultimoDia);
+        const mes = new Date(Date.UTC(anioMes, mesIndex, diaReal));
+        const mesStr = `${mes.getUTCFullYear()}-${String(mes.getUTCMonth() + 1).padStart(2, "0")}`;
+        const pagoIdMes = crearPagoId(idAlumno, grupoId, mesStr);
+        const pagoExistente = await Pago.findOne({ pagoId: pagoIdMes }).session(session);
+        if (pagoExistente && (pagoExistente.activo === false || ["Cancelado", "Inactivo"].includes(pagoExistente.estatus))) {
+          abortar(`El cargo del periodo ${mesStr} está inactivo o cancelado. No se registró ningún movimiento.`);
+        }
+        if (pagoExistente && (
+          pagoExistente.tipoPago === "adelantado" ||
+          String(pagoExistente.estatus || "").toLowerCase() !== "pendiente"
+        )) {
+          abortar(`El periodo ${mesStr} no está pendiente; no se registró ningún movimiento.`);
+        }
+        const abonoExistente = await Abono.exists({
+          pagoId: pagoIdMes,
+          activo: { $ne: false },
+        }).session(session);
+        if (abonoExistente) {
+          abortar(`El periodo ${mesStr} ya tiene abonos. No se puede cubrir mediante anticipo.`);
+        }
+      }
+
+      const abonoPrimero = new Abono({
         abonoId: await generarId("abono"),
         pagoId,
         idAlumno,
@@ -288,254 +448,76 @@ router.post("/", async (req, res) => {
         metodoAbono: metodoAbono || "Efectivo",
         fechaAbono,
         numeroDeabono: "1",
-        notas: `Abono para ${pagoId}`,
+        notas: `Anticipo por ${meses} meses (1/${meses})`,
+        mesesCubiertos: meses,
         esDescuento,
         descuentoPorcentaje: esDescuento ? descuentoNumerico : 0,
       });
-      await nuevoAbono.save();
+      await abonoPrimero.save({ session });
 
-      const recalculo = await recalcularPagoDesdeAbonos(pagoId, { preservarPagadoConDescuentoLegacy: true });
+      pagoPrimerMes.montoPago = montoTotal;
+      pagoPrimerMes.estatus = "Pagado";
+      pagoPrimerMes.fechaPago = fechaAbono;
+      pagoPrimerMes.tipoPago = "adelantado";
+      pagoPrimerMes.notas = `Anticipo ${meses} meses – mes 1 de ${meses}`;
+      await pagoPrimerMes.save({ session });
 
-      // ============================================================
-      // CAMBIO DE TARIFA FUTURA
-      // Actualiza TODOS los meses pendientes/parciales siguientes al abono.
-      // ============================================================
-      let pagosFuturosActualizados = 0;
-      let pagosConAbonosPendientesRevision = 0;
-      if (nuevoMontoMensual && Number(nuevoMontoMensual) > 0) {
-        const nuevaTarifa = Number(nuevoMontoMensual);
+      const abonosCreados = [abonoPrimero];
+      for (let i = 1; i < meses; i++) {
+        const mesIndexTotal = fechaInicio.getUTCMonth() + i;
+        const anioMes = fechaInicio.getUTCFullYear() + Math.floor(mesIndexTotal / 12);
+        const mesIndex = mesIndexTotal % 12;
+        const ultimoDia = new Date(Date.UTC(anioMes, mesIndex + 1, 0)).getUTCDate();
+        const diaReal = Math.min(diaPago, ultimoDia);
+        const mes = new Date(Date.UTC(anioMes, mesIndex, diaReal));
+        const mesStr = `${mes.getUTCFullYear()}-${String(mes.getUTCMonth() + 1).padStart(2, "0")}`;
+        const pagoIdMes = crearPagoId(idAlumno, grupoId, mesStr);
 
-        // Extraer el mes del pagoId actual (formato: ALUxxx-GRUyyy-YYYY-MM)
-        const match = pagoId.match(/-(\d{4})-(\d{2})$/);
-
-        if (match) {
-          const anioAbono = parseInt(match[1]);
-          const mesAbono = parseInt(match[2]);
-
-          // Calcular el mes siguiente al abono
-          let anioSig = anioAbono;
-          let mesSig = mesAbono + 1;
-          if (mesSig > 12) {
-            mesSig = 1;
-            anioSig++;
-          }
-
-          const fechaInicioFuturos = new Date(Date.UTC(anioSig, mesSig - 1, 1));
-
-          // Buscar TODOS los pagos futuros pendientes/parciales
-          const pagosConAbonos = await Abono.distinct("pagoId", {
+        let pagoMes = await Pago.findOne({ pagoId: pagoIdMes }).session(session);
+        if (!pagoMes) {
+          pagoMes = new Pago({
+            pagoId: pagoIdMes,
             idAlumno,
             grupoId,
-            activo: { $ne: false },
+            nombreAlumno: nombreAlumno || pagoBase.nombreAlumno,
+            nombreCurso: pagoBase.nombreCurso,
+            diaPago,
+            montoPago: 0,
+            fechaInicioPago: mes,
+            activo: true,
+            periodo: "Mes",
+            estatus: "Pagado",
+            tipoPago: "adelantado",
+            fechaPago: fechaAbono,
+            notas: `Cubierto por anticipo – mes ${i + 1} de ${meses}`,
           });
-          const pagosFuturos = await Pago.find({
-            idAlumno,
-            grupoId,
-            fechaInicioPago: { $gte: fechaInicioFuturos },
-            estatus: "Pendiente",
-            activo: { $ne: false },
-            pagoId: { $nin: pagosConAbonos },
-          }).sort({ fechaInicioPago: 1 });
-          pagosConAbonosPendientesRevision = await Pago.countDocuments({
-            idAlumno,
-            grupoId,
-            fechaInicioPago: { $gte: fechaInicioFuturos },
-            activo: { $ne: false },
-            pagoId: { $in: pagosConAbonos },
-          });
-
-          console.log(
-            `💱 Aplicando nueva tarifa $${nuevaTarifa} a ${pagosFuturos.length} meses futuros`
-          );
-
-          pagosFuturosActualizados = pagosFuturos.length;
-          for (const pagoFut of pagosFuturos) {
-            const montoAnterior = pagoFut.montoPago;
-            pagoFut.montoPago = nuevaTarifa;
-            pagoFut.descuentoAplicado = 0;
-            pagoFut.notas =
-              (pagoFut.notas || "") +
-              ` [Tarifa actualizada $${montoAnterior} → $${nuevaTarifa} desde ${anioSig}-${String(mesSig).padStart(2, "0")}]`;
-            await pagoFut.save();
-            console.log(`  ✅ ${pagoFut.pagoId}: $${montoAnterior} → $${nuevaTarifa}`);
-          }
-
-          // Actualizar la inscripción con la nueva tarifa base
-          const inscripcion = await Inscripcion.findOne({ idAlumno, grupoId });
-          if (inscripcion && inscripcion.montoMensualidad !== nuevaTarifa) {
-            const tarifaAnterior = inscripcion.montoMensualidad;
-            inscripcion.montoMensualidad = nuevaTarifa;
-            inscripcion.historialModificaciones =
-              inscripcion.historialModificaciones || [];
-            inscripcion.historialModificaciones.push({
-              fecha: new Date(),
-              usuario: req.user?.usuario || "admin",
-              cambios: {
-                montoMensualidad: {
-                  de: tarifaAnterior,
-                  a: nuevaTarifa,
-                  razon: "Cambio de tarifa desde abono",
-                },
-              },
-            });
-            await inscripcion.save();
-            console.log(
-              `✅ Inscripción actualizada: $${tarifaAnterior} → $${nuevaTarifa}`
-            );
-          }
         } else {
-          console.warn(
-            `⚠️  No se pudo extraer mes del pagoId: ${pagoId}. No se aplicó nueva tarifa.`
-          );
+          pagoMes.montoPago = 0;
+          pagoMes.estatus = "Pagado";
+          pagoMes.tipoPago = "adelantado";
+          pagoMes.fechaPago = fechaAbono;
+          pagoMes.notas = `Cubierto por anticipo – mes ${i + 1} de ${meses}`;
         }
+        await pagoMes.save({ session });
+        abonosCreados.push(pagoMes);
       }
 
-      cache.flushAll();
-      return res.status(201).json({
-        message: "Abono registrado",
-        abonos: [nuevoAbono],
-        recalculo,
-        pagosFuturosActualizados,
-        pagosConAbonosPendientesRevision,
-      });
-    }
-
-    // CASO ANTICIPO
-    const pagoPrimerMes = await Pago.findOne({ pagoId });
-    if (!pagoPrimerMes) {
-      return res
-        .status(404)
-        .json({ error: "No se encontró el pago del primer mes del anticipo" });
-    }
-    if (pagoPrimerMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoPrimerMes.estatus)) {
-      return res.status(409).json({ error: "El primer cargo del anticipo está inactivo o cancelado." });
-    }
-    if (pagoPrimerMes.tipoPago === "adelantado" || String(pagoPrimerMes.estatus || "").toLowerCase() !== "pendiente") {
-      return res.status(409).json({ error: "El primer periodo no está pendiente; revisa su estado antes de registrar un anticipo." });
-    }
-    const abonosPrimerMes = await Abono.exists({
-      pagoId,
-      activo: { $ne: false },
+      respuesta = {
+        status: 201,
+        body: {
+          message: `Anticipo registrado. ${meses} meses cubiertos.`,
+          abonos: abonosCreados,
+        },
+      };
     });
-    if (abonosPrimerMes) {
-      return res.status(409).json({ error: "El primer mes ya tiene abonos. Registra el movimiento como abono normal, no como anticipo." });
-    }
-
-    // Prevalidar todos los meses antes de crear el primer abono para evitar anticipos parciales.
-    for (let i = 1; i < meses; i++) {
-      const mesIndexTotal = fechaInicio.getUTCMonth() + i;
-      const anioMes = fechaInicio.getUTCFullYear() + Math.floor(mesIndexTotal / 12);
-      const mesIndex = mesIndexTotal % 12;
-      const ultimoDia = new Date(Date.UTC(anioMes, mesIndex + 1, 0)).getUTCDate();
-      const diaReal = Math.min(diaPago, ultimoDia);
-      const mes = new Date(Date.UTC(anioMes, mesIndex, diaReal));
-      const mesStr = `${mes.getUTCFullYear()}-${String(mes.getUTCMonth() + 1).padStart(2, "0")}`;
-      const pagoIdMes = crearPagoId(idAlumno, grupoId, mesStr);
-      const pagoExistente = await Pago.findOne({ pagoId: pagoIdMes });
-      if (pagoExistente && (pagoExistente.activo === false || ["Cancelado", "Inactivo"].includes(pagoExistente.estatus))) {
-        return res.status(409).json({
-          error: `El cargo del periodo ${mesStr} está inactivo o cancelado. No se registró ningún movimiento.`,
-        });
-      }
-      if (pagoExistente && (
-        pagoExistente.tipoPago === "adelantado" ||
-        String(pagoExistente.estatus || "").toLowerCase() !== "pendiente"
-      )) {
-        return res.status(409).json({
-          error: `El periodo ${mesStr} no está pendiente; no se registró ningún movimiento.`,
-        });
-      }
-      const abonoExistente = await Abono.exists({
-        pagoId: pagoIdMes,
-        activo: { $ne: false },
-      });
-      if (abonoExistente) {
-        return res.status(409).json({
-          error: `El periodo ${mesStr} ya tiene abonos. No se puede cubrir mediante anticipo.`,
-        });
-      }
-    }
-
-    const abonoPrimero = new Abono({
-      abonoId: await generarId("abono"),
-      pagoId,
-      idAlumno,
-      grupoId,
-      nombreAlumno: nombreAlumno || pagoBase.nombreAlumno,
-      montoAbono: montoTotal,
-      metodoAbono: metodoAbono || "Efectivo",
-      fechaAbono,
-      numeroDeabono: "1",
-      notas: `Anticipo por ${meses} meses (1/${meses})`,
-      mesesCubiertos: meses,
-      esDescuento,
-      descuentoPorcentaje: esDescuento ? descuentoNumerico : 0,
-    });
-    await abonoPrimero.save();
-
-    pagoPrimerMes.montoPago = montoTotal;
-    pagoPrimerMes.estatus = "Pagado";
-    pagoPrimerMes.fechaPago = fechaAbono;
-    pagoPrimerMes.tipoPago = "adelantado";
-    pagoPrimerMes.notas = `Anticipo ${meses} meses – mes 1 de ${meses}`;
-    await pagoPrimerMes.save();
-
-    const abonosCreados = [abonoPrimero];
-
-    for (let i = 1; i < meses; i++) {
-      const mesIndexTotal = fechaInicio.getUTCMonth() + i;
-      const anioMes = fechaInicio.getUTCFullYear() + Math.floor(mesIndexTotal / 12);
-      const mesIndex = mesIndexTotal % 12;
-      const ultimoDia = new Date(Date.UTC(anioMes, mesIndex + 1, 0)).getUTCDate();
-      const diaReal = Math.min(diaPago, ultimoDia);
-      const mes = new Date(Date.UTC(anioMes, mesIndex, diaReal));
-
-      const mesStr = `${mes.getUTCFullYear()}-${String(mes.getUTCMonth() + 1).padStart(
-        2,
-        "0"
-      )}`;
-      const pagoIdMes = crearPagoId(idAlumno, grupoId, mesStr);
-
-      let pagoMes = await Pago.findOne({ pagoId: pagoIdMes });
-      if (!pagoMes) {
-        pagoMes = new Pago({
-          pagoId: pagoIdMes,
-          idAlumno,
-          grupoId,
-          nombreAlumno: nombreAlumno || pagoBase.nombreAlumno,
-          nombreCurso: pagoBase.nombreCurso,
-          diaPago,
-          montoPago: 0,
-          fechaInicioPago: mes,
-          activo: true,
-          periodo: "Mes",
-          estatus: "Pagado",
-          tipoPago: "adelantado",
-          fechaPago: fechaAbono,
-          notas: `Cubierto por anticipo – mes ${i + 1} de ${meses}`,
-        });
-      } else {
-        pagoMes.montoPago = 0;
-        pagoMes.estatus = "Pagado";
-        pagoMes.tipoPago = "adelantado";
-        pagoMes.fechaPago = fechaAbono;
-        pagoMes.notas = `Cubierto por anticipo – mes ${i + 1} de ${meses}`;
-      }
-      await pagoMes.save();
-    }
 
     cache.flushAll();
-    console.log(
-      `✅ Anticipo de ${meses} meses registrado para ${idAlumno} en ${pagoId}`
-    );
-
-    return res.status(201).json({
-      message: `Anticipo registrado. ${meses} meses cubiertos.`,
-      abonos: abonosCreados,
-    });
+    return res.status(respuesta.status).json(respuesta.body);
   } catch (error) {
     console.error("❌ Error al registrar abono:", error);
-    res.status(500).json({ error: error.message });
+    return res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    if (session) await session.endSession();
   }
 });
 
