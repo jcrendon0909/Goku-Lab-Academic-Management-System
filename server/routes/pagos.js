@@ -246,8 +246,8 @@ router.get("/lista-completa", async (req, res) => {
                 activo: { $ne: false },
                 $expr: {
                   $or: [
-                    { $eq: ["$pagoId", "$idDelPago"] },
-                    { $in: ["$idDelPago", { $ifNull: ["$aplicaciones.pagoId", []] }] },
+                    { $eq: ["$pagoId", "$$idDelPago"] },
+                    { $in: ["$$idDelPago", { $ifNull: ["$aplicaciones.pagoId", []] }] },
                   ],
                 },
               },
@@ -264,7 +264,7 @@ router.get("/lista-completa", async (req, res) => {
                             $filter: {
                               input: { $ifNull: ["$aplicaciones", []] },
                               as: "aplicacion",
-                              cond: { $eq: ["$aplicacion.pagoId", "$idDelPago"] },
+                              cond: { $eq: ["$aplicacion.pagoId", "$$idDelPago"] },
                             },
                           },
                           as: "aplicacion",
@@ -272,7 +272,7 @@ router.get("/lista-completa", async (req, res) => {
                         },
                       },
                     },
-                    { $cond: [{ $eq: ["$pagoId", "$idDelPago"] }, "$montoAbono", 0] },
+                    { $cond: [{ $eq: ["$pagoId", "$$idDelPago"] }, "$montoAbono", 0] },
                   ],
                 },
               },
