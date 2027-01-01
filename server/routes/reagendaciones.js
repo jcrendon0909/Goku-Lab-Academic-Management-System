@@ -337,73 +337,80 @@ router.post("/", requireRole("admin"), async (req, res) => {
     // La asistencia guarda solo el día civil, no la hora del evento.
     const fechaNuevaDia = parseFechaCalendario(fechaCalendarioMexico(fechaNuevaObj));
     const rangoNuevaDia = rangoDiaCalendario(fechaNuevaDia);
-    let asistenciaOriginal = null;
-    let fechaOriginalDia = null;
 
-    if (fechaOriginalObj) {
-      fechaOriginalDia = parseFechaCalendario(fechaCalendarioMexico(fechaOriginalObj));
-      const rangoOriginalDia = rangoDiaCalendario(fechaOriginalDia);
-      asistenciaOriginal = await Asistencia.findOne({
-        idAlumno,
-        idGrupo: idGrupoOrigen,
-        fecha: { $gte: rangoOriginalDia.inicio, $lt: rangoOriginalDia.fin },
-        $or: [
-          { tipoRegistro: "regular" },
-          { tipoRegistro: { $exists: false } },
-        ],
-      });
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        let asistenciaOriginal = null;
+        let fechaOriginalDia = null;
 
-      nuevaReagendacion.asistenciaOriginalExistia = Boolean(asistenciaOriginal);
-      if (asistenciaOriginal) {
-        nuevaReagendacion.estadoOriginalAsistencia = asistenciaOriginal.estado;
-        nuevaReagendacion.comentarioOriginalAsistencia = asistenciaOriginal.comentario || "";
-        nuevaReagendacion.horaInicioOriginal = asistenciaOriginal.horaInicio || "";
-        nuevaReagendacion.horaFinOriginal = asistenciaOriginal.horaFin || "";
-        nuevaReagendacion.registradoPorOriginal = asistenciaOriginal.registradoPor || "";
-      }
-    }
+        if (fechaOriginalObj) {
+          fechaOriginalDia = parseFechaCalendario(fechaCalendarioMexico(fechaOriginalObj));
+          const rangoOriginalDia = rangoDiaCalendario(fechaOriginalDia);
+          asistenciaOriginal = await Asistencia.findOne({
+            idAlumno,
+            idGrupo: idGrupoOrigen,
+            fecha: { $gte: rangoOriginalDia.inicio, $lt: rangoOriginalDia.fin },
+            $or: [
+              { tipoRegistro: "regular" },
+              { tipoRegistro: { $exists: false } },
+            ],
+          }).session(session);
 
-    await nuevaReagendacion.save();
-    console.log("✅ Reagendación guardada en MongoDB");
+          nuevaReagendacion.asistenciaOriginalExistia = Boolean(asistenciaOriginal);
+          if (asistenciaOriginal) {
+            nuevaReagendacion.estadoOriginalAsistencia = asistenciaOriginal.estado;
+            nuevaReagendacion.comentarioOriginalAsistencia = asistenciaOriginal.comentario || "";
+            nuevaReagendacion.horaInicioOriginal = asistenciaOriginal.horaInicio || "";
+            nuevaReagendacion.horaFinOriginal = asistenciaOriginal.horaFin || "";
+            nuevaReagendacion.registradoPorOriginal = asistenciaOriginal.registradoPor || "";
+          }
+        }
 
-    if (fechaOriginalObj && fechaOriginalDia) {
-      const comentarioOriginal = "Reagendado a " + formatearFechaHoraMexico(fechaNuevaObj);
-      if (asistenciaOriginal) {
-        asistenciaOriginal.estado = "justificado";
-        asistenciaOriginal.comentario = comentarioOriginal;
-        asistenciaOriginal.idReagendacion = reagendacionId;
-        await asistenciaOriginal.save();
-      } else {
-        await Asistencia.create({
+        await nuevaReagendacion.save({ session });
+
+        if (fechaOriginalObj && fechaOriginalDia) {
+          const comentarioOriginal = "Reagendado a " + formatearFechaHoraMexico(fechaNuevaObj);
+          if (asistenciaOriginal) {
+            asistenciaOriginal.estado = "justificado";
+            asistenciaOriginal.comentario = comentarioOriginal;
+            asistenciaOriginal.idReagendacion = reagendacionId;
+            await asistenciaOriginal.save({ session });
+          } else {
+            const nuevaAsistenciaOriginal = new Asistencia({
+              idAlumno,
+              idGrupo: idGrupoOrigen,
+              idProfesor: idProfesorOriginal,
+              fecha: fechaOriginalDia,
+              estado: "justificado",
+              comentario: comentarioOriginal,
+              tipoRegistro: "regular",
+              idReagendacion: reagendacionId,
+              registradoPor: req.user?.usuario || "admin",
+            });
+            await nuevaAsistenciaOriginal.save({ session });
+          }
+        }
+
+        const nuevaAsistenciaDestino = new Asistencia({
           idAlumno,
-          idGrupo: idGrupoOrigen,
-          idProfesor: idProfesorOriginal,
-          fecha: fechaOriginalDia,
-          estado: "justificado",
-          comentario: comentarioOriginal,
-          tipoRegistro: "regular",
+          idGrupo: idGrupoNuevo || idGrupoOrigen,
+          idProfesor: idProfesorNuevo,
+          fecha: fechaNuevaDia,
+          estado: "pendiente",
+          comentario: fechaOriginalObj
+            ? "Reagendado desde " + formatearFechaHoraMexico(fechaOriginalObj)
+            : "Clase reagendada",
+          tipoRegistro: "reagendacion",
+          idGrupoRegular: idGrupoOrigen,
           idReagendacion: reagendacionId,
           registradoPor: req.user?.usuario || "admin",
         });
-      }
+        await nuevaAsistenciaDestino.save({ session });
+      });
+    } finally {
+      await session.endSession();
     }
-
-    await Asistencia.create({
-      idAlumno,
-      idGrupo: idGrupoNuevo || idGrupoOrigen,
-      idProfesor: idProfesorNuevo,
-      fecha: fechaNuevaDia,
-      estado: "pendiente",
-      comentario: fechaOriginalObj
-        ? "Reagendado desde " + formatearFechaHoraMexico(fechaOriginalObj)
-        : "Clase reagendada",
-      tipoRegistro: "reagendacion",
-      idGrupoRegular: idGrupoOrigen,
-      idReagendacion: reagendacionId,
-      registradoPor: req.user?.usuario || "admin",
-    });
-    console.log("✅ Asistencia de reagendación creada con fecha calendario UTC");
-
     res.status(201).json(nuevaReagendacion);
   } catch (error) {
     console.error("❌ Error en POST /reagendaciones:", error);
