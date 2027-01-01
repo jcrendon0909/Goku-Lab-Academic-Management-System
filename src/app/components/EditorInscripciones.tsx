@@ -3,6 +3,8 @@ import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { RefreshCw, Save, Search, Check, X, Edit2 } from 'lucide-react';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, type SortState } from '../utils/tableSorting';
 
 interface Inscripcion {
   _id: string;
@@ -26,6 +28,7 @@ export function EditorInscripciones() {
   const [totalPaginas, setTotalPaginas] = useState(1);
   const [filtro, setFiltro] = useState('');
   const [filtroGrupo, setFiltroGrupo] = useState('');
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'nombreAlumno', direction: 'asc' });
   const [editando, setEditando] = useState<Record<string, Partial<Inscripcion>>>({});
 
   const cargarDatos = useCallback(async () => {
@@ -47,7 +50,7 @@ export function EditorInscripciones() {
     } finally {
       setCargando(false);
     }
-  }, [pagina, filtro, filtroGrupo]);
+  }, [pagina, filtro, filtroGrupo, sortState]);
 
   useEffect(() => {
     cargarDatos();
@@ -230,12 +233,12 @@ export function EditorInscripciones() {
             <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900">
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Alumno / Grupo</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Monto</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Día Pago</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Inicio Pago</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Modalidad</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Comentarios</th>
+                  <SortableTableHead label="Alumno" sortKey="nombreAlumno" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Monto" sortKey="montoMensualidad" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Día Pago" sortKey="diaPago" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Inicio Pago" sortKey="fechaInicioPago" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Modalidad" sortKey="modalidad" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Comentarios" sortKey="comentarios" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
                   <th className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider">Correcto</th>
                   <th className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider">Acciones</th>
                 </tr>
