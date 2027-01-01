@@ -53,6 +53,9 @@ jobs:
       - name: Run payment summary tests
         run: node --test server/utils/resumenCargo.test.js
 
+      - name: Run chronological payment allocation tests
+        run: node --test server/utils/distribuirAbono.test.js
+
       - name: Run collection totals tests
         run: node --test server/utils/totalesCobranza.test.js
 
@@ -86,6 +89,7 @@ jobs:
           node --check server/utils/asistenciaValidation.js
           node --check server/utils/filtroInscripcionVigenteEnFecha.js
           node --check server/utils/resumenCargo.js
+          node --check server/utils/distribuirAbono.js
           node --check server/utils/totalesCobranza.js
           node --check server/utils/pagos.js
           node --check server/utils/generarId.js
