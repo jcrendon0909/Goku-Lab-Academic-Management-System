@@ -259,7 +259,7 @@ cron.schedule("0 8 * * *", async () => {
     const rangoHoy = rangoDiaCalendario(hoy);
     const pagosPendientes = await Pago.find({
       fechaInicioPago: { $gte: rangoHoy.inicio, $lt: rangoHoy.fin },
-      activo: true,
+      activo: { $ne: false },
       estatus: "Pendiente",
     }).lean();
 
