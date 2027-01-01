@@ -582,6 +582,7 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
       } else if (sesion.estado === 'programada') {
         sesion.estado = 'dada';
       }
+      if (sesion.estado === 'cancelada') sesion.canceladoPor = req.user?.usuario || "";
 
       if (observaciones !== undefined) sesion.observaciones = observaciones;
       sesion.registradoPor = req.user?.usuario || "";
@@ -842,6 +843,7 @@ router.put('/sesion/:id/lista', requireRole("admin", "profesor"), async (req, re
     } else if (sesion.estado === 'programada') {
       sesion.estado = 'dada';
     }
+    if (sesion.estado === 'cancelada') sesion.canceladoPor = req.user?.usuario || "";
     if (observaciones !== undefined) sesion.observaciones = observaciones;
     sesion.registradoPor = req.user?.usuario || "";
 
@@ -888,7 +890,7 @@ router.patch('/sesion/:id/estado', requireRole("admin", "profesor"), async (req,
     await sesion.save();
 
     // Puente con el sistema viejo (calendario y notificaciones)
-    await sincronizarClaseCancelada(sesion, motivo, canceladoPor);
+    await sincronizarClaseCancelada(sesion, motivo, sesion.canceladoPor);
 
     res.json({ ok: true, sesion });
   } catch (error) {
