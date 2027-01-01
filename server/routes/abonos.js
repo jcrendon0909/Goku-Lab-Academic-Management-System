@@ -230,7 +230,6 @@ router.post("/", async (req, res) => {
       grupoId,
       esDescuento = false,
       descuentoPorcentaje = 0,
-      mesesCubiertos = 1,
       nuevoMontoMensual,
     } = req.body;
 
@@ -262,12 +261,6 @@ router.post("/", async (req, res) => {
         (!Number.isFinite(Number(nuevoMontoMensual)) || Number(nuevoMontoMensual) <= 0)) {
       return res.status(400).json({ error: "La nueva mensualidad debe ser un número mayor que cero." });
     }
-    const mesesSolicitados = Number(mesesCubiertos);
-    if (!Number.isInteger(mesesSolicitados) || mesesSolicitados < 1 || mesesSolicitados > 24) {
-      return res.status(400).json({ error: "Los meses cubiertos deben ser un entero entre 1 y 24." });
-    }
-    const meses = mesesSolicitados;
-
     session = await mongoose.startSession();
     let respuesta;
 
@@ -294,11 +287,6 @@ router.post("/", async (req, res) => {
       }
 
       const diaPago = pagoBase.diaPago || 1;
-      const fechaInicio = parseFechaCalendario(pagoBase.fechaInicioPago);
-      if (meses > 1 && !fechaInicio) {
-        abortar("El cargo base no tiene una fecha de inicio válida para calcular el anticipo.", 400);
-      }
-
       // CASO $0: condonación explícita del 100% para un cargo mensual normal.
       if (montoTotal === 0) {
         const pagoCero = await Pago.findOne({ pagoId }).session(session);
