@@ -657,94 +657,113 @@ router.get("/grupo/:grupoId", async (req, res) => {
 // FINALIZAR CURSO
 // ============================================================
 router.patch("/:idAlumno/:grupoId/finalizar", requireRole("admin"), async (req, res) => {
+  let session;
   try {
     const { idAlumno, grupoId } = req.params;
     const { fechaFin } = req.body;
 
     if (!fechaFin) {
-      return res
-        .status(400)
-        .json({ error: "Debes especificar la fecha de finalización" });
+      return res.status(400).json({ error: "Debes especificar la fecha de finalización" });
     }
 
     const fechaCorte = parseFechaCalendario(fechaFin);
     if (!fechaCorte) {
-      return res
-        .status(400)
-        .json({ error: "Fecha de finalización inválida" });
+      return res.status(400).json({ error: "Fecha de finalización inválida" });
     }
 
-    const inscripcion = await Inscripcion.findOne({ idAlumno, grupoId });
-    if (!inscripcion) {
-      return res.status(404).json({ error: "Inscripción no encontrada" });
-    }
-    if (!["Activa", "activa", "ACTIVA"].includes(inscripcion.estatus)) {
-      return res.status(409).json({
-        error: "Solo se puede finalizar una inscripción activa. Las bajas se conservan como Baja.",
+    session = await mongoose.startSession();
+    let resultado;
+
+    await session.withTransaction(async () => {
+      const inscripcion = await Inscripcion.findOne({ idAlumno, grupoId }).session(session);
+      if (!inscripcion) {
+        const error = new Error("Inscripción no encontrada");
+        error.status = 404;
+        throw error;
+      }
+      if (!["Activa", "activa", "ACTIVA"].includes(inscripcion.estatus)) {
+        const error = new Error(
+          "Solo se puede finalizar una inscripción activa. Las bajas se conservan como Baja."
+        );
+        error.status = 409;
+        throw error;
+      }
+
+      const fechaInicio = parseFechaCalendario(
+        inscripcion.fechaInicioPago || inscripcion.fechaInscripcion
+      );
+      if (fechaInicio && fechaCorte < fechaInicio) {
+        const error = new Error(
+          "La fecha de finalización no puede ser anterior al inicio de la inscripción."
+        );
+        error.status = 400;
+        throw error;
+      }
+
+      inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
+      inscripcion.historialModificaciones.push({
+        fecha: new Date(),
+        usuario: req.user?.usuario || "admin",
+        cambios: {
+          estatus: { de: inscripcion.estatus, a: "Finalizada" },
+          fechaFin: fechaCorte,
+        },
       });
-    }
-    const fechaInicio = parseFechaCalendario(
-      inscripcion.fechaInicioPago || inscripcion.fechaInscripcion
-    );
-    if (fechaInicio && fechaCorte < fechaInicio) {
-      return res.status(400).json({ error: "La fecha de finalización no puede ser anterior al inicio de la inscripción." });
-    }
+      inscripcion.estatus = "Finalizada";
+      inscripcion.fechaFin = fechaCorte;
+      await inscripcion.save({ session });
 
-    inscripcion.historialModificaciones = inscripcion.historialModificaciones || [];
-    inscripcion.historialModificaciones.push({
-      fecha: new Date(),
-      usuario: req.user?.usuario || "admin",
-      cambios: {
-        estatus: { de: inscripcion.estatus, a: "Finalizada" },
-        fechaFin: fechaCorte,
-      },
-    });
-    inscripcion.estatus = "Finalizada";
-    inscripcion.fechaFin = fechaCorte;
-    await inscripcion.save();
-
-    const pagosConAbonos = await Abono.distinct("pagoId", { idAlumno, grupoId, activo: { $ne: false } });
-    const pagosFuturos = await Pago.updateMany(
-      {
+      const pagosConAbonos = await Abono.distinct(
+        "pagoId",
+        { idAlumno, grupoId, activo: { $ne: false } },
+        { session }
+      );
+      const pagosFuturos = await Pago.updateMany(
+        {
+          idAlumno,
+          grupoId,
+          activo: { $ne: false },
+          estatus: "Pendiente",
+          fechaInicioPago: { $gt: fechaCorte },
+          pagoId: { $nin: pagosConAbonos },
+        },
+        {
+          $set: {
+            activo: false,
+            estatus: "Cancelado",
+            fechaBaja: new Date(),
+          },
+        },
+        { session }
+      );
+      const pagosConAbonosPendientesRevision = await Pago.countDocuments({
         idAlumno,
         grupoId,
         activo: { $ne: false },
-        estatus: "Pendiente",
         fechaInicioPago: { $gt: fechaCorte },
-        pagoId: { $nin: pagosConAbonos },
-      },
-      {
-        $set: {
-          activo: false,
-          estatus: "Cancelado",
-          fechaBaja: new Date(),
-        },
-      }
-    );
-    const pagosConAbonosPendientesRevision = await Pago.countDocuments({
-      idAlumno,
-      grupoId,
-      activo: { $ne: false },
-      fechaInicioPago: { $gt: fechaCorte },
-      pagoId: { $in: pagosConAbonos },
-    });
+        pagoId: { $in: pagosConAbonos },
+      }).session(session);
 
-    await sincronizarPagosDesdeInscripciones();
-    cache.flushAll();
-
-    res.json({
-      ok: true,
-      mensaje: "Curso finalizado correctamente",
-      data: {
+      await sincronizarPagosDesdeInscripciones({ session });
+      resultado = {
         inscripcion,
         pagosDesactivados: pagosFuturos.modifiedCount,
         pagosConAbonosPendientesRevision,
         fechaCorte: fechaCorte.toISOString(),
-      },
+      };
+    });
+
+    cache.flushAll();
+    res.json({
+      ok: true,
+      mensaje: "Curso finalizado correctamente",
+      data: resultado,
     });
   } catch (error) {
     console.error("❌ Error PATCH /inscripciones/finalizar:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    if (session) await session.endSession();
   }
 });
 
