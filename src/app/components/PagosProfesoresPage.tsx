@@ -433,7 +433,7 @@ export function PagosProfesoresPage() {
       </div>
 
       {/* Filtros Dinámicos */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex flex-col md:flex-row gap-4 items-center justify-between">
+      <div className="gl-filter-toolbar bg-white rounded-xl border border-gray-200 shadow-sm p-4 items-center justify-between">
         
         <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto flex-1">
           <div className="relative">
