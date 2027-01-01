@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { distribuirAbonoEntrePeriodos } from "./distribuirAbono.js";
+import { distribuirAbonoEntrePeriodos, calcularImporteNetoPeriodo } from "./distribuirAbono.js";
 
 const periodos = [
   { pagoId: "ALU1-GRU1-2027-01", fechaInicioPago: "2027-01-05", montoPendiente: 1500 },
@@ -58,4 +58,26 @@ test("maneja importes con centavos sin errores de punto flotante", () => {
 
 test("rechaza importes negativos", () => {
   assert.throws(() => distribuirAbonoEntrePeriodos({ montoAbono: -1, periodos }));
+});
+
+
+test("el descuento se calcula por mensualidad y se distribuye sobre el total neto", () => {
+  const mensualidadNeta = calcularImporteNetoPeriodo(1500, 10);
+  assert.equal(mensualidadNeta, 1350);
+  const resultado = distribuirAbonoEntrePeriodos({
+    montoAbono: 2700,
+    periodos: [
+      { pagoId: "ENE", fechaInicioPago: "2027-01-05", montoPendiente: mensualidadNeta, descuentoPorcentaje: 10 },
+      { pagoId: "FEB", fechaInicioPago: "2027-02-05", montoPendiente: mensualidadNeta, descuentoPorcentaje: 10 },
+    ],
+  });
+  assert.deepEqual(resultado.aplicaciones, [
+    { pagoId: "ENE", montoAplicado: 1350, descuentoPorcentaje: 10 },
+    { pagoId: "FEB", montoAplicado: 1350, descuentoPorcentaje: 10 },
+  ]);
+  assert.equal(resultado.saldoNoAplicado, 0);
+});
+
+test("el cálculo de descuento valida el porcentaje", () => {
+  assert.throws(() => calcularImporteNetoPeriodo(1500, 101));
 });
