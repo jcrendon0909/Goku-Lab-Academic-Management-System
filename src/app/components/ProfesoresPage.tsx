@@ -3,6 +3,7 @@ import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { useSyncDataReload } from '../../utils/dataSync';
 import BackgroundVideo from './BackgroundVideo';
+import { sortRows } from '../utils/tableSorting';
 
 interface Profesor {
   idProfesor: string;
@@ -266,24 +267,16 @@ export function ProfesoresPage() {
           p.idProfesor.toLowerCase().includes(q)
       );
     }
-    if (sortConfig) {
-      resultado.sort((a, b) => {
-        let aVal: any = a[sortConfig.key] ?? '';
-        let bVal: any = b[sortConfig.key] ?? '';
-        if (sortConfig.key === 'salarioMensual') {
-          // Ordena por la tarifa que realmente corresponde al esquema de pago del profesor.
-          aVal = Number(a.tipoPago === 'fijo_mensual' ? a.salarioMensual : a.salarioPorHora);
-          bVal = Number(b.tipoPago === 'fijo_mensual' ? b.salarioMensual : b.salarioPorHora);
-        } else if (sortConfig.key === 'salarioPorHora') {
-          aVal = Number(aVal);
-          bVal = Number(bVal);
-        }
-        if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
-        if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
-        return 0;
-      });
-    }
-    return resultado;
+
+    return sortRows(resultado, sortConfig, (profesor, key) => {
+      if (key === 'salarioMensual') {
+        // Compara el importe que corresponde al esquema de pago del profesor.
+        return profesor.tipoPago === 'fijo_mensual'
+          ? profesor.salarioMensual
+          : profesor.salarioPorHora;
+      }
+      return profesor[key as keyof Profesor];
+    });
   }, [profesores, filtroEstatus, busqueda, sortConfig, esAdmin, user]);
 
   if (cargando) {
