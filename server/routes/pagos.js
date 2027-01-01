@@ -8,6 +8,7 @@ import { crearPagoId } from "../utils/pagos.js";
 import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import { calcularResumenCargo } from "../utils/resumenCargo.js";
+import { calcularTotalesCobranza } from "../utils/totalesCobranza.js";
 
 const router = express.Router();
 
@@ -431,31 +432,10 @@ router.get("/lista-completa", async (req, res) => {
     const total = resultadoCompleto.length;
     const paginatedData = resultadoCompleto.slice(skip, skip + limitNum);
 
-    const totalPorRecolectar = paginatedData
-      .filter((p) => p.activo !== false)
-      .reduce((sum, p) => {
-        const mesEnCurso = (p.periodosMensuales || []).find((m) => {
-          if (!m.vencimiento) return false;
-          const v = new Date(m.vencimiento);
-            return (
-            v.getUTCMonth() === mesActual - 1 && v.getUTCFullYear() === anioActual
-          );
-        });
-        return sum + (mesEnCurso ? mesEnCurso.saldo || 0 : 0);
-      }, 0);
-
-    const totalRecolectado = paginatedData
-      .filter((p) => p.activo !== false)
-      .reduce((sum, p) => {
-        const mesEnCurso = (p.periodosMensuales || []).find((m) => {
-          if (!m.vencimiento) return false;
-          const v = new Date(m.vencimiento);
-            return (
-            v.getUTCMonth() === mesActual - 1 && v.getUTCFullYear() === anioActual
-          );
-        });
-        return sum + (mesEnCurso ? mesEnCurso.pagado || 0 : 0);
-      }, 0);
+    // Los indicadores del encabezado deben abarcar todos los resultados filtrados,
+    // no solo la página visible, para que no cambien al paginar.
+    const { totalPorRecolectar, totalRecolectado } =
+      calcularTotalesCobranza(resultadoCompleto, mesActual, anioActual);
 
     const responseData = {
       data: paginatedData,
