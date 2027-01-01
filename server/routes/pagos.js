@@ -7,6 +7,7 @@ import Grupo from "../models/Grupo.js";
 import { crearPagoId } from "../utils/pagos.js";
 import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { calcularResumenCargo } from "../utils/resumenCargo.js";
 
 const router = express.Router();
 
@@ -295,22 +296,14 @@ router.get("/lista-completa", async (req, res) => {
           0
         );
 
-        // ✅ Estatus: la fuente de verdad es pago.estatus, fallback a cálculo
-        let status;
-        if (pago.estatus === "Pagado" || pago.tipoPago === "adelantado") {
-          status = "Pagado";
-        } else if (totalAbonado >= (pago.montoPago || 0)) {
-          status = "Pagado";
-        } else if (totalAbonado > 0) {
-          status = "Parcial";
-        } else {
-          status = "Pendiente";
-        }
-
-        const saldo =
-          status === "Pagado"
-            ? 0
-            : Math.max(0, (pago.montoPago || 0) - totalAbonado);
+        const resumenCargo = calcularResumenCargo({
+          montoPago: pago.montoPago,
+          descuentoAplicado: pago.descuentoAplicado,
+          totalAbonado,
+          estatus: pago.estatus,
+          tipoPago: pago.tipoPago,
+        });
+        const { montoOriginal, descuentoAplicado, monto, pagado, saldo, status } = resumenCargo;
 
         return {
           clave: `${fechaVencimiento.getUTCFullYear()}-${String(
@@ -322,8 +315,10 @@ router.get("/lista-completa", async (req, res) => {
             timeZone: "UTC",
           }).format(fechaVencimiento),
           vencimiento: fechaVencimiento.toISOString(),
-          monto: pago.montoPago || 0,
-          pagado: status === "Pagado" ? pago.montoPago || 0 : totalAbonado,
+          monto,
+          montoOriginal,
+          descuentoAplicado,
+          pagado,
           saldo,
           status,
           pagoId: pago.pagoId,
