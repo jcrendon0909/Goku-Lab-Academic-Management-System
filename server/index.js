@@ -300,7 +300,7 @@ cron.schedule("0 8 * * *", async () => {
       if (saldoPendiente < 0.01) continue;
       if (alumno?.telefono) {
         const fechaVencimiento = new Intl.DateTimeFormat("es-MX", {
-          timeZone: "America/Mexico_City",
+          timeZone: "UTC",
           day: "numeric",
           month: "long",
           year: "numeric",
