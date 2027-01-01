@@ -3,6 +3,8 @@ import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { useSyncDataReload } from '../../utils/dataSync';
 import BackgroundVideo from './BackgroundVideo';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
+import { SortableTableHead } from './ui/SortableTableHead';
 
 interface Curso {
   idCurso: string;
@@ -34,7 +36,7 @@ export function CursosPage() {
 
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstatus, setFiltroEstatus] = useState<'Activo' | 'Inactivo' | 'Todos'>('Todos');
-  const [sortConfig, setSortConfig] = useState<{ key: keyof Curso; direction: 'asc' | 'desc' } | null>(null);
+  const [sortConfig, setSortConfig] = useState<SortState | null>(null);
 
   const cargarCursos = async () => {
     try {
@@ -170,19 +172,6 @@ export function CursosPage() {
     }
   };
 
-  const requestSort = (key: keyof Curso) => {
-    let direction: 'asc' | 'desc' = 'asc';
-    if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
-      direction = 'desc';
-    }
-    setSortConfig({ key, direction });
-  };
-
-  const getSortIcon = (key: keyof Curso) => {
-    if (!sortConfig || sortConfig.key !== key) return '⇅';
-    return sortConfig.direction === 'asc' ? '↑' : '↓';
-  };
-
   const cursosFiltrados = useMemo(() => {
     let resultado = [...cursos];
 
@@ -199,21 +188,7 @@ export function CursosPage() {
       );
     }
 
-    if (sortConfig) {
-      resultado.sort((a, b) => {
-        let aVal: any = a[sortConfig.key];
-        let bVal: any = b[sortConfig.key];
-        if (aVal === undefined || aVal === null) aVal = '';
-        if (bVal === undefined || bVal === null) bVal = '';
-        if (sortConfig.key === 'precioMensualidad' || sortConfig.key === 'duracionMeses') {
-          aVal = Number(aVal);
-          bVal = Number(bVal);
-        }
-        if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
-        if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
-        return 0;
-      });
-    }
+    resultado = sortRows(resultado, sortConfig);
 
     return resultado;
   }, [cursos, filtroEstatus, busqueda, sortConfig]);
@@ -291,44 +266,14 @@ export function CursosPage() {
               <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900">
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('idCurso')}>
-                        ID <span className="opacity-70">{getSortIcon('idCurso')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap min-w-[130px]">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('nombreCurso')}>
-                        Nombre <span className="opacity-70">{getSortIcon('nombreCurso')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('precioMensualidad')}>
-                        Precio <span className="opacity-70">{getSortIcon('precioMensualidad')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('duracionMeses')}>
-                        Duración <span className="opacity-70">{getSortIcon('duracionMeses')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('nivel')}>
-                        Nivel <span className="opacity-70">{getSortIcon('nivel')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('categoria')}>
-                        Categoría <span className="opacity-70">{getSortIcon('categoria')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('estatus')}>
-                        Estatus <span className="opacity-70">{getSortIcon('estatus')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">
-                      Acciones
-                    </th>
+                    <SortableTableHead label="ID" sortKey="idCurso" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Nombre" sortKey="nombreCurso" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap min-w-[130px]" />
+                    <SortableTableHead label="Precio" sortKey="precioMensualidad" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Duración" sortKey="duracionMeses" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Nivel" sortKey="nivel" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Categoría" sortKey="categoria" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Estatus" sortKey="estatus" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white/50 divide-y divide-gray-200">
