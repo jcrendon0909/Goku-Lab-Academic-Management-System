@@ -305,7 +305,7 @@ router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => 
       const filtroFuturos = {
         idAlumno,
         grupoId: inscripcion.grupoId,
-        activo: true,
+        activo: { $ne: false },
         fechaInicioPago: { $gt: fechaEfectiva },
       };
       const cancelados = await Pago.updateMany(
