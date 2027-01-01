@@ -216,7 +216,7 @@ export default function RentabilidadProfesores() {
           <span className="text-xs font-bold text-gray-500 uppercase">Ordenar por:</span>
           <select 
             value={orden} 
-            onChange={(e) => setOrden(e.target.value as any)}
+            onChange={(e) => { setOrden(e.target.value as any); setSortState(null); }}
             className="gl-filter-control w-auto font-medium"
           >
             <option value="utilidad">Mayor Utilidad</option>
