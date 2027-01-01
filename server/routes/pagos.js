@@ -471,6 +471,7 @@ router.get("/lista-completa", async (req, res) => {
         movimientosAbono: historialAbonosUnicos.map(abono => ({
           abonoId: abono.abonoId,
           montoAbono: Number(abono.montoAbono) || 0,
+          saldoNoAplicado: Number(abono.saldoNoAplicado) || 0,
           fechaAbono: abono.fechaAbono,
           metodoAbono: abono.metodoAbono,
         })),
