@@ -321,7 +321,7 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - El porcentaje de descuento se reconstruye tanto desde el cargo como desde los abonos marcados como descuento, usando el porcentaje máximo registrado. Esto protege reportes cuando el dato agregado del cargo no esté sincronizado.
 - La pantalla de pagos ahora muestra el descuento y el importe original, mientras los totales/adeudos utilizan el importe neto y el efectivo real.
 - Se añadieron pruebas unitarias para descuento parcial, pago histórico, condonación total, anticipos y sobrepagos. CI push run `53164591186` (run 783) y PR run `53164593655` (run 784), ambos aprobados; incluyen también las pruebas de asistencia, sintaxis, build y auditorías de dependencias.
-- Preview Cloudflare exitoso para la UI de descuentos en commit `f491a18`: `https://b66e3179.goku-lab-academic-management-system.pages.dev`.
+- Preview Cloudflare exitoso para la UI de descuentos en commit `f491a18`: `https://7223ce75.goku-lab-academic-management-system.pages.dev`.
 - Nota operativa: dos archivos auxiliares se crearon por error en `main` y se eliminaron inmediatamente. Como Render tiene auto-deploy habilitado, la versión temporal que llegó a ejecutarse contenía únicamente esos archivos no referenciados por rutas ni lógica de producción. Las eliminaciones quedaron desplegadas correctamente: commit `5698d14b0710bc252867b3215c810174a3e47ccb`, deploy `dep-dcrt2ei5c62s73fdu2n0`, estado `live`. Se verificó que ambos archivos ya no existen en `main`.
 - No hubo cambios funcionales de backend provenientes de la auditoría en Render ni escrituras en MongoDB. El backend productivo continúa en la rama `main`; los cambios de auditoría siguen en la rama aislada y PR #5.
 
