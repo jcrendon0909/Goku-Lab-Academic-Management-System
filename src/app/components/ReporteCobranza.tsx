@@ -128,8 +128,14 @@ export function ReporteCobranza() {
     }
 
     const encabezados = Object.keys(data[0]);
-    const escaparCsv = (valor: unknown) =>
-      '"' + String(valor ?? '').replace(/"/g, '""') + '"';
+    const escaparCsv = (valor: unknown) => {
+      let texto = String(valor ?? '');
+      // Evita que nombres o notas controladas por usuarios se interpreten como fórmulas en Excel.
+      if (typeof valor === 'string' && /^[\\t\\r\\n ]*[=+\\-@]/.test(texto)) {
+        texto = "'" + texto;
+      }
+      return '"' + texto.replace(/"/g, '""') + '"';
+    };
     const filas = [
       encabezados,
       ...data.map(fila => encabezados.map(encabezado => fila[encabezado as keyof typeof fila])),
@@ -148,7 +154,7 @@ export function ReporteCobranza() {
     document.body.appendChild(enlace);
     enlace.click();
     enlace.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const limpiarFiltros = () => {
