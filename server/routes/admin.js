@@ -209,6 +209,7 @@ router.get("/inscripciones", async (req, res) => {
       modalidad: "modalidad",
       comentarios: "comentarios",
       estatus: "estatus",
+      correcto: "correcto",
     };
     const sortField = sortFields[String(req.query.sort || "nombreAlumno")] || "nombreAlumno";
     const sortDirection = req.query.direction === "desc" ? -1 : 1;
