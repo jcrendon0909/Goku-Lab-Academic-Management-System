@@ -98,6 +98,9 @@ jobs:
       - name: Run payment-to-abono mapping tests
         run: node --test server/utils/pagosConAbonos.test.js
 
+      - name: Run payroll capture-month tests
+        run: node --test server/utils/filtroPagoProfesorPorMesCaptura.test.js
+
       - name: Check server JavaScript syntax
         run: |
           node --check server/index.js
@@ -131,6 +134,7 @@ jobs:
           node --check server/utils/distribuirAbono.js
           node --check server/utils/totalesCobranza.js
           node --check server/utils/pagosConAbonos.js
+          node --check server/utils/filtroPagoProfesorPorMesCaptura.js
           node --check server/utils/pagos.js
           node --check server/utils/generarId.js
 
