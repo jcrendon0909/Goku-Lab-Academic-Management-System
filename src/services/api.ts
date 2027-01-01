@@ -33,6 +33,22 @@ let cachedApiUrl: string | null = null;
 let cachedConfig: ApiConfig | null = null;
 let apiUrlPromise: Promise<string> | null = null;
 
+// Los previews de Cloudflare son únicamente para revisión visual.
+// No deben consultar ni modificar la base real mientras no exista un backend aislado.
+function esPreviewCloudflare(): boolean {
+  return typeof window !== "undefined" &&
+    (window.location.hostname === "pages.dev" ||
+      window.location.hostname.endsWith(".pages.dev"));
+}
+
+function protegerBackendDeProduccionEnPreview(): void {
+  if (esPreviewCloudflare()) {
+    throw new Error(
+      "Este es un preview visual aislado: el acceso al backend está deshabilitado para proteger los datos de producción."
+    );
+  }
+}
+
 async function loadConfig(): Promise<ApiConfig | null> {
   try {
     const res = await fetch("/config.json", { cache: "no-store" });
@@ -46,6 +62,7 @@ async function loadConfig(): Promise<ApiConfig | null> {
 }
 
 async function resolveApiUrl(): Promise<string> {
+  protegerBackendDeProduccionEnPreview();
   if (cachedApiUrl) return cachedApiUrl;
 
   const cfg = await loadConfig();
