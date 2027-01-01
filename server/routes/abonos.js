@@ -544,7 +544,9 @@ router.put("/:abonoId", async (req, res) => {
         skipped: true,
         reason: "Solo cambiaron datos descriptivos; se conservó el estado contable.",
       };
-      if (cambios.montoAbono) {
+      if (cambios.montoAbono && abono.esquemaAplicacion === "periodos") {
+        recalculo = await redistribuirAbonoPorPeriodos(abono, { session });
+      } else if (cambios.montoAbono) {
         recalculo = await recalcularPagoDesdeAbonos(abono.pagoId, { session });
       } else if (cambios.fechaAbono && pago?.estatus === "Pagado") {
         const abonosActivos = await Abono.find({
@@ -617,13 +619,19 @@ router.delete("/:abonoId", async (req, res) => {
       abono.motivoAnulacion = String(req.body?.motivo || "Anulación administrativa").trim();
       await abono.save({ session });
 
-      const recalculo = await recalcularPagoDesdeAbonos(abono.pagoId, { session });
+      const idsARecalcular = abono.esquemaAplicacion === "periodos"
+        ? [...new Set((abono.aplicaciones || []).map(x => x.pagoId))]
+        : [abono.pagoId];
+      const recalculos = [];
+      for (const id of idsARecalcular) {
+        recalculos.push(await recalcularPagoDesdeAbonos(id, { session }));
+      }
       respuesta = {
         ok: true,
-        message: "Abono anulado. Se conservó el registro original y se recalculó el cargo.",
+        message: "Abono anulado. Se conservó el registro original y se recalcularon los periodos afectados.",
         abonoId,
         pagoId: abono.pagoId,
-        recalculo,
+        recalculos,
       };
     });
 
@@ -643,7 +651,10 @@ router.delete("/:abonoId", async (req, res) => {
 router.get("/pago/:pagoId", async (req, res) => {
   try {
     const { pagoId } = req.params;
-    const abonos = await Abono.find({ pagoId, activo: { $ne: false } }).sort({ fechaAbono: -1 });
+    const abonos = await Abono.find({
+      activo: { $ne: false },
+      $or: [{ pagoId }, { "aplicaciones.pagoId": pagoId }],
+    }).sort({ fechaAbono: -1 });
     res.json(abonos);
   } catch (error) {
     console.error("❌ Error al obtener abonos:", error);
