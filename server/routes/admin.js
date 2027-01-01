@@ -5,7 +5,7 @@ import Pago from "../models/Pago.js";
 import Abono from "../models/Abono.js";
 import cache from "../utils/cache.js";
 import { requireRole } from "../middleware/auth.js";
-import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
 
 const router = express.Router();
@@ -26,15 +26,6 @@ function validarNumero(valor, nombre, minimo, maximo = Infinity) {
     throw new Error(nombre + " debe ser un número entre " + minimo + " y " + maximo + ".");
   }
   return numero;
-}
-
-function fechaPagoConDia(fechaOriginal, dia) {
-  const fecha = parseFechaCalendario(fechaOriginal);
-  if (!fecha) throw new Error("Uno de los cargos tiene una fecha inválida.");
-  const anio = fecha.getUTCFullYear();
-  const mes = fecha.getUTCMonth();
-  const ultimoDia = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(anio, mes, Math.min(dia, ultimoDia)));
 }
 
 async function actualizarInscripcionEnSesion(id, payload, usuario = "admin", session) {
@@ -148,7 +139,7 @@ async function actualizarInscripcionEnSesion(id, payload, usuario = "admin", ses
     }
     if (cambiosAplicados.diaPago !== undefined) {
       pago.diaPago = cambiosAplicados.diaPago;
-      pago.fechaInicioPago = fechaPagoConDia(pago.fechaInicioPago, cambiosAplicados.diaPago);
+      pago.fechaInicioPago = fechaCalendarioConDia(pago.fechaInicioPago, cambiosAplicados.diaPago);
       modificado = true;
     }
     if (modificado) {
