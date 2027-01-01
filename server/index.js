@@ -70,6 +70,7 @@ console.log("🔍 [3] Importando WhatsApp y Cron...");
 import cron from "node-cron";
 import { initWhatsApp, sendWhatsAppMessage, isWhatsAppReady } from "./utils/whatsapp.js";
 import Pago from "./models/Pago.js";
+import Abono from "./models/Abono.js";
 import Alumno from "./models/Alumno.js";
 import { parseFechaCalendario, rangoDiaCalendario, fechaHoyCalendarioMexico } from "./utils/fechasCalendario.js";
 console.log("  ✅ WhatsApp y Cron importados");
@@ -260,7 +261,7 @@ cron.schedule("0 8 * * *", async () => {
     const pagosPendientes = await Pago.find({
       fechaInicioPago: { $gte: rangoHoy.inicio, $lt: rangoHoy.fin },
       activo: { $ne: false },
-      estatus: "Pendiente",
+      estatus: { $in: ["Pendiente", "Parcial"] },
     }).lean();
 
     const idsAlumnos = [...new Set(pagosPendientes.map((pago) => pago.idAlumno).filter(Boolean))];
@@ -269,16 +270,39 @@ cron.schedule("0 8 * * *", async () => {
       .lean();
     const alumnosPorId = new Map(alumnos.map((alumno) => [alumno.idAlumno, alumno]));
 
-    console.log("📋 Encontrados " + pagosPendientes.length + " cargos pendientes para hoy.");
+    const idsPagos = pagosPendientes.map((pago) => pago.pagoId);
+    const abonosActivos = idsPagos.length
+      ? await Abono.find({ pagoId: { $in: idsPagos }, activo: { $ne: false } })
+          .select("pagoId montoAbono")
+          .lean()
+      : [];
+    const abonadoPorPago = new Map();
+    for (const abono of abonosActivos) {
+      abonadoPorPago.set(
+        abono.pagoId,
+        (abonadoPorPago.get(abono.pagoId) || 0) + (Number(abono.montoAbono) || 0)
+      );
+    }
+
+    console.log("📋 Encontrados " + pagosPendientes.length + " cargos pendientes o parciales para hoy.");
     for (const pago of pagosPendientes) {
       const alumno = alumnosPorId.get(pago.idAlumno);
+      const montoConDescuento =
+        (Number(pago.montoPago) || 0) *
+        (1 - Math.min(Math.max(Number(pago.descuentoAplicado) || 0, 0), 100) / 100);
+      const saldoPendiente = Math.max(
+        montoConDescuento - (abonadoPorPago.get(pago.pagoId) || 0),
+        0
+      );
+
+      if (saldoPendiente < 0.01) continue;
       if (alumno?.telefono) {
         const mensaje =
-          "Hola " + (alumno.nombreAlumno || pago.nombreAlumno || "estudiante") + ",\n" +
-          "Te recordamos que tu pago mensual de $" + (pago.montoPago || 0) + " está pendiente.\n" +
-          "Fecha de pago: " + fechaHoyCalendarioMexico() + ".\n" +
-          "Realiza tu pago a través de los medios disponibles en GōkuLab.\n" +
-          "¡Gracias por confiar en nosotros!\n- GōkuLab";
+          "Hola " + (alumno.nombreAlumno || pago.nombreAlumno || "estudiante") + ",\\n" +
+          "Te recordamos que tienes un saldo pendiente de $" + saldoPendiente.toFixed(2) + " correspondiente a tu pago mensual.\\n" +
+          "Fecha de pago: " + fechaHoyCalendarioMexico() + ".\\n" +
+          "Realiza tu pago a través de los medios disponibles en GōkuLab.\\n" +
+          "¡Gracias por confiar en nosotros!\\n- GōkuLab";
         try {
           await sendWhatsAppMessage(alumno.telefono, mensaje);
           console.log("📩 Recordatorio enviado a " + alumno.nombreAlumno + " (" + alumno.telefono + ")");
