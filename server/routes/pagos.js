@@ -463,6 +463,12 @@ router.get("/lista-completa", async (req, res) => {
         fechaBaja: alum.fechaBaja,
         fechaLimite: mesActualObj?.vencimiento || null,
         periodosMensuales,
+        movimientosAbono: historialAbonosUnicos.map(abono => ({
+          abonoId: abono.abonoId,
+          montoAbono: Number(abono.montoAbono) || 0,
+          fechaAbono: abono.fechaAbono,
+          metodoAbono: abono.metodoAbono,
+        })),
         cobroProgramado: false,
         metodoAbono:
           historialAbonosUnicos.length > 0
