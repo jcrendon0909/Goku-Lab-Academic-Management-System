@@ -247,45 +247,57 @@ router.patch("/:id", requireRole("admin"), async (req, res) => {
 // PATCH /:id/estatus - Cambiar estatus (Activo/Inactivo)
 // ============================================================
 router.patch("/:id/estatus", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let resultado;
   try {
-    const { id } = req.params;
-    const { estatus } = req.body;
-
-    if (!estatus || !["Activo", "Inactivo"].includes(estatus)) {
-      return res.status(400).json({ error: "Estatus inválido" });
-    }
-    if (estatus === "Inactivo") {
-      const gruposActivos = await contarGruposAsignadosActualmente(id);
-      if (gruposActivos > 0) {
-        return res.status(409).json({
-          error: "Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.",
-          gruposActivos,
-        });
+    await session.withTransaction(async () => {
+      const { id } = req.params;
+      const { estatus } = req.body;
+      if (!estatus || !["Activo", "Inactivo"].includes(estatus)) {
+        const error = new Error("Estatus inválido");
+        error.status = 400;
+        throw error;
       }
-    }
+      if (estatus === "Inactivo") {
+        const gruposActivos = await contarGruposAsignadosActualmente(id);
+        if (gruposActivos > 0) {
+          const error = new Error("Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.");
+          error.status = 409;
+          error.gruposActivos = gruposActivos;
+          throw error;
+        }
+      }
 
-    const profesor = await Profesor.findOne({ idProfesor: id });
-    if (!profesor) {
-      return res.status(404).json({ error: "Profesor no encontrado" });
-    }
+      const profesor = await Profesor.findOne({ idProfesor: id }).session(session);
+      if (!profesor) {
+        const error = new Error("Profesor no encontrado");
+        error.status = 404;
+        throw error;
+      }
+      profesor.estatus = estatus;
+      await profesor.save({ session });
 
-    profesor.estatus = estatus;
-    await profesor.save();
-
-    const usuarioVinculado = await Usuario.findOne({ idProfesor: id });
-    if (usuarioVinculado) {
-      usuarioVinculado.activo = estatus === "Activo";
-      await usuarioVinculado.save();
-    }
+      const usuarioVinculado = await Usuario.findOne({ idProfesor: id }).session(session);
+      if (usuarioVinculado) {
+        usuarioVinculado.activo = estatus === "Activo";
+        await usuarioVinculado.save({ session });
+      }
+      resultado = profesor;
+    });
 
     res.json({
       ok: true,
-      mensaje: `Estatus actualizado a ${estatus}`,
-      profesor,
+      mensaje: `Estatus actualizado a ${resultado.estatus}`,
+      profesor: resultado,
     });
   } catch (error) {
     console.error("❌ PATCH /profesores/:id/estatus:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({
+      error: error.message,
+      ...(error.gruposActivos !== undefined ? { gruposActivos: error.gruposActivos } : {}),
+    });
+  } finally {
+    await session.endSession();
   }
 });
 
@@ -293,37 +305,49 @@ router.patch("/:id/estatus", requireRole("admin"), async (req, res) => {
 // DELETE /:id - Baja lógica del profesor, conservando grupos y nómina.
 // ============================================================
 router.delete("/:id", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let resultado;
   try {
-    const { id } = req.params;
-    const profesor = await Profesor.findOne({ idProfesor: id });
-    if (!profesor) {
-      return res.status(404).json({ error: "Profesor no encontrado" });
-    }
-    const gruposActivos = await contarGruposAsignadosActualmente(id);
-    if (gruposActivos > 0) {
-      return res.status(409).json({
-        error: "Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.",
-        gruposActivos,
-      });
-    }
+    await session.withTransaction(async () => {
+      const { id } = req.params;
+      const profesor = await Profesor.findOne({ idProfesor: id }).session(session);
+      if (!profesor) {
+        const error = new Error("Profesor no encontrado");
+        error.status = 404;
+        throw error;
+      }
+      const gruposActivos = await contarGruposAsignadosActualmente(id);
+      if (gruposActivos > 0) {
+        const error = new Error("Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.");
+        error.status = 409;
+        error.gruposActivos = gruposActivos;
+        throw error;
+      }
 
-    profesor.estatus = "Inactivo";
-    await profesor.save();
+      profesor.estatus = "Inactivo";
+      await profesor.save({ session });
 
-    const usuario = await Usuario.findOne({ idProfesor: id });
-    if (usuario) {
-      usuario.activo = false;
-      await usuario.save();
-    }
+      const usuario = await Usuario.findOne({ idProfesor: id }).session(session);
+      if (usuario) {
+        usuario.activo = false;
+        await usuario.save({ session });
+      }
+      resultado = profesor;
+    });
 
     res.json({
       ok: true,
       mensaje: "Profesor desactivado. Se conservaron sus grupos, sesiones y registros históricos.",
-      profesor,
+      profesor: resultado,
     });
   } catch (error) {
     console.error("❌ DELETE /profesores/:id:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({
+      error: error.message,
+      ...(error.gruposActivos !== undefined ? { gruposActivos: error.gruposActivos } : {}),
+    });
+  } finally {
+    await session.endSession();
   }
 });
 
