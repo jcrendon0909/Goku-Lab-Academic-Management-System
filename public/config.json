@@ -3,13 +3,8 @@
   "instances": [
     {
       "id": "render-nueva",
-      "label": "Render nueva (Cuenta principal)",
+      "label": "Render producción (cuenta principal)",
       "url": "https://goku-lab-academic-management-system-vqxv.onrender.com"
-    },
-    {
-      "id": "render-antigua",
-      "label": "Render antigua (Cuenta vencida)",
-      "url": "https://goku-lab-academic-management-system.onrender.com"
     }
   ]
 }
