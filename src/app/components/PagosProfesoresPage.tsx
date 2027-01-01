@@ -377,7 +377,7 @@ export function PagosProfesoresPage() {
       grupos[pago.idProfesor].pagos.push(pago);
     });
 
-    return sortRows(Object.values(grupos), sortState);
+    return sortRows(Object.values(grupos), sortState, (row, key) => key === 'pagos.length' ? row.pagos.length : (row as any)[key]);
   }, [pagos, filtroMes, filtroTipo, busqueda, sortState]);
 
   const totalPagos = pagosAgrupados.reduce((sum, grupo) => sum + grupo.totalMonto, 0);
