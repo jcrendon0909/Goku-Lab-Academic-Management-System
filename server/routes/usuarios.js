@@ -28,8 +28,10 @@ router.post("/", async (req, res) => {
   try {
     const { usuario, password, nombreCompleto, rol, idProfesor } = req.body;
 
-    if (!usuario || !password || !nombreCompleto) {
-      return res.status(400).json({ error: "Faltan campos obligatorios" });
+    if (typeof usuario !== "string" || !usuario.trim() ||
+        typeof password !== "string" || !password.trim() ||
+        typeof nombreCompleto !== "string" || !nombreCompleto.trim()) {
+      return res.status(400).json({ error: "Usuario, contraseña y nombre completo son obligatorios." });
     }
     const rolNuevo = rol || "profesor";
     if (!["admin", "profesor", "recepcion"].includes(rolNuevo)) {
