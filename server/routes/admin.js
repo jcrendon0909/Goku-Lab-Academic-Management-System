@@ -2,11 +2,11 @@ import express from "express";
 import mongoose from "mongoose";
 import Inscripcion from "../models/Inscripcion.js";
 import Pago from "../models/Pago.js";
-import Abono from "../models/Abono.js";
 import cache from "../utils/cache.js";
 import { requireRole } from "../middleware/auth.js";
 import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
+import { obtenerPagoIdsConAbonos } from "../utils/pagosConAbonos.js";
 
 const router = express.Router();
 
@@ -116,11 +116,10 @@ async function actualizarInscripcionEnSesion(id, payload, usuario = "admin", ses
 
   // Solo cargos futuros pendientes sin abonos: jamás reescribir pagados o parciales.
   const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
-  const pagosConAbonos = await Abono.distinct("pagoId", {
+  const pagosConAbonos = await obtenerPagoIdsConAbonos({
     idAlumno: inscripcion.idAlumno,
     grupoId: inscripcion.grupoId,
-    activo: { $ne: false },
-  }).session(session);
+  }, session);
   const pagosFuturos = await Pago.find({
     idAlumno: inscripcion.idAlumno,
     grupoId: inscripcion.grupoId,
