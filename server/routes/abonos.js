@@ -113,7 +113,7 @@ async function recalcularPagoDesdeAbonos(
     const abonosQueCubrenEsteCargo = abonos.filter(abono =>
       abono.esquemaAplicacion === "periodos"
         ? (abono.aplicaciones || []).some(x => String(x.pagoId) === String(pagoId) &&
-            Number(x.montoAplicado) > 0)
+            (Number(x.montoAplicado) > 0 || Number(x.descuentoPorcentaje) > 0))
         : String(abono.pagoId) === String(pagoId)
     );
     const ultimo = [...abonosQueCubrenEsteCargo].sort(
