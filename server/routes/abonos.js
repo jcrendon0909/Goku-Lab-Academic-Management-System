@@ -48,12 +48,21 @@ async function recalcularPagoDesdeAbonos(pagoId, { preservarPagadoConDescuentoLe
     abonos.every((abono) => (Number(abono.montoAbono) || 0) === 0 && !abono.esDescuento) &&
     pago.estatus === "Pagado" &&
     Boolean(pago.fechaPago);
+  const condonacionCeroHistorica =
+    tieneAbonos &&
+    pago.estatus === "Pagado" &&
+    Boolean(pago.fechaPago) &&
+    abonos.some((abono) =>
+      (Number(abono.montoAbono) || 0) === 0 &&
+      /mes sin pago|abonado en \$0/i.test(String(abono.notas || ""))
+    );
   const preservarDescuentoHistorico =
     preservarPagadoConDescuentoLegacy &&
     pago.estatus === "Pagado" &&
     Number(pago.descuentoAplicado) > 0 &&
     totalAbonado > 0;
-  const preservarEstadoHistorico = soloMarcadoresCeroHistoricos || preservarDescuentoHistorico;
+  const preservarEstadoHistorico =
+    soloMarcadoresCeroHistoricos || condonacionCeroHistorica || preservarDescuentoHistorico;
   const descuentoAplicado = preservarEstadoHistorico
     ? Number(pago.descuentoAplicado) || 0
     : abonos.reduce(
