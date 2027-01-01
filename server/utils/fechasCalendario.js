@@ -104,12 +104,26 @@ export function parseFechaHoraMexico(valor) {
     const fecha = new Date(texto);
     return Number.isNaN(fecha.getTime()) ? null : fecha;
   }
-  const match = texto.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+  const match = texto.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/);
   if (match) {
-    return mexicoLocalAUTC(
-      Number(match[1]), Number(match[2]), Number(match[3]),
-      Number(match[4]), Number(match[5]), Number(match[6] || 0)
-    );
+    const anio = Number(match[1]);
+    const mes = Number(match[2]);
+    const dia = Number(match[3]);
+    const hora = Number(match[4]);
+    const minuto = Number(match[5]);
+    const segundo = Number(match[6] || 0);
+    const ultimoDia = mes >= 1 && mes <= 12
+      ? new Date(Date.UTC(anio, mes, 0)).getUTCDate()
+      : 0;
+
+    if (
+      dia < 1 || dia > ultimoDia ||
+      hora < 0 || hora > 23 ||
+      minuto < 0 || minuto > 59 ||
+      segundo < 0 || segundo > 59
+    ) return null;
+
+    return mexicoLocalAUTC(anio, mes, dia, hora, minuto, segundo);
   }
   const fecha = new Date(texto);
   return Number.isNaN(fecha.getTime()) ? null : fecha;
