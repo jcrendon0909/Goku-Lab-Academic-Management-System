@@ -201,7 +201,7 @@ export function EditorInscripciones() {
         </div>
 
         {/* Filtros */}
-        <div className="bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex flex-wrap items-center gap-3 flex-shrink-0">
+        <div className="gl-filter-toolbar bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex-shrink-0">
           <div className="relative flex-1 min-w-[150px]">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-white/50" />
             <input
