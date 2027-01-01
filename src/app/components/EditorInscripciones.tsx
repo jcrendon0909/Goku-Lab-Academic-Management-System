@@ -39,6 +39,8 @@ export function EditorInscripciones() {
         limit: '50',
         filtro,
         grupo: filtroGrupo,
+        sort: sortState?.key || 'nombreAlumno',
+        direction: sortState?.direction || 'asc',
       });
       const res = await apiFetch(`/admin/inscripciones?${params.toString()}`);
       if (!res.ok) throw new Error('Error al cargar inscripciones');
