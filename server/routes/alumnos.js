@@ -266,9 +266,22 @@ router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => 
       estatus: { $in: ["Activa", "activa", "ACTIVA", "Inactiva", "inactiva"] },
     });
 
+    for (const inscripcion of inscripcionesActivas) {
+      const fechaInicioInscripcion = parseFechaCalendario(
+        inscripcion.fechaInicioPago || inscripcion.fechaInscripcion
+      );
+      if (fechaInicioInscripcion && fechaEfectiva < fechaInicioInscripcion) {
+        return res.status(400).json({
+          error: "La fecha de baja no puede ser anterior al inicio de alguna de las inscripciones del alumno.",
+          grupoId: inscripcion.grupoId,
+        });
+      }
+    }
+
     let pagosFuturosCancelados = 0;
     let pagosConAbonosPendientesRevision = 0;
     for (const inscripcion of inscripcionesActivas) {
+      const estatusAnterior = inscripcion.estatus;
       inscripcion.estatus = "Baja";
       inscripcion.fechaBaja = fechaEfectiva;
       inscripcion.motivoBaja = motivo;
@@ -277,7 +290,7 @@ router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => 
         fecha: new Date(),
         usuario: req.user?.usuario || "admin",
         cambios: {
-          estatus: { de: inscripcion.estatus, a: "Baja" },
+          estatus: { de: estatusAnterior, a: "Baja" },
           fechaBaja: fechaEfectiva,
           motivoBaja: motivo,
         },
@@ -306,8 +319,6 @@ router.patch("/:idAlumno/desactivar", requireRole("admin"), async (req, res) => 
             activo: false,
             estatus: "Cancelado",
             fechaBaja: new Date(),
-            notas: "Cargo futuro cancelado por desactivación del alumno efectiva " +
-              fechaEfectiva.toISOString().slice(0, 10),
           },
         }
       );
