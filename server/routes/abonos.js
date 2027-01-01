@@ -393,6 +393,27 @@ router.post("/", async (req, res) => {
         .status(404)
         .json({ error: "No se encontró el pago del primer mes del anticipo" });
     }
+    if (pagoPrimerMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoPrimerMes.estatus)) {
+      return res.status(409).json({ error: "El primer cargo del anticipo está inactivo o cancelado." });
+    }
+
+    // Prevalidar todos los meses antes de crear el primer abono para evitar anticipos parciales.
+    for (let i = 1; i < meses; i++) {
+      const mesIndexTotal = fechaInicio.getUTCMonth() + i;
+      const anioMes = fechaInicio.getUTCFullYear() + Math.floor(mesIndexTotal / 12);
+      const mesIndex = mesIndexTotal % 12;
+      const ultimoDia = new Date(Date.UTC(anioMes, mesIndex + 1, 0)).getUTCDate();
+      const diaReal = Math.min(diaPago, ultimoDia);
+      const mes = new Date(Date.UTC(anioMes, mesIndex, diaReal));
+      const mesStr = `${mes.getUTCFullYear()}-${String(mes.getUTCMonth() + 1).padStart(2, "0")}`;
+      const pagoIdMes = crearPagoId(idAlumno, grupoId, mesStr);
+      const pagoExistente = await Pago.findOne({ pagoId: pagoIdMes });
+      if (pagoExistente && (pagoExistente.activo === false || ["Cancelado", "Inactivo"].includes(pagoExistente.estatus))) {
+        return res.status(409).json({
+          error: `El cargo del periodo ${mesStr} está inactivo o cancelado. No se registró ningún movimiento.`,
+        });
+      }
+    }
 
     const abonoPrimero = new Abono({
       abonoId: await generarId("abono"),
@@ -453,9 +474,6 @@ router.post("/", async (req, res) => {
           notas: `Cubierto por anticipo – mes ${i + 1} de ${meses}`,
         });
       } else {
-        if (pagoMes.activo === false || ["Cancelado", "Inactivo"].includes(pagoMes.estatus)) {
-          return res.status(409).json({ error: "Uno de los cargos del periodo está inactivo o cancelado. Revisa su conciliación antes de registrar el anticipo." });
-        }
         pagoMes.montoPago = 0;
         pagoMes.estatus = "Pagado";
         pagoMes.tipoPago = "adelantado";
