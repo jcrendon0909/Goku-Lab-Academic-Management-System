@@ -133,8 +133,8 @@ export function RentabilidadCursoVerano() {
             {data.detalle.inscripciones.length === 0 ? (
               <p className="text-gray-500">No hay alumnos inscritos.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+              <div className="gl-table-scroll ">
+                <table className="gl-data-table w-full text-sm">
                   <thead className="bg-gray-50">
                     <tr>
                       <th className="px-4 py-2 text-left">Alumno</th>
@@ -169,8 +169,8 @@ export function RentabilidadCursoVerano() {
             {data.detalle.asignaciones.length === 0 ? (
               <p className="text-gray-500">No hay profesores asignados.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+              <div className="gl-table-scroll ">
+                <table className="gl-data-table w-full text-sm">
                   <thead className="bg-gray-50">
                     <tr>
                       <th className="px-4 py-2 text-left">Profesor</th>
