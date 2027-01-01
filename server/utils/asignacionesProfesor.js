@@ -2,9 +2,29 @@
  * Registra un cambio de profesor sin sobrescribir la asignación histórica.
  * Las fechas son civiles normalizadas a medianoche UTC y fechaFin es exclusiva.
  */
+export function obtenerAsignacionProfesorEnFecha(grupo, fecha) {
+  const objetivo = new Date(fecha);
+  if (Number.isNaN(objetivo.getTime())) return null;
+  const historial = Array.isArray(grupo?.historialProfesores) ? grupo.historialProfesores : [];
+  if (!historial.length) {
+    return grupo?.idProfesor
+      ? { idProfesor: String(grupo.idProfesor), nombreProfesor: String(grupo.nombreProfesor || "") }
+      : null;
+  }
+  const asignacion = historial.find((item) => {
+    const inicio = new Date(item.fechaInicio);
+    const fin = item.fechaFin ? new Date(item.fechaFin) : null;
+    return !Number.isNaN(inicio.getTime()) && inicio <= objetivo &&
+      (!fin || objetivo < fin);
+  });
+  return asignacion
+    ? { idProfesor: String(asignacion.idProfesor || ""), nombreProfesor: String(asignacion.nombreProfesor || "") }
+    : null;
+}
+
 export function registrarCambioProfesorGrupo(
   grupo,
-  { idProfesor, nombreProfesor, fechaEfectiva, usuario = "admin" }
+  { idProfesor, nombreProfesor, fechaEfectiva, fechaActual = new Date(), usuario = "admin" }
 ) {
   if (!grupo || !fechaEfectiva || Number.isNaN(new Date(fechaEfectiva).getTime())) {
     throw new Error("Grupo o fecha efectiva inválidos.");
@@ -70,8 +90,9 @@ export function registrarCambioProfesorGrupo(
   }
 
   grupo.historialProfesores = historial;
-  grupo.idProfesor = nuevoId;
-  grupo.nombreProfesor = nuevoNombre;
+  const asignacionActual = obtenerAsignacionProfesorEnFecha(grupo, fechaActual);
+  grupo.idProfesor = asignacionActual?.idProfesor || "";
+  grupo.nombreProfesor = asignacionActual?.nombreProfesor || "";
 
-  return { changed: true, fechaEfectiva: fechaCambio };
+  return { changed: true, fechaEfectiva: fechaCambio, asignacionActual };
 }
