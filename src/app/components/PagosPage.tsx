@@ -150,9 +150,7 @@ export function PagosPage() {
         nombreAlumno: string,
         nuevoMontoMensual?: number,
         esDescuento?: boolean,
-        descuentoPorcentaje?: number,
-        mesesCubiertos?: number,
-        aplicaSaldoAFavor?: boolean
+        descuentoPorcentaje?: number
     ) => {
         if (registrarAbonoEnCurso.current) return;
         registrarAbonoEnCurso.current = true;
@@ -167,9 +165,7 @@ export function PagosPage() {
                 grupoId,
                 nuevoMontoMensual: nuevoMontoMensual || null,
                 esDescuento: esDescuento || false,
-                descuentoPorcentaje: descuentoPorcentaje || 0,
-                mesesCubiertos: mesesCubiertos || 1,
-                aplicaSaldoAFavor: aplicaSaldoAFavor || false
+                descuentoPorcentaje: descuentoPorcentaje || 0
             });
             toast.success("Pago registrado correctamente");
             setIsModalOpen(false);
