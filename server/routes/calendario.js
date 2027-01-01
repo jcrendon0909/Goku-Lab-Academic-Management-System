@@ -8,6 +8,7 @@ import Curso from "../models/Curso.js";
 import { extraerFecha } from "../utils/parseFechas.js";
 import { parseFechaHoraMexico, parseFechaCalendario, fechaHoyCalendarioMexico, horaMexico, diaSemanaMexico, fechaCalendarioMexico } from "../utils/fechasCalendario.js";
 import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
+import { inscripcionCuentaParaCalendario } from "../utils/inscripcionCalendario.js";
 
 const router = express.Router();
 
@@ -255,9 +256,7 @@ router.get("/", async (req, res) => {
 
       const alumnosBase = inscripcionesRaw
         .filter((ins) => {
-          const estatus = String(ins.estatus || "").trim().toLowerCase();
-          if (["baja", "inactiva"].includes(estatus)) return false;
-          if (!["activa", "active", "finalizada"].includes(estatus)) return false;
+          if (!inscripcionCuentaParaCalendario(ins, fechaActual)) return false;
 
           const grupoInscripcion = normalizar(
             ins.GrupoId || ins.grupoId || ins.idGrupo || ins.IdGrupo
