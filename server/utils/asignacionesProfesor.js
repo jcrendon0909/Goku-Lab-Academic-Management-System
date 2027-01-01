@@ -7,6 +7,18 @@ export function obtenerAsignacionProfesorEnFecha(grupo, fecha) {
   if (Number.isNaN(objetivo.getTime())) return null;
   const historial = Array.isArray(grupo?.historialProfesores) ? grupo.historialProfesores : [];
   if (!historial.length) {
+    const inicioBase = grupo?.fechaCreacion || grupo?.createdAt;
+    if (inicioBase) {
+      const inicioRaw = new Date(inicioBase);
+      if (!Number.isNaN(inicioRaw.getTime())) {
+        const inicioGrupo = new Date(Date.UTC(
+          inicioRaw.getUTCFullYear(),
+          inicioRaw.getUTCMonth(),
+          inicioRaw.getUTCDate()
+        ));
+        if (objetivo < inicioGrupo) return null;
+      }
+    }
     return grupo?.idProfesor
       ? { idProfesor: String(grupo.idProfesor), nombreProfesor: String(grupo.nombreProfesor || "") }
       : null;
