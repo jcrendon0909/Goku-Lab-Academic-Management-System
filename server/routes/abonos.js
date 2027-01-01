@@ -229,6 +229,9 @@ router.post("/", async (req, res) => {
 
       const diaPago = pagoBase.diaPago || 1;
       const fechaInicio = parseFechaCalendario(pagoBase.fechaInicioPago);
+      if (meses > 1 && !fechaInicio) {
+        abortar("El cargo base no tiene una fecha de inicio válida para calcular el anticipo.", 400);
+      }
 
       // CASO $0: condonación explícita del 100% para un cargo mensual normal.
       if (montoTotal === 0) {
@@ -499,7 +502,6 @@ router.post("/", async (req, res) => {
           pagoMes.notas = `Cubierto por anticipo – mes ${i + 1} de ${meses}`;
         }
         await pagoMes.save({ session });
-        abonosCreados.push(pagoMes);
       }
 
       respuesta = {
