@@ -614,13 +614,13 @@ router.put("/:abonoId", async (req, res) => {
         return;
       }
 
-      if (cambios.montoAbono && (
+      if ((cambios.montoAbono || cambios.fechaAbono) && (
         !pago ||
         pago.activo === false ||
         ["Cancelado", "Inactivo"].includes(pago.estatus)
       )) {
         const error = new Error(
-          "No se puede modificar el monto de un abono asociado a un cargo inactivo o cancelado. Requiere conciliación administrativa."
+          "No se puede modificar el monto o la fecha de un abono asociado a un cargo inactivo o cancelado. Requiere conciliación administrativa."
         );
         error.status = 409;
         throw error;
