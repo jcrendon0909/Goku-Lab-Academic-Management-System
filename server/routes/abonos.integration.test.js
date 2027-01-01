@@ -9,6 +9,7 @@ import Pago from "../models/Pago.js";
 import Abono from "../models/Abono.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Counter from "../models/Counter.js";
+import cache from "../utils/cache.js";
 
 const mongoUri = process.env.MONGODB_TEST_URI;
 
@@ -178,6 +179,12 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     assert.equal(abonoAnulado.activo, false);
 
     // Un registro histórico de $0 conserva el estado del cargo, pero nunca es ingreso efectivo.
+    const urlRegistroCero = `http://127.0.0.1:${server.address().port}/pagos/lista-completa?mes=1&anio=2027&vista=registro`;
+    cache.flushAll();
+    const antesCeroResponse = await fetch(urlRegistroCero);
+    assert.equal(antesCeroResponse.status, 200);
+    const antesCero = await antesCeroResponse.json();
+    const totalAntesCero = antesCero.totales.totalRecolectado;
     const sinIngreso = await preparar("CERO");
     const cargoCero = await Pago.findOne({ pagoId: sinIngreso.pagoId });
     cargoCero.estatus = "Pagado";
@@ -195,13 +202,15 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
       notas: "Abono de $0 (mes sin pago)",
       esDescuento: false,
     });
-    const consultaCero = await fetch(`http://127.0.0.1:${server.address().port}/pagos/lista-completa?mes=1&anio=2027&vista=registro`);
+    cache.flushAll();
+    const consultaCero = await fetch(urlRegistroCero);
     assert.equal(consultaCero.status, 200);
     const registroCero = await consultaCero.json();
     const alumnoCero = registroCero.data.find(x => x.idAlumno === sinIngreso.idAlumno);
     assert.ok(alumnoCero);
     assert.equal(alumnoCero.periodosMensuales[0].tieneAbonosRegistrados, true);
-    assert.equal(registroCero.totales.totalRecolectado, 0);
+    assert.equal(registroCero.totales.totalRecolectado, totalAntesCero,
+      "el movimiento de $0 no debe aumentar el efectivo cobrado");
 
     // Trece mensualidades: verifica que el flujo crea cargos más allá del horizonte de 12 meses.
     const futuro = await preparar("FUT", "2028-01-15");
