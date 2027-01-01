@@ -206,7 +206,7 @@ export function PagosPage() {
     }
 
     return (
-        <div className="bg-gray-50 min-h-screen w-full pt-12">
+        <div className="bg-gray-50 min-h-full w-full pt-12">
             <header className="relative overflow-hidden border-b border-cyan-100 bg-[linear-gradient(120deg,#eefbff_0%,#d9f3ff_48%,#8fd6f3_100%)] px-6 py-5 shadow-sm">
                 <div className="absolute right-10 top-0 h-24 w-24 rounded-full border-[18px] border-white/40" />
                 <div className="relative mx-auto flex w-full max-w-none items-center justify-between gap-6 px-4 lg:px-10">
@@ -252,7 +252,7 @@ export function PagosPage() {
                             placeholder="Escribe el nombre..."
                             value={busquedaAlumno}
                             onChange={handleBusquedaChange}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 text-xs font-semibold focus:outline-none focus:border-cyan-400 transition-colors"
+                            className="gl-filter-control w-full bg-gray-50 text-xs font-semibold"
                         />
                         {busquedaAlumno && busquedaAlumno !== busquedaDebounced && (
                             <p className="text-[10px] text-gray-400 italic">Buscando...</p>
