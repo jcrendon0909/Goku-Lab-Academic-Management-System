@@ -6,6 +6,8 @@ import {
   Search, Calendar, Filter, ChevronDown, ChevronUp, User
 } from 'lucide-react';
 import { parsearFechaLocal, extraerFechaString, formatearFechaDisplay, fechaHoyMexico, fechaCalendarioDesdeInstant } from '../../utils/fechas';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 
 // ============================================================
 // TIPOS
@@ -94,6 +96,7 @@ export function PagosProfesoresPage() {
   const [filtroMes, setFiltroMes] = useState(getMesString());
   const [busqueda, setBusqueda] = useState('');
   const [filtroTipo, setFiltroTipo] = useState<'todos' | 'por_hora' | 'fijo_mensual'>('todos');
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'totalMonto', direction: 'desc' });
   
   // Estado para los acordeones (qué profesor está abierto)
   const [profesorExpandido, setProfesorExpandido] = useState<string | null>(null);
@@ -374,8 +377,8 @@ export function PagosProfesoresPage() {
       grupos[pago.idProfesor].pagos.push(pago);
     });
 
-    return Object.values(grupos).sort((a, b) => b.totalMonto - a.totalMonto);
-  }, [pagos, filtroMes, filtroTipo, busqueda]);
+    return sortRows(Object.values(grupos), sortState);
+  }, [pagos, filtroMes, filtroTipo, busqueda, sortState]);
 
   const totalPagos = pagosAgrupados.reduce((sum, grupo) => sum + grupo.totalMonto, 0);
 
@@ -492,10 +495,10 @@ export function PagosProfesoresPage() {
             <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500 font-bold">
               <tr>
                 <th className="px-4 py-3 w-12"></th>
-                <th className="px-4 py-3">Profesor</th>
-                <th className="px-4 py-3 text-center">Tipo</th>
-                <th className="px-4 py-3 text-center">N° Pagos</th>
-                <th className="px-4 py-3 text-right">Total a Pagar</th>
+                <SortableTableHead label="Profesor" sortKey="nombreProfesor" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3" />
+                <SortableTableHead label="Tipo" sortKey="tipoPago" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-center" align="center" />
+                <SortableTableHead label="N° Pagos" sortKey="pagos.length" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-center" align="center" />
+                <SortableTableHead label="Total a Pagar" sortKey="totalMonto" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-right" align="right" />
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
