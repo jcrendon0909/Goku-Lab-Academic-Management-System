@@ -1,0 +1,151 @@
+# Estado maestro — GōkuLab Academic Management System
+
+**Corte de auditoría:** 1 de enero de 2027  
+**Estado:** auditoría integral en curso; no autoriza por sí mismo un despliegue a producción.
+
+Este documento es la referencia operativa para continuar el trabajo sin depender del historial de conversación. Debe actualizarse al cerrar cada bloque de auditoría, corrección, prueba y despliegue.
+
+## 1. Objetivo y reglas de trabajo
+
+Completar una revisión transversal del sistema: integridad financiera, inscripciones, alumnos, grupos, profesores, asistencia, calendario, reagendaciones, seguridad, reportes, dependencias y experiencia administrativa.
+
+Reglas obligatorias:
+
+- No inventar datos ni decisiones de negocio.
+- Preservar cargos, abonos, descuentos, fechas y trazabilidad históricos.
+- No borrar ni migrar datos financieros sin conciliación y autorización específica.
+- No alterar el flujo validado de pagos múltiples de GōkuLab Experiences.
+- Diferenciar siempre código corregido, CI aprobado, preview desplegado, backend desplegado y funcionalidad validada en producción.
+- Consultar al propietario solo ante decisiones críticas de negocio, datos o riesgo irreversible.
+
+## 2. Arquitectura y producción verificada
+
+| Componente | Estado conocido |
+|---|---|
+| Repositorio | `jcrendon0909/Goku-Lab-Academic-Management-System` |
+| Rama principal | `main` |
+| Backend Render | `Goku-Lab-Academic-Management-System-backend` |
+| URL canónica del backend | `https://goku-lab-academic-management-system.onrender.com` |
+| Rama configurada actualmente en Render | `main` |
+| Auto-deploy de Render | Activo |
+| Último despliegue de backend verificado | Commit `edb99ed820631eb3bc39362b5394f18c652de0c7` |
+| Frontend Cloudflare Pages | Proyecto `goku-lab-academic-management-system` |
+| Dominio operativo conocido | `horarios.gokulab.mx` |
+| Base MongoDB | `gestion_academica` |
+
+Cadena de producción previamente verificada: `horarios.gokulab.mx` → Cloudflare Pages → backend Render canónico → MongoDB Atlas, base `gestion_academica`.
+
+**Advertencia de configuración:** en `main`, el archivo `public/config.json` todavía contiene como `apiUrl` el host incorrecto `goku-lab-academic-management-system-vqxv.onrender.com`. El frontend resuelve primero `/config.json` y después la variable de entorno, por lo que el valor de ese archivo puede prevalecer sobre `VITE_API_URL`. La rama de auditoría corrige el archivo y el fallback de `src/services/api.ts` al host canónico. No cambiar producción manualmente fuera del flujo de revisión y despliegue.
+
+## 3. Línea base funcional que debe preservarse
+
+La versión desplegada en backend en el commit `edb99ed820631eb3bc39362b5394f18c652de0c7` contiene las mejoras de GōkuLab Experiences y su libro separado de movimientos de pago.
+
+Reglas ya validadas por el propietario:
+
+- Experiences registra pagos múltiples como movimientos separados.
+- Los ingresos se reconocen por fecha efectiva de cobro.
+- Los movimientos pueden editarse o anularse conservando historial de auditoría.
+- El reporte mensual considera la fecha efectiva de los movimientos.
+- No sustituir ni simplificar este flujo con el sistema de pagos regulares.
+- El ZIP de auditoría aportado por el propietario contiene el sistema hasta las modificaciones del reporte de rentabilidad y Experiences; es la línea base de referencia para comparar, no una autorización para sobrescribir cambios posteriores.
+
+## 4. Auditoría integral — PR #5
+
+- PR: [#5 — Auditoría integral: integridad financiera, permisos y seguridad](https://github.com/jcrendon0909/Goku-Lab-Academic-Management-System/pull/5)
+- Rama: `audit/correcciones-integridad-inscripciones-2026-12-31`
+- Base: `main`
+- Último commit registrado al crear este corte: `0806381a5f1752cc5244f56a4c43cef7493e604d`
+- Estado: abierta, en borrador; no fusionada.
+- CI del commit anterior: aprobado (run `53132039572`).
+- Preview Cloudflare: despliegue exitoso confirmado para el commit `804278a`; los cambios posteriores registrados en este corte son principalmente de backend.
+- Backend Render: no se ha desplegado la rama de auditoría.
+- MongoDB: no se modificaron documentos durante esta auditoría.
+
+### Alcance incorporado en la rama
+
+- Edición individual y masiva de inscripciones con validación y trazabilidad.
+- Altas, cambios de grupo y bajas que preservan el historial financiero.
+- Reconciliación idempotente de cargos con horizonte rodante de 12 meses.
+- Preservación de cargos con abonos, descuentos y marcadores históricos.
+- Edición y anulación de abonos con historial.
+- Historial de asignaciones de profesor por fecha efectiva.
+- Restricciones de acceso de profesores a grupos, alumnos, calendario y asistencia.
+- Bajas lógicas de alumnos, grupos, cursos y profesores.
+- Migración de contraseñas antiguas a bcrypt al primer inicio de sesión.
+- Tokens de restablecimiento almacenados como hash.
+- Cancelación auditada de reagendaciones.
+- Exportación CSV con protección contra fórmulas.
+- Endurecimiento de consultas de búsqueda y dependencias.
+- Protección del flujo de pagos múltiples de Experiences.
+
+### Correcciones adicionales incorporadas durante esta continuación
+
+1. Recordatorios de WhatsApp: incluir cargos parciales, calcular el saldo real después de abonos activos y descuentos, y no notificar saldos ya cubiertos.
+2. Historial de asistencia: filtrar los registros que recibe un profesor por la sesión y la asignación efectiva de esa fecha, no por su relación actual con el alumno.
+3. Registro de asistencia: cuando existe una sesión, el snapshot histórico de esa sesión prevalece sobre la asignación actual del grupo.
+4. Finalización de inscripción: guardar la finalización, cancelar cargos futuros sin abonos y reconciliar cargos dentro de una misma transacción.
+5. Registro de abonos y anticipos: agrupar en una transacción la creación del movimiento, actualización del cargo, aplicación de tarifa futura y generación de meses cubiertos.
+
+Estas correcciones requieren pruebas funcionales de negocio además de CI; no se consideran validadas solo por compilar.
+
+## 5. Hallazgos de datos del snapshot de auditoría
+
+El snapshot exportado el 31 de diciembre de 2026 contenía:
+
+| Colección | Documentos |
+|---|---:|
+| `inscripciones` | 138 |
+| `pago` (colección activa usada por la aplicación) | 1,857 |
+| `abonos` | 560 |
+| `pagos` (colección heredada, plural) | 35 |
+
+Hallazgos detectados en ese snapshot:
+
+- No se encontraron pares duplicados `idAlumno + grupoId` en las 138 inscripciones.
+- El índice único compuesto propuesto no colisionaba con ese snapshot.
+- La colección heredada `pagos` contenía 35 documentos: 24 IDs coincidían con registros de `pago`, 11 no aparecían en la colección activa y 20 de los coincidentes tenían diferencias de monto o estatus.
+- Se detectaron 12 abonos activos vinculados a cargos inactivos o cancelados.
+- El sincronizador habría generado 164 cargos faltantes para 2027 según ese snapshot.
+- También existen marcadores históricos de $0 y descuentos antiguos que deben preservarse.
+
+**Importante:** estos son resultados de un snapshot anterior, no una lectura actual de Atlas. No migrar, eliminar ni corregir automáticamente esos registros. Requieren backup reciente y conciliación.
+
+## 6. Bloqueos antes de producción
+
+1. Obtener y verificar un backup reciente de MongoDB Atlas.
+2. Completar revisión del diff de PR #5 y ampliar pruebas funcionales financieras y de permisos.
+3. Validar el endpoint y la configuración corregida mediante el preview y el servicio correcto.
+4. Ejecutar smoke tests con datos de prueba o entorno aislado; no probar escrituras de la rama contra datos reales de producción.
+5. Definir un procedimiento de rollback para frontend y backend.
+6. Conciliar los 12 abonos activos asociados a cargos inactivos/cancelados y la colección heredada `pagos` frente a `pago`, sin alterar registros hasta contar con evidencia.
+7. Definir el criterio de atribución de ingresos de un grupo cuando cambia de profesor: por mes de clase, fecha de cobro o sesiones impartidas. Es una decisión de negocio pendiente.
+
+## 7. Siguiente secuencia de trabajo
+
+1. Terminar la auditoría estática de todos los módulos y revisar los cambios de PR #5.
+2. Incorporar pruebas de regresión para integridad financiera, permisos históricos y transacciones.
+3. Verificar el preview de Cloudflare y el comportamiento del frontend con la URL canónica.
+4. Obtener backup reciente y confirmar restaurabilidad.
+5. Fusionar a `main` solo cuando las validaciones y el backup estén completos.
+6. Dejar que Render despliegue desde `main` y verificar commit, estado y logs.
+7. Ejecutar smoke tests funcionales y documentar los resultados reales de producción.
+
+## 8. Registro de despliegues y validaciones
+
+Añadir una entrada por cada entrega con:
+
+- fecha y hora;
+- commit y rama;
+- PR y resultado de revisión;
+- pruebas ejecutadas y resultado;
+- URL/ID del preview;
+- servicio y commit desplegado;
+- smoke tests realizados;
+- cambios en datos (si los hubo);
+- backup y rollback asociados;
+- validación explícita del propietario cuando aplique.
+
+---
+
+**Este documento es un corte de continuidad, no un cierre de auditoría.** Mantenerlo actualizado en cada bloque para que una nueva conversación pueda continuar sin pedir al propietario que reconstruya el trabajo anterior.
