@@ -72,7 +72,7 @@ import { initWhatsApp, sendWhatsAppMessage, isWhatsAppReady } from "./utils/what
 import Pago from "./models/Pago.js";
 import Abono from "./models/Abono.js";
 import Alumno from "./models/Alumno.js";
-import { parseFechaCalendario, rangoDiaCalendario, fechaHoyCalendarioMexico } from "./utils/fechasCalendario.js";
+import { fechaHoyCalendarioMexico } from "./utils/fechasCalendario.js";
 console.log("  ✅ WhatsApp y Cron importados");
 
 // ============================================================
