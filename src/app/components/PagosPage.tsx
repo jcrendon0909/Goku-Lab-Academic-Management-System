@@ -193,6 +193,7 @@ export function PagosPage() {
             await cargarDatos();
         } catch (error: any) {
             toast.error(error.message || 'Error al editar abono');
+            throw error;
         }
     };
 
