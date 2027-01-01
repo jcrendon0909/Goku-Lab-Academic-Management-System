@@ -56,10 +56,11 @@ async function resolveApiUrl(): Promise<string> {
       (instancia) => instancia.url.replace(/\/+$/, "") === stored.replace(/\/+$/, "")
     );
     // Evita seguir usando endpoints obsoletos guardados en el navegador.
-    if (urlPermitida || instanciasPermitidas.length === 0) {
+    if (urlPermitida) {
       cachedApiUrl = stored;
       return stored;
     }
+    // Si no se pudo cargar la configuración, no confiar en un override antiguo.
     localStorage.removeItem(API_URL_STORAGE_KEY);
   }
 
