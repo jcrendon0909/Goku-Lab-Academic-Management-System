@@ -20,7 +20,7 @@ export function inscripcionCuentaParaCalendario(
     return Boolean(fechaFin && fechaFin >= hoy);
   }
 
-  if (estatus !== "activa") return false;
+  if (estatus !== "activa" && estatus !== "active") return false;
 
   const fechaInicio = inscripcion?.fechaInscripcion
     ? parseFechaCalendario(inscripcion.fechaInscripcion)
