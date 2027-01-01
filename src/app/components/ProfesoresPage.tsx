@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useSyncDataReload } from '../../utils/dataSync';
 import BackgroundVideo from './BackgroundVideo';
 import { sortRows } from '../utils/tableSorting';
+import { SortableTableHead } from './ui/SortableTableHead';
 
 interface Profesor {
   idProfesor: string;
@@ -345,44 +346,14 @@ export function ProfesoresPage() {
               <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#8B5CF6] to-[#7C3AED] text-white">
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('idProfesor')}>
-                        ID <span className="opacity-70">{getSortIcon('idProfesor')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap min-w-[130px]">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('nombre')}>
-                        Nombre <span className="opacity-70">{getSortIcon('nombre')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('telefono')}>
-                        Teléfono <span className="opacity-70">{getSortIcon('telefono')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('tipoPago')}>
-                        Tipo pago <span className="opacity-70">{getSortIcon('tipoPago')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('salarioMensual')}>
-                        Salario <span className="opacity-70">{getSortIcon('salarioMensual')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('usuario')}>
-                        Usuario <span className="opacity-70">{getSortIcon('usuario')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('estatus')}>
-                        Estatus <span className="opacity-70">{getSortIcon('estatus')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">
-                      Acciones
-                    </th>
+                    <SortableTableHead label="ID" sortKey="idProfesor" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Nombre" sortKey="nombre" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider min-w-[130px]" />
+                    <SortableTableHead label="Teléfono" sortKey="telefono" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Tipo pago" sortKey="tipoPago" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Salario" sortKey="salarioMensual" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Usuario" sortKey="usuario" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Estatus" sortKey="estatus" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white/50 divide-y divide-gray-200">
