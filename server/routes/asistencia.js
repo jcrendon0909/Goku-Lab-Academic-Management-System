@@ -713,7 +713,7 @@ router.get('/sesion/:id', async (req, res) => {
 
     const asistMap = {};
     asistencias.forEach((a) => {
-      asistMap[a.idAlumno] = a;
+      asistMap[`${a.idAlumno}::${a.tipoRegistro || 'regular'}`] = a;
     });
 
     // Alumnos regulares + alumnos en reagendación hacia esta sesión
@@ -727,8 +727,8 @@ router.get('/sesion/:id', async (req, res) => {
       nombreAlumno: ins.nombreAlumno,
       modalidad: ins.modalidad,
       tipoRegistro: 'regular',
-      estado: asistMap[ins.idAlumno]?.estado || 'ausente',
-      comentario: asistMap[ins.idAlumno]?.comentario || '',
+      estado: asistMap[`${ins.idAlumno}::regular`]?.estado || 'ausente',
+      comentario: asistMap[`${ins.idAlumno}::regular`]?.comentario || '',
     }));
 
     for (const reag of reagendacionesHacia) {
@@ -738,8 +738,8 @@ router.get('/sesion/:id', async (req, res) => {
         modalidad: reag.modalidad || 'Presencial',
         tipoRegistro: 'reagendacion',
         idReagendacion: reag.ReagendacionId,
-        estado: asistMap[reag.idAlumno]?.estado || 'pendiente',
-        comentario: asistMap[reag.idAlumno]?.comentario || '',
+        estado: asistMap[`${reag.idAlumno}::reagendacion`]?.estado || 'pendiente',
+        comentario: asistMap[`${reag.idAlumno}::reagendacion`]?.comentario || '',
       });
     }
 
@@ -796,6 +796,7 @@ router.put('/sesion/:id/lista', requireRole("admin", "profesor"), async (req, re
           filter: {
             idAlumno: a.idAlumno,
             idSesion: sesion._id,
+            tipoRegistro: a.tipoRegistro || 'regular',
           },
           update: {
             $set: {
