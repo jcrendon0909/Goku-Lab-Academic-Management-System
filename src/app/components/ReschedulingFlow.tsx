@@ -258,7 +258,7 @@ export function ReschedulingFlow() {
             <select
               value={alumnoSeleccionado}
               onChange={handleAlumnoChange}
-              className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
+              className="gl-filter-control gl-filter-control--dark w-full px-3 text-sm"
             >
               <option value="">Seleccionar...</option>
               {alumnos.map(a => (
@@ -273,7 +273,7 @@ export function ReschedulingFlow() {
             <select
               value={grupoSeleccionado}
               onChange={(e) => setGrupoSeleccionado(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
+              className="gl-filter-control gl-filter-control--dark w-full px-3 text-sm"
             >
               <option value="">Seleccionar...</option>
               {gruposFiltrados.length === 0 && alumnoSeleccionado && (
@@ -307,7 +307,7 @@ export function ReschedulingFlow() {
               placeholder="Buscar por alumno, curso o ID..."
               value={filtro}
               onChange={(e) => setFiltro(e.target.value)}
-              className="w-full bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl pl-10 pr-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
+              className="gl-filter-control gl-filter-control--dark w-full pl-10 pr-4"
             />
           </div>
         </div>
