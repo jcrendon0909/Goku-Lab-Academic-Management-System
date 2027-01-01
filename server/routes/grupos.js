@@ -7,6 +7,7 @@ import Reagendacion from "../models/Reagendacion.js";
 import Profesor from "../models/Profesor.js";
 import Curso from "../models/Curso.js";
 import { generarId } from "../utils/generarId.js";
+import { registrarCambioProfesorGrupo } from "../utils/asignacionesProfesor.js";
 import { parseFechaFlexible } from "../utils/parseFechas.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import {
@@ -202,38 +203,52 @@ router.patch("/:grupoId/profesor", requireRole("admin"), async (req, res) => {
   try {
     const { grupoId } = req.params;
     const idProfesor = String(req.body?.idProfesor || "").trim();
+    const fechaEfectiva = parseFechaCalendario(
+      req.body?.fechaEfectiva || fechaHoyCalendarioMexico()
+    );
+    if (!fechaEfectiva) {
+      return res.status(400).json({ error: "La fecha efectiva de asignación es inválida." });
+    }
 
-    let datosProfesor = { idProfesor: "", nombreProfesor: "" };
-
+    let nombreProfesor = "";
     if (idProfesor) {
       const profesor = await Profesor.findOne({ idProfesor });
       if (!profesor) {
         return res.status(404).json({ error: "Maestro no encontrado" });
       }
-      datosProfesor = {
-        idProfesor: profesor.idProfesor,
-        nombreProfesor: profesor.nombre,
-      };
+      if (String(profesor.estatus || "Activo").toLowerCase() !== "activo") {
+        return res.status(409).json({ error: "No se puede asignar un profesor inactivo." });
+      }
+      nombreProfesor = profesor.nombre;
     }
 
-    const grupo = await Grupo.findOneAndUpdate(
-      {
-        $or: [{ IdGrupo: grupoId }, { idGrupo: grupoId }, { GrupoId: grupoId }],
-      },
-      { $set: datosProfesor },
-      { new: true }
-    ).lean();
-
+    const grupo = await Grupo.findOne({
+      $or: [{ IdGrupo: grupoId }, { idGrupo: grupoId }, { GrupoId: grupoId }],
+    });
     if (!grupo) {
       return res.status(404).json({ error: "No se encontró el grupo" });
     }
 
-    res.status(200).json({ ok: true, grupo });
+    const resultado = registrarCambioProfesorGrupo(grupo, {
+      idProfesor,
+      nombreProfesor,
+      fechaEfectiva,
+      usuario: req.user?.usuario || "admin",
+    });
+    await grupo.save();
+
+    res.status(200).json({
+      ok: true,
+      mensaje: resultado.changed
+        ? "Profesor reasignado. La asignación anterior quedó cerrada y su historial se conservó."
+        : "El profesor del grupo ya estaba asignado.",
+      fechaEfectiva: fechaEfectiva.toISOString(),
+      grupo,
+    });
   } catch (error) {
     console.error("ERROR PATCH PROFESOR GRUPO:", error);
-    res.status(500).json({
-      error: "Error al reasignar el profesor del grupo",
-      detalle: error.message,
+    res.status(400).json({
+      error: error.message || "Error al reasignar el profesor del grupo",
     });
   }
 });
@@ -438,13 +453,17 @@ router.patch("/:grupoId", requireRole("admin"), async (req, res) => {
       updateData.nombreCurso = nombreCurso;
     }
 
+    let profesorDestino = null;
     if (idProfesor !== undefined) {
-      const profesor = await Profesor.findOne({ idProfesor });
-      if (!profesor) {
-        return res.status(404).json({ error: "Profesor no encontrado" });
+      if (String(idProfesor || "").trim()) {
+        profesorDestino = await Profesor.findOne({ idProfesor: String(idProfesor).trim() });
+        if (!profesorDestino) {
+          return res.status(404).json({ error: "Profesor no encontrado" });
+        }
+        if (String(profesorDestino.estatus || "Activo").toLowerCase() !== "activo") {
+          return res.status(409).json({ error: "No se puede asignar un profesor inactivo." });
+        }
       }
-      updateData.idProfesor = idProfesor;
-      updateData.nombreProfesor = profesor.nombre;
     } else if (nombreProfesor !== undefined) {
       updateData.nombreProfesor = nombreProfesor;
     }
@@ -460,16 +479,28 @@ router.patch("/:grupoId", requireRole("admin"), async (req, res) => {
       return res.status(400).json({ error: "No se enviaron campos para actualizar" });
     }
 
-    // Actualizar
-    const grupoActualizado = await Grupo.findOneAndUpdate(
-      { _id: grupo._id },
-      { $set: updateData },
-      { new: true }
-    );
+    // Cambios de profesor con vigencia: no sobrescribir la asignación histórica.
+    if (idProfesor !== undefined) {
+      const fechaEfectiva = parseFechaCalendario(
+        req.body?.fechaEfectiva || fechaHoyCalendarioMexico()
+      );
+      if (!fechaEfectiva) {
+        return res.status(400).json({ error: "La fecha efectiva de asignación es inválida." });
+      }
+      registrarCambioProfesorGrupo(grupo, {
+        idProfesor: profesorDestino?.idProfesor || "",
+        nombreProfesor: profesorDestino?.nombre || "",
+        fechaEfectiva,
+        usuario: req.user?.usuario || "admin",
+      });
+    }
+
+    Object.assign(grupo, updateData);
+    const grupoActualizado = await grupo.save();
 
     res.status(200).json({
       ok: true,
-      mensaje: "Grupo actualizado correctamente",
+      mensaje: "Grupo actualizado correctamente; los cambios de profesor conservan su vigencia histórica.",
       grupo: grupoActualizado,
     });
   } catch (error) {
