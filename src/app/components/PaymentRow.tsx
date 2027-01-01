@@ -24,6 +24,7 @@ interface PaymentRowProps {
     onChangePaymentDate: () => void;
     onPrintReceipt?: (mes: any) => void;
     onEditarAbono?: (abono: any) => void;
+    onAnularAbono?: (abono: any) => void;
 }
 
 export function PaymentRow({ 
@@ -32,7 +33,8 @@ export function PaymentRow({
     onRegisterPayment, 
     onChangePaymentDate, 
     onPrintReceipt,
-    onEditarAbono
+    onEditarAbono,
+    onAnularAbono
 }: PaymentRowProps) {
     const isPaid = payment.status === "Pagado" || vista === 'registro';
     const esProgramado = payment.status === "Programado" || payment.cobroProgramado;
@@ -185,14 +187,24 @@ export function PaymentRow({
                                                 <div className="font-bold text-gray-900 capitalize text-sm">{mes.nombreMes}</div>
                                                 <div className="flex items-center gap-1">
                                                     {mes.abonosAplicados?.map((abono: any) => (
-                                                        <button
-                                                            key={abono.abonoId}
-                                                            onClick={() => handleEditarAbono(abono)}
-                                                            className="text-purple-600 hover:text-purple-800 transition-colors p-1"
-                                                            title={`Editar movimiento ${abono.abonoId}: recibido ${formatearMonto(abono.montoAbono)}; aplicado aquí ${formatearMonto(abono.montoAplicadoPeriodo)}`}
-                                                        >
-                                                            ✏️
-                                                        </button>
+                                                        <React.Fragment key={abono.abonoId}>
+                                                            <button
+                                                                onClick={() => handleEditarAbono(abono)}
+                                                                className="text-purple-600 hover:text-purple-800 transition-colors p-1"
+                                                                title={`Editar movimiento ${abono.abonoId}: recibido ${formatearMonto(abono.montoAbono)}; aplicado aquí ${formatearMonto(abono.montoAplicadoPeriodo)}`}
+                                                            >
+                                                                ✏️
+                                                            </button>
+                                                            {onAnularAbono && (
+                                                                <button
+                                                                    onClick={() => onAnularAbono(abono)}
+                                                                    className="text-red-500 hover:text-red-700 transition-colors p-1"
+                                                                    title={`Anular movimiento ${abono.abonoId}; se recalcularán todos los periodos que cubre`}
+                                                                >
+                                                                    ✕
+                                                                </button>
+                                                            )}
+                                                        </React.Fragment>
                                                     ))}
                                                     {mes.pagado > 0 && onPrintReceipt && (
                                                         <button
