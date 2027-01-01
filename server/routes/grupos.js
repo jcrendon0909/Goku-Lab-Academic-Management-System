@@ -7,7 +7,7 @@ import Reagendacion from "../models/Reagendacion.js";
 import Profesor from "../models/Profesor.js";
 import Curso from "../models/Curso.js";
 import { generarId } from "../utils/generarId.js";
-import { registrarCambioProfesorGrupo } from "../utils/asignacionesProfesor.js";
+import { registrarCambioProfesorGrupo, obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 import { parseFechaFlexible } from "../utils/parseFechas.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import {
@@ -64,8 +64,15 @@ router.get("/", async (req, res) => {
     if (!esAdmin && !filtro.idProfesor) {
       return res.status(403).json({ error: "La cuenta de profesor no tiene un profesor vinculado." });
     }
-    const grupos = await Grupo.find(filtro).lean();
-    res.json(grupos);
+    const grupos = await Grupo.find(esAdmin ? {} : { Estatus: "Activo" }).lean();
+    const fechaActual = parseFechaCalendario(fechaHoyCalendarioMexico());
+    const visibles = esAdmin ? grupos : grupos.filter((grupo) =>
+      obtenerAsignacionProfesorEnFecha(grupo, fechaActual)?.idProfesor === filtro.idProfesor
+    );
+    res.json(visibles.map((grupo) => {
+      const asignacion = obtenerAsignacionProfesorEnFecha(grupo, fechaActual);
+      return asignacion ? { ...grupo, idProfesor: asignacion.idProfesor, nombreProfesor: asignacion.nombreProfesor } : grupo;
+    }));
   } catch (error) {
     console.error("ERROR GET GRUPOS:", error);
     res.status(500).json({ error: "Error al obtener grupos" });
@@ -82,7 +89,14 @@ router.get("/con-ocupacion", async (req, res) => {
     if (!esAdmin && !filtro.idProfesor) {
       return res.status(403).json({ error: "La cuenta de profesor no tiene un profesor vinculado." });
     }
-    const grupos = await Grupo.find(filtro).lean();
+    const gruposConsultados = await Grupo.find(esAdmin ? { Estatus: "Activo" } : { Estatus: "Activo" }).lean();
+    const fechaActual = parseFechaCalendario(fechaHoyCalendarioMexico());
+    const grupos = gruposConsultados
+      .map((grupo) => {
+        const asignacion = obtenerAsignacionProfesorEnFecha(grupo, fechaActual);
+        return asignacion ? { ...grupo, idProfesor: asignacion.idProfesor, nombreProfesor: asignacion.nombreProfesor } : grupo;
+      })
+      .filter((grupo) => esAdmin || String(grupo.idProfesor || "") === filtro.idProfesor);
     const ids = grupos.map(g => g.IdGrupo);
     const inscripciones = await Inscripcion.aggregate([
       { $match: { grupoId: { $in: ids }, estatus: "Activa" } },
@@ -233,6 +247,7 @@ router.patch("/:grupoId/profesor", requireRole("admin"), async (req, res) => {
       idProfesor,
       nombreProfesor,
       fechaEfectiva,
+      fechaActual: parseFechaCalendario(fechaHoyCalendarioMexico()),
       usuario: req.user?.usuario || "admin",
     });
     await grupo.save();
@@ -491,6 +506,7 @@ router.patch("/:grupoId", requireRole("admin"), async (req, res) => {
         idProfesor: profesorDestino?.idProfesor || "",
         nombreProfesor: profesorDestino?.nombre || "",
         fechaEfectiva,
+        fechaActual: parseFechaCalendario(fechaHoyCalendarioMexico()),
         usuario: req.user?.usuario || "admin",
       });
     }
