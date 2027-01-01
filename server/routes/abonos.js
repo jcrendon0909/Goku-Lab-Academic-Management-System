@@ -163,7 +163,7 @@ async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
       ? Math.max(Number(periodo.descuentoAplicado) || 0, Number(abono.descuentoPorcentaje) || 0)
       : Number(periodo.descuentoAplicado) || 0;
     const exigible = Math.round((Number(periodo.montoPago) || 0) * (1 - descuento / 100) * 100);
-    if (periodo.estatus === "Pagado" && aplicadoOtros === 0) continue;
+    if (periodo.estatus === "Pagado" && aplicadoOtros === 0 && !idsAnteriores.includes(String(periodo.pagoId))) continue;
     const pendiente = Math.max(0, exigible - aplicadoOtros);
     const monto = Math.min(restante, pendiente);
     if (monto > 0) {
