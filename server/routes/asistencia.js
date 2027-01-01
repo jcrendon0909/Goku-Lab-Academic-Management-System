@@ -99,20 +99,54 @@ async function puedeAccederSesion(req, sesion) {
   return puedeAccederGrupo(req, sesion.idGrupo, sesion.fecha);
 }
 
-async function puedeAccederAlumno(req, idAlumno) {
+async function filtrarAsistenciasAccesibles(req, asistencias) {
+  if (String(req.user?.rol || "").toLowerCase() === "admin") return asistencias;
+
+  const permitidas = [];
+  for (const asistencia of asistencias) {
+    const sesion =
+      asistencia.idSesion && typeof asistencia.idSesion === "object"
+        ? asistencia.idSesion
+        : null;
+    const fecha = asistencia.fecha instanceof Date
+      ? asistencia.fecha.toISOString().slice(0, 10)
+      : String(asistencia.fecha || "").slice(0, 10);
+    const acceso = sesion
+      ? await puedeAccederSesion(req, sesion)
+      : await puedeAccederGrupo(req, asistencia.idGrupo, fecha);
+    if (acceso) permitidas.push(asistencia);
+  }
+  return permitidas;
+}
+
+async function puedeAccederReagendacion(req, reagendacion) {
   if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
   const idProfesor = String(req.user?.idProfesor || "");
   if (!idProfesor) return false;
-  const grupos = await Grupo.find({ Estatus: "Activo" }).select("IdGrupo idProfesor nombreProfesor fechaCreacion createdAt historialProfesores").lean();
-  const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
-  const idsGrupo = grupos.filter((grupo) => obtenerAsignacionProfesorEnFecha(grupo, hoy)?.idProfesor === idProfesor)
-    .map((grupo) => grupo.IdGrupo);
-  if (!idsGrupo.length) return false;
-  return Boolean(await Inscripcion.exists({
-    idAlumno,
-    grupoId: { $in: idsGrupo },
-    estatus: { $in: ["Activa", "Finalizada"] },
-  }));
+
+  if (String(reagendacion.idProfesorOriginal || "") === idProfesor ||
+      String(reagendacion.idProfesorNuevo || "") === idProfesor) {
+    return true;
+  }
+
+  const accesoOrigen = reagendacion.idGrupoOrigen && reagendacion.fechaHoraOriginal
+    ? await puedeAccederGrupo(
+        req,
+        reagendacion.idGrupoOrigen,
+        fechaCalendarioMexico(reagendacion.fechaHoraOriginal)
+      )
+    : false;
+  if (accesoOrigen) return true;
+
+  return Boolean(
+    reagendacion.idGrupoNuevo &&
+    reagendacion.fechaHoraNueva &&
+    await puedeAccederGrupo(
+      req,
+      reagendacion.idGrupoNuevo,
+      fechaCalendarioMexico(reagendacion.fechaHoraNueva)
+    )
+  );
 }
 
 async function alumnosVigentesEnGrupo(idGrupo, fecha) {
@@ -482,9 +516,6 @@ router.get('/alumno/:idAlumno', async (req, res) => {
   try {
     const { idAlumno } = req.params;
     const { desde, hasta, tipoRegistro } = req.query;
-    if (!(await puedeAccederAlumno(req, idAlumno))) {
-      return res.status(403).json({ error: "No tienes permisos para consultar la asistencia de este alumno." });
-    }
 
     const filtro = { idAlumno };
     if (desde || hasta) {
@@ -494,10 +525,11 @@ router.get('/alumno/:idAlumno', async (req, res) => {
     }
     if (tipoRegistro) filtro.tipoRegistro = tipoRegistro;
 
-    const asistencias = await Asistencia.find(filtro)
+    const registros = await Asistencia.find(filtro)
       .sort({ fecha: -1 })
-      .populate('idSesion', 'estado idProfesorReal nombreProfesorReal')
+      .populate('idSesion', 'estado idProfesorTitular idProfesorReal idGrupo fecha nombreProfesorReal')
       .lean();
+    const asistencias = await filtrarAsistenciasAccesibles(req, registros);
 
     res.json(asistencias);
   } catch (error) {
@@ -820,9 +852,6 @@ router.get('/reportes/alumno/:idAlumno', async (req, res) => {
   try {
     const { idAlumno } = req.params;
     const { desde, hasta } = req.query;
-    if (!(await puedeAccederAlumno(req, idAlumno))) {
-      return res.status(403).json({ error: "No tienes permisos para consultar la asistencia de este alumno." });
-    }
 
     const filtro = { idAlumno };
     if (desde || hasta) {
@@ -831,15 +860,23 @@ router.get('/reportes/alumno/:idAlumno', async (req, res) => {
       if (hasta) filtro.fecha.$lte = rangoDiaUTC(hasta).fin;
     }
 
-    const asistencias = await Asistencia.find(filtro)
+    const registros = await Asistencia.find(filtro)
       .sort({ fecha: -1 })
-      .populate('idSesion', 'estado idProfesorReal nombreProfesorReal esSustitucion')
+      .populate('idSesion', 'estado idProfesorTitular idProfesorReal idGrupo fecha nombreProfesorReal esSustitucion')
       .lean();
+    const asistencias = await filtrarAsistenciasAccesibles(req, registros);
 
-    // Traer reagendaciones del alumno para enriquecer
-    const reagendaciones = await Reagendacion.find({ idAlumno })
+    // Traer solo reagendaciones del alumno vinculadas al profesor que consulta.
+    const reagendacionesCandidatas = await Reagendacion.find({ idAlumno })
       .sort({ fechaHoraOriginal: -1 })
       .lean();
+    const reagendaciones = String(req.user?.rol || "").toLowerCase() === "admin"
+      ? reagendacionesCandidatas
+      : (await Promise.all(
+          reagendacionesCandidatas.map(async (reag) =>
+            (await puedeAccederReagendacion(req, reag)) ? reag : null
+          )
+        )).filter(Boolean);
 
     const reagPorFecha = {};
     reagendaciones.forEach((r) => {
