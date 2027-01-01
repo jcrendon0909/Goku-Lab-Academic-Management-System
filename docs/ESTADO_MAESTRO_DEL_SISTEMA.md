@@ -55,10 +55,10 @@ Reglas ya validadas por el propietario:
 - PR: [#5 — Auditoría integral: integridad financiera, permisos y seguridad](https://github.com/jcrendon0909/Goku-Lab-Academic-Management-System/pull/5)
 - Rama: `audit/correcciones-integridad-inscripciones-2026-12-31`
 - Base: `main`
-- Último commit registrado al crear este corte: `0806381a5f1752cc5244f56a4c43cef7493e604d`
+- Último commit registrado al crear este corte: `dfa615c69feeda92887b45507d88b44f5b7cda46`
 - Estado: abierta, en borrador; no fusionada.
-- CI del commit anterior: aprobado (run `53132039572`).
-- Preview Cloudflare: despliegue exitoso confirmado para el commit `804278a`; los cambios posteriores registrados en este corte son principalmente de backend.
+- CI del commit `0806381` aprobado (run `53132039572`); CI del head actual `dfa615c` en ejecución (run `53132275925`).
+- Preview Cloudflare: despliegue exitoso confirmado para el commit `804278a`; el build del commit `52b0155` está en curso. Los cambios posteriores registrados en este corte son principalmente de backend.
 - Backend Render: no se ha desplegado la rama de auditoría.
 - MongoDB: no se modificaron documentos durante esta auditoría.
 
@@ -86,6 +86,8 @@ Reglas ya validadas por el propietario:
 3. Registro de asistencia: cuando existe una sesión, el snapshot histórico de esa sesión prevalece sobre la asignación actual del grupo.
 4. Finalización de inscripción: guardar la finalización, cancelar cargos futuros sin abonos y reconciliar cargos dentro de una misma transacción.
 5. Registro de abonos y anticipos: agrupar en una transacción la creación del movimiento, actualización del cargo, aplicación de tarifa futura y generación de meses cubiertos.
+6. Creación de reagendaciones: guardar el movimiento y las asistencias de origen/destino en una transacción.
+7. Cancelación masiva de reagendaciones: cancelar todo el lote en una transacción para evitar resultados parciales; generar IDs mediante el contador atómico compartido.
 
 Estas correcciones requieren pruebas funcionales de negocio además de CI; no se consideran validadas solo por compilar.
 
