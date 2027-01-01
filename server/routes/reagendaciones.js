@@ -26,93 +26,82 @@ function puedeGestionarReagendacion(req, reagendacion) {
   ].map(String).includes(idProfesor);
 }
 
-async function cancelarReagendacion(reagendacion, req) {
-  const session = await mongoose.startSession();
-  let resultado;
-
-  try {
-    await session.withTransaction(async () => {
-      const documento = await Reagendacion.findById(reagendacion._id).session(session);
-      if (!documento || documento.estatus !== "reagendado") {
-        throw new Error("La reagendación ya está cancelada o no existe.");
-      }
-
-      const fechaCancelacion = new Date();
-      const idReagendacion = documento.ReagendacionId;
-      const motivo = String(req.body?.motivo || "Cancelada desde calendario").trim();
-
-      documento.estatus = "cancelado";
-      documento.fechaCancelacion = fechaCancelacion;
-      documento.usuarioCancelacion = req.user?.usuario || "admin";
-      documento.motivoCancelacion = motivo;
-      await documento.save({ session });
-
-      if (documento.fechaHoraOriginal) {
-        const fechaOriginalDia = parseFechaCalendario(
-          fechaCalendarioMexico(documento.fechaHoraOriginal)
-        );
-        const rangoOriginal = rangoDiaCalendario(fechaOriginalDia);
-        const asistenciaOriginal = await Asistencia.findOne({
-          idReagendacion,
-          idAlumno: documento.idAlumno,
-          idGrupo: documento.idGrupoOrigen,
-          fecha: { $gte: rangoOriginal.inicio, $lt: rangoOriginal.fin },
-        }).session(session);
-
-        if (asistenciaOriginal) {
-          if (documento.asistenciaOriginalExistia) {
-            asistenciaOriginal.estado = documento.estadoOriginalAsistencia || "ausente";
-            asistenciaOriginal.comentario = documento.comentarioOriginalAsistencia || "";
-            asistenciaOriginal.horaInicio = documento.horaInicioOriginal || "";
-            asistenciaOriginal.horaFin = documento.horaFinOriginal || "";
-            asistenciaOriginal.registradoPor = documento.registradoPorOriginal || "";
-            asistenciaOriginal.idReagendacion = "";
-          } else {
-            asistenciaOriginal.estado = "cancelado";
-            asistenciaOriginal.comentario = motivo;
-          }
-          await asistenciaOriginal.save({ session });
-        }
-      }
-
-      if (documento.fechaHoraNueva) {
-        const fechaDestinoDia = parseFechaCalendario(
-          fechaCalendarioMexico(documento.fechaHoraNueva)
-        );
-        const rangoDestino = rangoDiaCalendario(fechaDestinoDia);
-        const idGrupoDestino = documento.idGrupoNuevo || documento.idGrupoOrigen;
-        const comentarioDestino = documento.fechaHoraOriginal
-          ? "Reagendado desde " + formatearFechaHoraMexico(documento.fechaHoraOriginal)
-          : "Clase reagendada";
-        const asistenciaDestino = await Asistencia.findOne({
-          idAlumno: documento.idAlumno,
-          idGrupo: idGrupoDestino,
-          fecha: { $gte: rangoDestino.inicio, $lt: rangoDestino.fin },
-          $or: [
-            { idReagendacion },
-            { comentario: comentarioDestino },
-          ],
-        }).session(session);
-
-        if (asistenciaDestino) {
-          asistenciaDestino.estado = "cancelado";
-          asistenciaDestino.comentario = motivo;
-          asistenciaDestino.idReagendacion = idReagendacion;
-          await asistenciaDestino.save({ session });
-        }
-      }
-
-      resultado = {
-        ReagendacionId: idReagendacion,
-        fechaCancelacion,
-        motivoCancelacion: motivo,
-      };
-    });
-  } finally {
-    await session.endSession();
+async function cancelarReagendacion(reagendacion, req, session) {
+  const documento = await Reagendacion.findById(reagendacion._id).session(session);
+  if (!documento || documento.estatus !== "reagendado") {
+    throw new Error("La reagendación ya está cancelada o no existe.");
   }
 
-  return resultado;
+  const fechaCancelacion = new Date();
+  const idReagendacion = documento.ReagendacionId;
+  const motivo = String(req.body?.motivo || "Cancelada desde calendario").trim();
+
+  documento.estatus = "cancelado";
+  documento.fechaCancelacion = fechaCancelacion;
+  documento.usuarioCancelacion = req.user?.usuario || "admin";
+  documento.motivoCancelacion = motivo;
+  await documento.save({ session });
+
+  if (documento.fechaHoraOriginal) {
+    const fechaOriginalDia = parseFechaCalendario(
+      fechaCalendarioMexico(documento.fechaHoraOriginal)
+    );
+    const rangoOriginal = rangoDiaCalendario(fechaOriginalDia);
+    const asistenciaOriginal = await Asistencia.findOne({
+      idReagendacion,
+      idAlumno: documento.idAlumno,
+      idGrupo: documento.idGrupoOrigen,
+      fecha: { $gte: rangoOriginal.inicio, $lt: rangoOriginal.fin },
+    }).session(session);
+
+    if (asistenciaOriginal) {
+      if (documento.asistenciaOriginalExistia) {
+        asistenciaOriginal.estado = documento.estadoOriginalAsistencia || "ausente";
+        asistenciaOriginal.comentario = documento.comentarioOriginalAsistencia || "";
+        asistenciaOriginal.horaInicio = documento.horaInicioOriginal || "";
+        asistenciaOriginal.horaFin = documento.horaFinOriginal || "";
+        asistenciaOriginal.registradoPor = documento.registradoPorOriginal || "";
+        asistenciaOriginal.idReagendacion = "";
+      } else {
+        asistenciaOriginal.estado = "cancelado";
+        asistenciaOriginal.comentario = motivo;
+      }
+      await asistenciaOriginal.save({ session });
+    }
+  }
+
+  if (documento.fechaHoraNueva) {
+    const fechaDestinoDia = parseFechaCalendario(
+      fechaCalendarioMexico(documento.fechaHoraNueva)
+    );
+    const rangoDestino = rangoDiaCalendario(fechaDestinoDia);
+    const idGrupoDestino = documento.idGrupoNuevo || documento.idGrupoOrigen;
+    const comentarioDestino = documento.fechaHoraOriginal
+      ? "Reagendado desde " + formatearFechaHoraMexico(documento.fechaHoraOriginal)
+      : "Clase reagendada";
+    const asistenciaDestino = await Asistencia.findOne({
+      idAlumno: documento.idAlumno,
+      idGrupo: idGrupoDestino,
+      fecha: { $gte: rangoDestino.inicio, $lt: rangoDestino.fin },
+      $or: [
+        { idReagendacion },
+        { comentario: comentarioDestino },
+      ],
+    }).session(session);
+
+    if (asistenciaDestino) {
+      asistenciaDestino.estado = "cancelado";
+      asistenciaDestino.comentario = motivo;
+      asistenciaDestino.idReagendacion = idReagendacion;
+      await asistenciaDestino.save({ session });
+    }
+  }
+
+  return {
+    ReagendacionId: idReagendacion,
+    fechaCancelacion,
+    motivoCancelacion: motivo,
+  };
 }
 
 
@@ -464,7 +453,15 @@ router.delete("/:id", requireRole("admin", "profesor"), async (req, res) => {
       return res.status(403).json({ error: "Solo el profesor asignado o un administrador puede cancelar esta reagendación." });
     }
 
-    const resultado = await cancelarReagendacion(reagendacion, req);
+    const session = await mongoose.startSession();
+    let resultado;
+    try {
+      await session.withTransaction(async () => {
+        resultado = await cancelarReagendacion(reagendacion, req, session);
+      });
+    } finally {
+      await session.endSession();
+    }
     res.json({
       ok: true,
       mensaje: "Reagendación cancelada. Se conservaron sus datos y se actualizó la asistencia.",
@@ -495,9 +492,16 @@ router.delete("/alumno/:idAlumno/:idGrupoNuevo", requireRole("admin", "profesor"
       }
     }
 
+    const session = await mongoose.startSession();
     const resultados = [];
-    for (const reagendacion of reagendaciones) {
-      resultados.push(await cancelarReagendacion(reagendacion, req));
+    try {
+      await session.withTransaction(async () => {
+        for (const reagendacion of reagendaciones) {
+          resultados.push(await cancelarReagendacion(reagendacion, req, session));
+        }
+      });
+    } finally {
+      await session.endSession();
     }
 
     res.json({
