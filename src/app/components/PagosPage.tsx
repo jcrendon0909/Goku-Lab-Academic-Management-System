@@ -338,6 +338,7 @@ export function PagosPage() {
                                         ...p,
                                         saldo: mesElegido.saldo,
                                         montoTotal: mesElegido.monto,
+                                        montoOriginal: mesElegido.montoOriginal ?? mesElegido.monto,
                                         id: p.id,
                                         pagoId: pagoId,
                                         idAlumno: p.idAlumno,
