@@ -582,8 +582,6 @@ export async function registrarAbono(data: {
   nuevoMontoMensual?: number | null;
   esDescuento?: boolean;
   descuentoPorcentaje?: number;
-  mesesCubiertos?: number;
-  aplicaSaldoAFavor?: boolean;
 }) {
   const res = await apiFetch("/abonos", {
     method: "POST",
