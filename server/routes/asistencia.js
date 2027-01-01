@@ -89,10 +89,13 @@ async function puedeAccederSesion(req, sesion) {
   if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
   const idProfesor = String(req.user?.idProfesor || "");
   if (!idProfesor) return false;
-  if (
-    String(sesion.idProfesorTitular || "") === idProfesor ||
-    String(sesion.idProfesorReal || "") === idProfesor
-  ) return true;
+  const profesoresSesion = [
+    sesion.idProfesorTitular,
+    sesion.idProfesorReal,
+  ].filter(Boolean).map(String);
+  // Si la sesión conserva snapshot de profesor, ese registro histórico manda.
+  // No conceder acceso por la asignación actual del grupo cuando contradice el snapshot.
+  if (profesoresSesion.length > 0) return profesoresSesion.includes(idProfesor);
   return puedeAccederGrupo(req, sesion.idGrupo, sesion.fecha);
 }
 
