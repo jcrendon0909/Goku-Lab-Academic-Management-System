@@ -299,10 +299,16 @@ cron.schedule("0 8 * * *", async () => {
 
       if (saldoPendiente < 0.01) continue;
       if (alumno?.telefono) {
+        const fechaVencimiento = new Intl.DateTimeFormat("es-MX", {
+          timeZone: "America/Mexico_City",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }).format(new Date(pago.fechaInicioPago));
         const mensaje =
           "Hola " + (alumno.nombreAlumno || pago.nombreAlumno || "estudiante") + ",\n" +
           "Te recordamos que tienes un saldo pendiente de $" + saldoPendiente.toFixed(2) + " correspondiente a tu pago mensual.\n" +
-          "Fecha de vencimiento: día " + pago.diaPago + " de cada mes.\n" +
+          "Fecha de vencimiento: " + fechaVencimiento + ".\n" +
           "Realiza tu pago a través de los medios disponibles en GōkuLab.\n" +
           "¡Gracias por confiar en nosotros!\n- GōkuLab";
         try {
