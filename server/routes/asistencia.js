@@ -8,7 +8,7 @@ import Inscripcion from '../models/Inscripcion.js';
 import Reagendacion from '../models/Reagendacion.js';
 import ClaseCancelada from '../models/ClaseCancelada.js';
 import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
-import { fechaHoyCalendarioMexico, horaMexico, fechaCalendarioMexico, rangoDiaMexico } from '../utils/fechasCalendario.js';
+import { parseFechaCalendario, fechaHoyCalendarioMexico, horaMexico, fechaCalendarioMexico, rangoDiaMexico } from '../utils/fechasCalendario.js';
 
 const router = express.Router();
 
