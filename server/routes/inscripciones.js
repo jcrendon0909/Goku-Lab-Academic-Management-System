@@ -285,7 +285,7 @@ router.post("/", requireRole("admin"), async (req, res) => {
 
       nuevaInscripcion = new Inscripcion({
         idAlumno: datos.idAlumno.trim(),
-        nombreAlumno: alumno.nombre || datos.nombreAlumno || "",
+        nombreAlumno: alumno.nombreAlumno || datos.nombreAlumno || "",
         grupoId: datos.grupoId.trim(),
         modalidad: datos.modalidad || "Presencial",
         montoMensualidad:
