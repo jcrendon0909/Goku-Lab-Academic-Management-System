@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, UserPlus, Edit2, Trash2, Key, Shield, User, Users, RefreshCw } from 'lucide-react';
 import { apiFetch, resetPasswordPorAdmin, getProfesores } from '../../services/api';
@@ -23,6 +25,8 @@ export function AdminUsuarios() {
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [profesores, setProfesores] = useState<Profesor[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'usuario', direction: 'asc' });
+  const usuariosOrdenados = useMemo(() => sortRows(usuarios, sortState), [usuarios, sortState]);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [editando, setEditando] = useState<Usuario | null>(null);
 
@@ -319,10 +323,10 @@ export function AdminUsuarios() {
             <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-gradient-to-r from-[#8B5CF6] to-[#7C3AED] text-white">
-                  <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider">Usuario</th>
-                  <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider">Nombre</th>
-                  <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider">Rol</th>
-                  <th className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider">ID Profesor</th>
+                  <SortableTableHead label="Usuario" sortKey="usuario" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Nombre" sortKey="nombreCompleto" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Rol" sortKey="rol" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="ID Profesor" sortKey="idProfesor" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left text-xs font-bold uppercase tracking-wider" />
                   <th className="px-4 py-3 text-right text-xs font-bold uppercase tracking-wider">Acciones</th>
                 </tr>
               </thead>
@@ -334,7 +338,7 @@ export function AdminUsuarios() {
                     </td>
                   </tr>
                 ) : (
-                  usuarios.map((u, index) => (
+                  usuariosOrdenados.map((u, index) => (
                     <tr
                       key={u._id}
                       className={`hover:bg-white/10 transition-colors ${
