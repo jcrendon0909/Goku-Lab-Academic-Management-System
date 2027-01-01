@@ -92,7 +92,12 @@ router.patch("/:id", async (req, res) => {
 
     const update = {};
     if (rol) update.rol = rol;
-    if (nombreCompleto) update.nombreCompleto = nombreCompleto.trim();
+    if (nombreCompleto !== undefined) {
+      if (typeof nombreCompleto !== "string" || !nombreCompleto.trim()) {
+        return res.status(400).json({ error: "El nombre completo no puede estar vacío." });
+      }
+      update.nombreCompleto = nombreCompleto.trim();
+    }
     if (idProfesor !== undefined) update.idProfesor = idProfesor;
 
     const usuario = await Usuario.findByIdAndUpdate(id, update, { new: true, runValidators: true })
