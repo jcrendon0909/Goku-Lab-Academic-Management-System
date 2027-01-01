@@ -6,7 +6,7 @@ import { notifyDataChanged } from "../utils/dataSync";
 // Prioridad de resolución (de mayor a menor):
 //   1. localStorage["goku_api_url"]   → override manual del usuario (selector)
 //   2. /config.json                   → valor por defecto editable vía deploy
-//   3. VITE_API_URL (build-time)      → inyectado por Cloudflare Pages
+//   3. endpoint principal fijo        → respaldo si /config.json no responde
 //   4. http://localhost:4000          → solo en desarrollo
 // ============================================================
 
