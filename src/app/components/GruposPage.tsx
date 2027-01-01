@@ -334,7 +334,7 @@ export function GruposPage() {
       </div>
 
       {/* Filtros */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex flex-col md:flex-row gap-4 items-center justify-between">
+      <div className="gl-filter-toolbar bg-white rounded-xl border border-gray-200 shadow-sm p-4 items-center justify-between">
         <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto flex-1">
           <div className="relative flex-1">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -345,14 +345,14 @@ export function GruposPage() {
               placeholder="Buscar alumno, profesor, grupo..."
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3] focus:border-transparent"
+              className="gl-filter-control w-full pl-10 pr-3"
             />
           </div>
           <div className="relative">
             <select
               value={filtroDia}
               onChange={(e) => setFiltroDia(e.target.value)}
-              className="w-full sm:w-48 pl-3 pr-8 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#26AAA3] bg-white appearance-none"
+              className="gl-filter-control w-full sm:w-48 pl-3 pr-8 font-medium appearance-none"
             >
               <option value="Todos">📅 Todos los días</option>
               {DIAS_SEMANA.map(d => (
