@@ -95,7 +95,9 @@ async function recalcularPagoDesdeAbonos(
     }, maximo);
   }, 0);
   const descuentoDirecto = abonosDelCargo.reduce((maximo, abono) => {
-    if (!abono.esDescuento) return maximo;
+    // Los movimientos nuevos aplican su descuento por periodo en aplicaciones[].
+    // Solo los abonos históricos conservan el descuento directo sobre pagoId.
+    if (!abono.esDescuento || abono.esquemaAplicacion === "periodos") return maximo;
     return Math.max(maximo, Math.min(Math.max(Number(abono.descuentoPorcentaje) || 0, 0), 100));
   }, 0);
   const descuentoAplicado = preservarEstadoHistorico
@@ -108,7 +110,13 @@ async function recalcularPagoDesdeAbonos(
 
   if (!preservarEstadoHistorico && tieneAbonos && totalAbonado >= montoObjetivo) {
     nuevoEstatus = "Pagado";
-    const ultimo = [...abonos].sort(
+    const abonosQueCubrenEsteCargo = abonos.filter(abono =>
+      abono.esquemaAplicacion === "periodos"
+        ? (abono.aplicaciones || []).some(x => String(x.pagoId) === String(pagoId) &&
+            Number(x.montoAplicado) > 0)
+        : String(abono.pagoId) === String(pagoId)
+    );
+    const ultimo = [...abonosQueCubrenEsteCargo].sort(
       (a, b) => new Date(b.fechaAbono).getTime() - new Date(a.fechaAbono).getTime()
     )[0];
     nuevaFechaPago = ultimo.fechaAbono;
