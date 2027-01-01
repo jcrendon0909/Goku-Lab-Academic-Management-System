@@ -41,9 +41,14 @@ async function recalcularPagoDesdeAbonos(pagoId) {
   const tieneAbonos = abonos.length > 0;
   const totalAbonado = abonos.reduce((s, a) => s + (a.montoAbono || 0), 0);
   const descuentoAplicado = abonos.reduce(
-    (maximo, abono) => abono.esDescuento
-      ? Math.max(maximo, Number(abono.descuentoPorcentaje) || 0)
-      : maximo,
+    (maximo, abono) => {
+      if (!abono.esDescuento) return maximo;
+      const porcentaje = Math.min(
+        Math.max(Number(abono.descuentoPorcentaje) || 0, 0),
+        100
+      );
+      return Math.max(maximo, porcentaje);
+    },
     0
   );
   const montoObjetivo = pago.montoPago * (1 - descuentoAplicado / 100);
