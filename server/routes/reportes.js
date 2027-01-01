@@ -14,6 +14,7 @@ import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import CursoVerano from "../models/CursoVerano.js";
 import { rangoMesCalendario, rangoMesMexico, fechaHoyCalendarioMexico, parseFechaCalendario } from "../utils/fechasCalendario.js";
 import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
+import { filtroPagoProfesorPorMesCaptura } from "../utils/filtroPagoProfesorPorMesCaptura.js";
 
 const router = express.Router();
 
@@ -241,10 +242,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
 
     // El gasto de nómina se reconoce en el mes en que se captura el pago.
     // fecha puede reflejar el periodo trabajado y no la fecha de desembolso.
-    const filtroPagosProf = {
-      createdAt: { $gte: rangoCalendario.inicio, $lt: rangoCalendario.fin },
-      activo: { $ne: false },
-    };
+    const filtroPagosProf = filtroPagoProfesorPorMesCaptura(rangoCalendario.inicio, rangoCalendario.fin);
 
     const pagosProfesores = await PagoProfesor.aggregate([
       { $match: filtroPagosProf },
@@ -452,10 +450,7 @@ router.get("/rentabilidad-global", async (req, res) => {
         categoria: { $ne: "Profesores" },
       }).lean(),
       // Nómina por fecha de captura del movimiento, no por la fecha de trabajo seleccionada.
-      PagoProfesor.find({
-        createdAt: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin },
-        activo: { $ne: false },
-      }).lean(),
+      PagoProfesor.find(filtroPagoProfesorPorMesCaptura(rangoPagos.inicio, rangoPagos.fin)).lean(),
       Profesor.find().lean(),
       Inscripcion.find().lean(),
     ]);
