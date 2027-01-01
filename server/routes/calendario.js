@@ -111,7 +111,7 @@ router.get("/", async (req, res) => {
       (grupo) => String(grupo.Estatus || "Activo").toLowerCase() === "activo"
     );
     const gruposRaw = esAdmin
-      ? gruposActivos
+      ? todosLosGrupos
       : gruposActivos.filter((grupo) =>
           String(grupo.idProfesor || grupo.IdProfesor || grupo.profesorId || "").trim() === idProfesorUsuario
         );
@@ -252,7 +252,8 @@ router.get("/", async (req, res) => {
       const alumnosBase = inscripcionesRaw
         .filter((ins) => {
           const estatus = String(ins.estatus || "").trim().toLowerCase();
-          if (!["activa", "active"].includes(estatus)) return false;
+          if (["baja", "inactiva"].includes(estatus)) return false;
+          if (!["activa", "active", "finalizada"].includes(estatus)) return false;
 
           const grupoInscripcion = normalizar(
             ins.GrupoId || ins.grupoId || ins.idGrupo || ins.IdGrupo
