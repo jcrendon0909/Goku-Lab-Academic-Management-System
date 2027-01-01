@@ -6,7 +6,7 @@ import Pago from "../models/Pago.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Alumno from "../models/Alumno.js";
 import { generarId } from "../utils/generarId.js";
-import { calcularImporteNetoPeriodo } from "../utils/distribuirAbono.js";
+import { calcularImporteNetoPeriodo, generarVencimientosMensuales } from "../utils/distribuirAbono.js";
 import { crearPagoId } from "../utils/pagos.js";
 import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
@@ -189,13 +189,17 @@ async function calcularAplicacionesAbono({
     error.status = 409;
     throw error;
   }
+  const vencimientos = generarVencimientosMensuales({
+    fechaInicioPago: fechaAncla,
+    diaPago,
+    fechaFin,
+    maxPeriodos: 120,
+  });
 
-  for (let offset = 0; offset < 120 && restante > 0; offset += 1) {
-    const anio = fechaAncla.getUTCFullYear() + Math.floor((fechaAncla.getUTCMonth() + offset) / 12);
-    const mes = (fechaAncla.getUTCMonth() + offset) % 12;
-    const primerDiaMes = new Date(Date.UTC(anio, mes, 1));
-    const vencimientoPeriodo = fechaCalendarioConDia(primerDiaMes, diaPago);
-    if (fechaFin && vencimientoPeriodo > fechaFin) break;
+  for (let offset = 0; offset < vencimientos.length && restante > 0; offset += 1) {
+    const vencimientoPeriodo = vencimientos[offset];
+    const anio = vencimientoPeriodo.getUTCFullYear();
+    const mes = vencimientoPeriodo.getUTCMonth();
 
     const pagoIdPeriodo = offset === 0
       ? String(pagoAncla.pagoId)
