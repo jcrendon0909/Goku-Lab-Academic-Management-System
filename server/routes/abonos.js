@@ -620,7 +620,10 @@ router.put("/:abonoId", async (req, res) => {
   try {
     await session.withTransaction(async () => {
       const { abonoId } = req.params;
-      const { montoAbono, fechaAbono, metodoAbono, notas } = req.body || {};
+      const {
+        montoAbono, fechaAbono, metodoAbono, notas,
+        esDescuento, descuentoPorcentaje,
+      } = req.body || {};
 
       const abono = await Abono.findOne({ abonoId, activo: { $ne: false } }).session(session);
       if (!abono) {
@@ -650,6 +653,39 @@ router.put("/:abonoId", async (req, res) => {
           cambios.montoAbono = { old: abono.montoAbono, new: monto };
           abono.montoAbono = monto;
         }
+      }
+
+      if (esDescuento !== undefined && typeof esDescuento !== "boolean") {
+        const error = new Error("El indicador de descuento debe ser verdadero o falso.");
+        error.status = 400;
+        throw error;
+      }
+      const nuevoEsDescuento = esDescuento === undefined ? Boolean(abono.esDescuento) : esDescuento;
+      const nuevoPorcentaje = descuentoPorcentaje === undefined
+        ? Number(abono.descuentoPorcentaje) || 0
+        : Number(descuentoPorcentaje);
+      if (!Number.isFinite(nuevoPorcentaje) || nuevoPorcentaje < 0 || nuevoPorcentaje > 100) {
+        const error = new Error("El descuento debe ser un número entre 0 y 100 por ciento.");
+        error.status = 400;
+        throw error;
+      }
+      const montoFinal = montoAbono === undefined ? Number(abono.montoAbono) || 0 : Number(montoAbono);
+      if (nuevoEsDescuento && montoFinal > 0 && (nuevoPorcentaje <= 0 || nuevoPorcentaje >= 100)) {
+        const error = new Error("Para un abono positivo, el descuento debe estar entre 1 y 99 por ciento.");
+        error.status = 400;
+        throw error;
+      }
+      const porcentajeFinal = nuevoEsDescuento ? nuevoPorcentaje : 0;
+      if (Boolean(abono.esDescuento) !== nuevoEsDescuento) {
+        cambios.esDescuento = { old: Boolean(abono.esDescuento), new: nuevoEsDescuento };
+        abono.esDescuento = nuevoEsDescuento;
+      }
+      if ((Number(abono.descuentoPorcentaje) || 0) !== porcentajeFinal) {
+        cambios.descuentoPorcentaje = {
+          old: Number(abono.descuentoPorcentaje) || 0,
+          new: porcentajeFinal,
+        };
+        abono.descuentoPorcentaje = porcentajeFinal;
       }
 
       if (fechaAbono !== undefined) {
@@ -711,9 +747,10 @@ router.put("/:abonoId", async (req, res) => {
         skipped: true,
         reason: "Solo cambiaron datos descriptivos; se conservó el estado contable.",
       };
-      if (cambios.montoAbono && abono.esquemaAplicacion === "periodos") {
+      const cambioContable = cambios.montoAbono || cambios.esDescuento || cambios.descuentoPorcentaje;
+      if (cambioContable && abono.esquemaAplicacion === "periodos") {
         recalculo = await redistribuirAbonoPorPeriodos(abono, { session });
-      } else if (cambios.montoAbono) {
+      } else if (cambioContable) {
         recalculo = await recalcularPagoDesdeAbonos(abono.pagoId, { session });
       } else if (cambios.fechaAbono && abono.esquemaAplicacion === "periodos") {
         // Un solo movimiento puede cubrir varios cargos: al cambiar su fecha,
