@@ -296,9 +296,18 @@ router.get("/lista-completa", async (req, res) => {
           0
         );
 
+        const descuentoRegistradoEnAbonos = abonosDelPago.reduce((maximo, abono) => {
+          if (!abono.esDescuento) return maximo;
+          const porcentaje = Number(abono.descuentoPorcentaje) || 0;
+          return Math.max(maximo, Math.min(100, Math.max(0, porcentaje)));
+        }, 0);
+        const descuentoAplicado = Math.max(
+          Number(pago.descuentoAplicado) || 0,
+          descuentoRegistradoEnAbonos
+        );
         const resumenCargo = calcularResumenCargo({
           montoPago: pago.montoPago,
-          descuentoAplicado: pago.descuentoAplicado,
+          descuentoAplicado,
           totalAbonado,
           estatus: pago.estatus,
           tipoPago: pago.tipoPago,
