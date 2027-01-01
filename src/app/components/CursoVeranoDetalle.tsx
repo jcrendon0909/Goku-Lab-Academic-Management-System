@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
@@ -6,6 +6,8 @@ import { ArrowLeft, User, Trash2, Plus, Calendar, Clock, Users, UserPlus } from 
 import { AsignacionProfesorVeranoForm } from './AsignacionProfesorVeranoForm';
 import { InscripcionVeranoForm } from './InscripcionVeranoForm';
 import { formatearFechaDisplay, fechaHoyMexico } from '../../utils/fechas';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 
 interface Asignacion {
   _id: string;
@@ -62,6 +64,8 @@ export function CursoVeranoDetalle() {
   const [curso, setCurso] = useState<Curso | null>(null);
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([]);
   const [inscripciones, setInscripciones] = useState<Inscripcion[]>([]);
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'nombreAlumno', direction: 'asc' });
+  const inscripcionesOrdenadas = useMemo(() => sortRows(inscripciones, sortState), [inscripciones, sortState]);
   const [profesores, setProfesores] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
   const [mostrarFormAsignacion, setMostrarFormAsignacion] = useState(false);
@@ -425,17 +429,17 @@ export function CursoVeranoDetalle() {
                 <table className="gl-data-table w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Alumno</th>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Monto</th>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Fecha de cobro</th>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Semanas</th>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Inicio</th>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Fin</th>
+                      <SortableTableHead label="Alumno" sortKey="nombreAlumno" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase" />
+                      <SortableTableHead label="Monto" sortKey="montoPago" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-right text-xs font-bold text-gray-700 uppercase" align="right" />
+                      <SortableTableHead label="Fecha de cobro" sortKey="fechaPago" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase" />
+                      <SortableTableHead label="Semanas" sortKey="semanasPagadas" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase" />
+                      <SortableTableHead label="Inicio" sortKey="fechaInicio" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase" />
+                      <SortableTableHead label="Fin" sortKey="fechaFin" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase" />
                       <th className="px-4 py-2 text-right text-xs font-bold text-gray-700 uppercase">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {inscripciones.map((ins) => {
+                    {inscripcionesOrdenadas.map((ins) => {
                       const esEditando = inscripcionEditando === ins._id;
                       return (
                         <React.Fragment key={ins._id}><tr className="hover:bg-gray-50">
