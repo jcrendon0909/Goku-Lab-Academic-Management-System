@@ -234,7 +234,7 @@ export function GastosPage() {
             <select
               value={mesFiltro}
               onChange={(e) => setMesFiltro(e.target.value)}
-              className="border border-gray-200 rounded-lg px-3 py-2 text-sm"
+              className="gl-filter-control w-auto"
             >
               {MESES.map(m => (
                 <option key={m} value={m}>{m}</option>
@@ -247,7 +247,7 @@ export function GastosPage() {
               type="number"
               value={anioFiltro}
               onChange={(e) => setAnioFiltro(Number(e.target.value))}
-              className="border border-gray-200 rounded-lg px-3 py-2 text-sm w-24"
+              className="gl-filter-control w-24"
             />
           </div>
           <div>
