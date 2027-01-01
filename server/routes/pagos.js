@@ -328,7 +328,8 @@ router.get("/lista-completa", async (req, res) => {
         );
 
         const descuentoRegistradoEnAbonos = abonosDelPago.reduce((maximo, abono) => {
-          if (!abono.esDescuento) return maximo;
+          // El descuento se registra en el periodo de origen, no se replica en meses cubiertos.
+          if (String(abono.pagoId) !== String(pago.pagoId) || !abono.esDescuento) return maximo;
           const porcentaje = Number(abono.descuentoPorcentaje) || 0;
           return Math.max(maximo, Math.min(100, Math.max(0, porcentaje)));
         }, 0);
