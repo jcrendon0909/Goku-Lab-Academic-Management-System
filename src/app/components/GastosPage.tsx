@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   Plus, Pencil, Trash2, Search, X, 
@@ -8,6 +8,8 @@ import {
 import { toast } from 'sonner';
 import { getGastos, crearGasto, actualizarGasto, eliminarGasto } from '../../services/api';
 import { fechaHoyMexico, formatearFechaDisplay } from '../../utils/fechas';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 
 // Mapeo de categorías a colores
 const CATEGORIA_COLORS: Record<string, string> = {
@@ -58,6 +60,8 @@ export function GastosPage() {
   const [mesFiltro, setMesFiltro] = useState(MESES[mesHoy - 1]);
   const [anioFiltro, setAnioFiltro] = useState(Number(hoyCalendario.slice(0, 4)));
   const [categoriaFiltro, setCategoriaFiltro] = useState('');
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'fecha', direction: 'desc' });
+  const gastosOrdenados = useMemo(() => sortRows(gastos, sortState), [gastos, sortState]);
   
   // Modal
   const [modalAbierto, setModalAbierto] = useState(false);
@@ -290,17 +294,17 @@ export function GastosPage() {
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Categoría</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Concepto</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Monto</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Fecha</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Mes</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Año</th>
+                    <SortableTableHead label="Categoría" sortKey="categoria" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
+                    <SortableTableHead label="Concepto" sortKey="concepto" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
+                    <SortableTableHead label="Monto" sortKey="monto" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-right font-medium text-gray-500" align="right" />
+                    <SortableTableHead label="Fecha" sortKey="fecha" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
+                    <SortableTableHead label="Mes" sortKey="mes" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
+                    <SortableTableHead label="Año" sortKey="anio" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
                     <th className="px-4 py-3 text-right font-medium text-gray-500">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {gastos.map((gasto) => (
+                  {gastosOrdenados.map((gasto) => (
                     <tr key={gasto._id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-4 py-3">
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${CATEGORIA_COLORS[gasto.categoria] || 'bg-gray-100'}`}>
