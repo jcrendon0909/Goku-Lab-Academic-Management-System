@@ -223,7 +223,7 @@ router.patch("/:id/estatus", requireRole("admin"), async (req, res) => {
       return res.status(400).json({ error: "Estatus inválido" });
     }
     if (estatus === "Inactivo") {
-      const gruposActivos = await Grupo.countDocuments({ idProfesor: id, Estatus: "Activo" });
+      const gruposActivos = await contarGruposAsignadosActualmente(id);
       if (gruposActivos > 0) {
         return res.status(409).json({
           error: "Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.",
@@ -267,7 +267,7 @@ router.delete("/:id", requireRole("admin"), async (req, res) => {
     if (!profesor) {
       return res.status(404).json({ error: "Profesor no encontrado" });
     }
-    const gruposActivos = await Grupo.countDocuments({ idProfesor: id, Estatus: "Activo" });
+    const gruposActivos = await contarGruposAsignadosActualmente(id);
     if (gruposActivos > 0) {
       return res.status(409).json({
         error: "Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.",
