@@ -342,3 +342,12 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - CI push run `53165181376` (run 793) y PR run `53165186848` (run 794), ambos aprobados, con pruebas, sintaxis, build y auditorías de dependencias.
 - Preview Cloudflare exitoso confirmado para el cambio visual en commit `67bcefb`: `https://58656e47.goku-lab-academic-management-system.pages.dev` (commit `7dfa8d2`, despliegue exitoso).
 
+
+
+## 19. Totales globales de cobranza independientes de paginación
+
+- Los indicadores `totalPorRecolectar` y `totalRecolectado` ahora se calculan sobre todos los registros que cumplen los filtros actuales, antes de paginar. Cambiar de página ya no altera los totales del encabezado.
+- Se extrajo `calcularTotalesCobranza` y se añadieron pruebas que comprueban independencia de la página, exclusión de alumnos inactivos y selección del mes correcto.
+- CI push run `53165519479` (run 804) y PR run `53165524771` (run 805), ambos aprobados, incluyendo la nueva prueba.
+- Preview frontend exitoso confirmado en commit `b1cb80b`: `https://c416ca48.goku-lab-academic-management-system.pages.dev`. El cambio de totales es backend y no se ha desplegado a Render.
+
