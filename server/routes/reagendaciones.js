@@ -253,14 +253,28 @@ router.post("/", requireRole("admin"), async (req, res) => {
     let grupoNuevo = null;
     if (idGrupoNuevo && idGrupoNuevo !== idGrupoOrigen) {
       grupoNuevo = await Grupo.findOne({ IdGrupo: idGrupoNuevo }).lean();
+      if (!grupoNuevo) {
+        return res.status(404).json({ error: `Grupo destino no encontrado: ${idGrupoNuevo}` });
+      }
+      if (String(grupoNuevo.Estatus || "Activo").toLowerCase() !== "activo") {
+        return res.status(409).json({ error: "No se puede reagendar a un grupo inactivo." });
+      }
     }
 
-    // Preparar datos de profesores
+    // Validar las fechas antes de convertirlas a fecha civil o resolver asignaciones.
     const fechaNuevaInstant = parseFechaHoraMexico(fechaHoraNueva);
-    const fechaNuevaAsignacion = parseFechaCalendario(fechaCalendarioMexico(fechaNuevaInstant));
+    if (!fechaNuevaInstant) {
+      return res.status(400).json({ error: "Fecha u hora de reagendación inválida" });
+    }
     const fechaOriginalInstant = fechaHoraOriginal
       ? parseFechaHoraMexico(fechaHoraOriginal)
       : fechaNuevaInstant;
+    if (fechaHoraOriginal && !fechaOriginalInstant) {
+      return res.status(400).json({ error: "Fecha u hora original inválida" });
+    }
+
+    // Preparar datos de profesores
+    const fechaNuevaAsignacion = parseFechaCalendario(fechaCalendarioMexico(fechaNuevaInstant));
     const fechaOriginalAsignacion = parseFechaCalendario(fechaCalendarioMexico(fechaOriginalInstant));
     const asignacionOriginal = obtenerAsignacionProfesorEnFecha(grupoOrigen, fechaOriginalAsignacion);
     const asignacionNueva = obtenerAsignacionProfesorEnFecha(grupoNuevo || grupoOrigen, fechaNuevaAsignacion);
