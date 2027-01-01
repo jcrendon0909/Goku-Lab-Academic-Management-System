@@ -9,7 +9,7 @@ import { generarId } from "../utils/generarId.js";
 import { calcularImporteNetoPeriodo, generarVencimientosMensuales } from "../utils/distribuirAbono.js";
 import { crearPagoId } from "../utils/pagos.js";
 import cache from "../utils/cache.js";
-import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
 
