@@ -300,3 +300,15 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - Cloudflare Pages: último despliegue frontend exitoso confirmado en el commit `669bc84`, preview `https://3def81e5.goku-lab-academic-management-system.pages.dev`. Los commits posteriores de esta iteración son backend, pruebas y documentación; no equivalen a un despliegue de backend.
 - PR #5 continúa abierta y en borrador. No se fusionó, no se desplegó Render y no se modificaron documentos de MongoDB.
 
+
+
+## 15. Cierre de revisión de Experiences — historial financiero
+
+- Último commit funcional al corte: `b26595f45c002ce5f86e8e4a5e65aec14ab39956`.
+- CI push run `53164003593` (run 768) y PR run `53164008320` (run 769), ambos completados con éxito. Pasaron pruebas de calendario, autenticación, historial de asignaciones, validación de asistencia, sintaxis backend, build frontend y auditorías de dependencias.
+- Eliminación de inscripción Experience: ahora consulta el documento antes de borrar y bloquea la eliminación si existen movimientos de pago, si se activó el libro de pagos o si conserva cobro/fecha histórica legacy. Solo se permite eliminar inscripciones sin historial financiero.
+- Alta de inscripción Experience: inscripción y pago inicial se crean en una transacción MongoDB, evitando que quede solo uno de los dos registros si falla la operación.
+- Validaciones Experience: importes, semanas pagadas, fechas y nombre del alumno se validan antes de persistir.
+- Cloudflare Pages: el último preview exitoso de frontend confirmado es el commit `5d83ebc`, URL `https://db3f309c.goku-lab-academic-management-system.pages.dev`. Los cambios posteriores son de backend, pruebas y documentación; Render sigue sin desplegar.
+- No se han modificado documentos de MongoDB. PR #5 sigue abierta y en borrador.
+
