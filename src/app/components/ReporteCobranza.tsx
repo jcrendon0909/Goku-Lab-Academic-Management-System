@@ -322,7 +322,7 @@ export function ReporteCobranza() {
                   placeholder="Año"
                   value={anio}
                   onChange={(e) => setAnio(e.target.value)}
-                  className="w-16 bg-transparent text-white placeholder-white/60 text-sm focus:outline-none"
+                  className="gl-filter-control gl-filter-control--dark w-20 border-0 bg-transparent"
                   min="2020"
                 />
               </div>
@@ -333,7 +333,7 @@ export function ReporteCobranza() {
                   placeholder="Alumno..."
                   value={filtroAlumno}
                   onChange={(e) => setFiltroAlumno(e.target.value)}
-                  className="w-24 sm:w-32 bg-transparent text-white placeholder-white/60 text-sm focus:outline-none"
+                  className="gl-filter-control gl-filter-control--dark w-28 sm:w-36 border-0 bg-transparent"
                 />
               </div>
               <button
@@ -447,8 +447,8 @@ export function ReporteCobranza() {
                     >
                       Recibido por {getSortIcon('recibidoPor')}
                     </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[150px]">
-                      Observaciones
+                    <th className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[150px] cursor-pointer hover:bg-white/10" onClick={() => handleSort('notas')}>
+                      Observaciones {getSortIcon('notas')}
                     </th>
                     <th className="px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap">
                       Acciones
