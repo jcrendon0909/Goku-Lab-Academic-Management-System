@@ -93,12 +93,4 @@
   color: #fff;
 }
 
-.gl-filter-control.w-full { width: 100%; }
-.gl-filter-control.w-auto { width: auto; }
-.gl-filter-control.w-16 { width: 4rem; }
-.gl-filter-control.w-20 { width: 5rem; }
-.gl-filter-control.w-24 { width: 6rem; }
-.gl-filter-control.w-28 { width: 7rem; }
-.gl-filter-control.w-32 { width: 8rem; }
-.gl-filter-control.w-36 { width: 9rem; }
 .gl-filter-control--dark.border-0 { border: 0; }
