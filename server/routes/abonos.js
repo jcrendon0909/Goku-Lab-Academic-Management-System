@@ -128,6 +128,7 @@ async function recalcularPagoDesdeAbonos(
 
 // Recalcula la distribución de un abono nuevo/editado sin alterar movimientos históricos.
 async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
+  const idsAnteriores = (abono.aplicaciones || []).map(x => String(x.pagoId));
   const query = Pago.find({
     idAlumno: abono.idAlumno,
     grupoId: abono.grupoId,
@@ -172,7 +173,7 @@ async function redistribuirAbonoPorPeriodos(abono, { session = null } = {}) {
   abono.aplicaciones = aplicaciones;
   abono.saldoNoAplicado = restante / 100;
   await abono.save(session ? { session } : undefined);
-  const ids = [...new Set(aplicaciones.map(x => x.pagoId))];
+  const ids = [...new Set([...idsAnteriores, ...aplicaciones.map(x => String(x.pagoId))])];
   for (const id of ids) await recalcularPagoDesdeAbonos(id, { session });
   return { aplicaciones, saldoNoAplicado: restante / 100, pagosRecalculados: ids };
 }
