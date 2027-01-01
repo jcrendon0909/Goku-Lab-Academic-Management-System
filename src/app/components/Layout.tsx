@@ -184,7 +184,7 @@ export function Layout() {
         </header>
 
         {/* Aquí se renderizan las páginas (Dashboard, Alumnos, etc.) */}
-        <main className="flex-1 overflow-auto bg-gray-50 relative">
+        <main className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-gray-50 relative">
           <Outlet />
         </main>
       </div>
