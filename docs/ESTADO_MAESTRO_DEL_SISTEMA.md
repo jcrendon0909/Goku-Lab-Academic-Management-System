@@ -151,3 +151,41 @@ Añadir una entrada por cada entrega con:
 ---
 
 **Este documento es un corte de continuidad, no un cierre de auditoría.** Mantenerlo actualizado en cada bloque para que una nueva conversación pueda continuar sin pedir al propietario que reconstruya el trabajo anterior.
+
+
+## 9. Revisión de experiencia visual y tablas — en curso
+
+Requisitos añadidos por el propietario el 1 de enero de 2027:
+
+- Revisar todas las pantallas, especialmente contenedores con altura fija y `overflow-hidden` que recortan tablas o fuerzan scroll anidado.
+- Establecer una experiencia consistente de filtros (búsqueda, selects, fechas, rangos, limpieza y estado vacío).
+- Permitir ordenamiento ascendente/descendente en las columnas importantes: nombres, identificadores, fechas, importes, estatus, categorías y cantidades.
+
+### Base compartida incorporada en la rama de auditoría
+
+- `src/styles/table-system.css`: estilos compartidos para scroll de tablas, cabeceras sticky, interacción de filas, controles de filtro y foco accesible.
+- `src/app/utils/tableSorting.ts`: ordenamiento reutilizable con tratamiento de valores nulos, texto, números y fechas.
+- `src/app/components/ui/SortableTableHead.tsx`: cabecera ordenable accesible con indicador de dirección.
+- `BackgroundVideo.tsx` y `Layout.tsx`: corrección inicial de scroll/altura para evitar que el contenido quede recortado dentro de contenedores de pantalla anidados.
+
+### Pantallas ya adaptadas en este bloque
+
+- Alumnos, profesores y cursos: contenedores de tabla adaptables y controles de filtro normalizados; mantienen ordenamiento de sus columnas.
+- Consulta de inscripciones: contenedor compartido y ordenamiento en todas las columnas informativas.
+- Editor de inscripciones: contenedor compartido y controles de búsqueda/filtro normalizados.
+- Gastos: contenedor compartido, filtros normalizados y ordenamiento por categoría, concepto, monto, fecha, mes y año.
+- Pagos a profesores: filtros normalizados y ordenamiento por profesor, tipo, número de pagos y total.
+- Consulta de asistencias: contenedor compartido y ordenamiento por fecha, grupo, profesor, estado y comentario.
+- GōkuLab Experiences: contenedor compartido y ordenamiento de inscripciones por alumno, monto, fecha de cobro, semanas, inicio y fin.
+- Reporte de cobranza y rentabilidad de Experiences: contenedores adaptados al estilo compartido.
+
+### Pendiente de validación visual
+
+- Recorrer cada ruta en preview con ventanas grandes y pequeñas.
+- Comprobar que el scroll vertical pertenece a la página cuando corresponde y el horizontal queda limitado a la tabla.
+- Revisar modales, acordeones, tablas anidadas y formularios inline para asegurar que no se recortan.
+- Completar ordenamiento de tablas restantes, especialmente tablas de detalle y reportes que todavía no usan `SortableTableHead`.
+- Verificar los filtros por consistencia de comportamiento (no solo apariencia): mismos criterios de búsqueda, valores por defecto, limpiar filtros, estados vacíos y persistencia de selección.
+- Ejecutar build/CI del último commit y revisar preview Cloudflare antes de considerar validado el frontend.
+
+No se ha desplegado el backend ni se han modificado datos de MongoDB por estos cambios de interfaz.
