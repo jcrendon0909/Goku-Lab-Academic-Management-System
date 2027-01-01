@@ -226,6 +226,12 @@ router.post("/", async (req, res) => {
         session,
       });
       if (!pagoBase) abortar("No se encontró inscripción activa para este alumno", 404);
+      if (
+        String(pagoBase.idAlumno || "") !== String(idAlumno) ||
+        String(pagoBase.grupoId || "") !== String(grupoId)
+      ) {
+        abortar("El cargo seleccionado no corresponde al alumno y grupo indicados. No se registró ningún movimiento.", 409);
+      }
 
       const diaPago = pagoBase.diaPago || 1;
       const fechaInicio = parseFechaCalendario(pagoBase.fechaInicioPago);
