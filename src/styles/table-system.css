@@ -94,3 +94,14 @@
 }
 
 .gl-filter-control--dark.border-0 { border: 0; }
+
+/* Preserve utility spacing for icon-prefixed and compact filter controls. */
+.gl-filter-control.pl-10 { padding-left: 2.5rem; }
+.gl-filter-control.pl-9 { padding-left: 2.25rem; }
+.gl-filter-control.pl-3 { padding-left: .75rem; }
+.gl-filter-control.pr-10 { padding-right: 2.5rem; }
+.gl-filter-control.pr-4 { padding-right: 1rem; }
+.gl-filter-control.pr-3 { padding-right: .75rem; }
+.gl-filter-control.px-4 { padding-left: 1rem; padding-right: 1rem; }
+.gl-filter-control.px-3 { padding-left: .75rem; padding-right: .75rem; }
+.gl-filter-control.p-0 { padding: 0; }
