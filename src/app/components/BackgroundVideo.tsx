@@ -16,7 +16,7 @@ const positionClasses = {
 const BackgroundVideo: React.FC<BackgroundVideoProps> = ({ videoSrc, decorativeVideos = [], children }) => {
   return (
     // ✅ Cambio: w-full en lugar de w-screen para evitar desborde por scroll
-    <div className="relative w-full h-screen overflow-hidden">
+    <div className="relative w-full min-h-full min-h-[calc(100vh-4rem)] overflow-visible">
       <video
         autoPlay
         loop
