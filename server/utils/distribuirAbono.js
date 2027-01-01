@@ -42,7 +42,9 @@ export function distribuirAbonoEntrePeriodos({ montoAbono, periodos = [] }) {
     aplicaciones.push({
       pagoId: String(periodo.pagoId),
       montoAplicado: aplicado / 100,
-      descuentoPorcentaje: Math.min(100, Math.max(0, Number(periodo.descuentoPorcentaje) || 0)),
+      ...(Number(periodo.descuentoPorcentaje) > 0
+        ? { descuentoPorcentaje: Math.min(100, Math.max(0, Number(periodo.descuentoPorcentaje))) }
+        : {}),
     });
     restante -= aplicado;
   }
