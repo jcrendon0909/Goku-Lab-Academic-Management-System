@@ -261,3 +261,11 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - Preview: último despliegue exitoso confirmado en Cloudflare para el commit `7475ddf`, URL `https://099104a0.goku-lab-academic-management-system.pages.dev`. No se ha confirmado aún un despliegue para el head `68ef3ac`.
 - PR #5 permanece abierta y en borrador. No se fusionó ni se desplegó backend; MongoDB no fue modificado.
 
+
+
+### Estado de cierre de esta iteración
+
+- Head actual de PR #5: `31a61ccc1dca4f377e3c8f25d091a510202dacf1` (actualización documental sobre el código funcional `68ef3acfcb15438476188105ec969d5b0e90bc0c`).
+- CI del head documental: run `53161691135` (run 699), aprobado.
+- Cloudflare Pages: preview desplegado para el código funcional `68ef3ac` en `https://c9009e73.goku-lab-academic-management-system.pages.dev`; el head documental `31a61cc` aún no tiene un despliegue independiente confirmado.
+- PR #5 continúa abierta y en borrador; Render backend y MongoDB permanecen sin cambios.
