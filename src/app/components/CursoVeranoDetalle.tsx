@@ -65,6 +65,7 @@ export function CursoVeranoDetalle() {
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([]);
   const [inscripciones, setInscripciones] = useState<Inscripcion[]>([]);
   const [sortState, setSortState] = useState<SortState | null>({ key: 'nombreAlumno', direction: 'asc' });
+  const [sortPagosExperience, setSortPagosExperience] = useState<SortState | null>({ key: 'fechaPago', direction: 'desc' });
   const inscripcionesOrdenadas = useMemo(() => sortRows(inscripciones, sortState), [inscripciones, sortState]);
   const [profesores, setProfesores] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -584,10 +585,16 @@ export function CursoVeranoDetalle() {
                                 </div>
                                 {ins.pagos && ins.pagos.length > 0 ? (
                                   <div className="gl-table-scroll ">
-                                    <table className="gl-data-table gl-data-table w-full text-sm">
-                                      <thead><tr className="text-left text-xs text-gray-500"><th className="py-1">Fecha efectiva</th><th>Importe</th><th>Método</th><th>Referencia / notas</th><th>Acciones</th></tr></thead>
+                                    <table className="gl-data-table w-full text-sm">
+                                      <thead><tr className="text-left text-xs text-gray-500">
+                                        <SortableTableHead label="Fecha efectiva" sortKey="fechaPago" sortState={sortPagosExperience} onSort={(key) => setSortPagosExperience((current) => nextSortState(current, key))} className="py-1" />
+                                        <SortableTableHead label="Importe" sortKey="montoPago" sortState={sortPagosExperience} onSort={(key) => setSortPagosExperience((current) => nextSortState(current, key))} className="py-1 text-right" align="right" />
+                                        <SortableTableHead label="Método" sortKey="metodoPago" sortState={sortPagosExperience} onSort={(key) => setSortPagosExperience((current) => nextSortState(current, key))} className="py-1" />
+                                        <SortableTableHead label="Referencia / notas" sortKey="referencia" sortState={sortPagosExperience} onSort={(key) => setSortPagosExperience((current) => nextSortState(current, key))} className="py-1" />
+                                        <th>Acciones</th>
+                                      </tr></thead>
                                       <tbody>
-                                        {ins.pagos.map((pago) => (
+                                        {sortRows(ins.pagos, sortPagosExperience).map((pago) => (
                                           <tr key={pago._id} className={`border-t border-amber-200 ${pago.activo === false ? "opacity-60" : ""}`}>
                                             <td className="py-2">{formatFechaLocal(pago.fechaPago)}</td>
                                             <td className="font-semibold">${Number(pago.montoPago).toFixed(2)}{pago.activo === false && <span className="ml-2 text-xs text-red-700">Anulado</span>}</td>
