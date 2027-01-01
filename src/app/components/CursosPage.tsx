@@ -287,8 +287,8 @@ export function CursosPage() {
 
           {/* Tabla con scroll */}
           <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-[18rem] max-h-[calc(100vh-15rem)]">
-            <div className="overflow-x-auto overflow-y-auto flex-1">
-              <table className="w-full table-auto divide-y divide-gray-200 text-sm">
+            <div className="gl-table-scroll  overflow-y-auto flex-1">
+              <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900">
                     <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
