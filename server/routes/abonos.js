@@ -22,7 +22,7 @@ function parseFechaAbono(raw) {
 // ============================================================
 // Helper: recalcular Pago basado en sus abonos
 // ============================================================
-async function recalcularPagoDesdeAbonos(pagoId) {
+async function recalcularPagoDesdeAbonos(pagoId, { preservarPagadoConDescuentoLegacy = false } = {}) {
   const pago = await Pago.findOne({ pagoId });
   if (!pago) return { ok: false, reason: 'Pago no encontrado' };
 
@@ -48,7 +48,13 @@ async function recalcularPagoDesdeAbonos(pagoId) {
     abonos.every((abono) => (Number(abono.montoAbono) || 0) === 0 && !abono.esDescuento) &&
     pago.estatus === "Pagado" &&
     Boolean(pago.fechaPago);
-  const descuentoAplicado = soloMarcadoresCeroHistoricos
+  const preservarDescuentoHistorico =
+    preservarPagadoConDescuentoLegacy &&
+    pago.estatus === "Pagado" &&
+    Number(pago.descuentoAplicado) > 0 &&
+    totalAbonado > 0;
+  const preservarEstadoHistorico = soloMarcadoresCeroHistoricos || preservarDescuentoHistorico;
+  const descuentoAplicado = preservarEstadoHistorico
     ? Number(pago.descuentoAplicado) || 0
     : abonos.reduce(
     (maximo, abono) => {
@@ -63,16 +69,16 @@ async function recalcularPagoDesdeAbonos(pagoId) {
   );
   const montoObjetivo = pago.montoPago * (1 - descuentoAplicado / 100);
 
-  let nuevoEstatus = soloMarcadoresCeroHistoricos ? pago.estatus : "Pendiente";
-  let nuevaFechaPago = soloMarcadoresCeroHistoricos ? pago.fechaPago : null;
+  let nuevoEstatus = preservarEstadoHistorico ? pago.estatus : "Pendiente";
+  let nuevaFechaPago = preservarEstadoHistorico ? pago.fechaPago : null;
 
-  if (!soloMarcadoresCeroHistoricos && tieneAbonos && totalAbonado >= montoObjetivo) {
+  if (!preservarEstadoHistorico && tieneAbonos && totalAbonado >= montoObjetivo) {
     nuevoEstatus = "Pagado";
     const ultimo = [...abonos].sort(
       (a, b) => new Date(b.fechaAbono).getTime() - new Date(a.fechaAbono).getTime()
     )[0];
     nuevaFechaPago = ultimo.fechaAbono;
-  } else if (!soloMarcadoresCeroHistoricos && totalAbonado > 0) {
+  } else if (!preservarEstadoHistorico && totalAbonado > 0) {
     nuevoEstatus = "Parcial";
   }
 
@@ -210,7 +216,7 @@ router.post("/", async (req, res) => {
       });
       await nuevoAbono.save();
 
-      const recalculo = await recalcularPagoDesdeAbonos(pagoId);
+      const recalculo = await recalcularPagoDesdeAbonos(pagoId, { preservarPagadoConDescuentoLegacy: true });
       cache.flushAll();
       return res.status(201).json({
         message: "Mes sin pago registrado como condonación del 100%.",
@@ -245,7 +251,7 @@ router.post("/", async (req, res) => {
       });
       await nuevoAbono.save();
 
-      const recalculo = await recalcularPagoDesdeAbonos(pagoId);
+      const recalculo = await recalcularPagoDesdeAbonos(pagoId, { preservarPagadoConDescuentoLegacy: true });
 
       // ============================================================
       // CAMBIO DE TARIFA FUTURA
