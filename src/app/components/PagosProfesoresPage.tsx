@@ -556,7 +556,7 @@ export function PagosProfesoresPage() {
                                     <tr>
                                       <SortableTableHead label="Fecha" sortKey="fecha" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2" />
                                       <SortableTableHead label="Horas/Sem." sortKey="horasTrabajadas" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2 text-right" align="right" />
-                                      <th className="px-4 py-2 text-right">Asistencia</th>
+                                      <SortableTableHead label="Asistencia" sortKey="asistencia" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2 text-right" align="right" />
                                       <SortableTableHead label="Monto" sortKey="montoCalculado" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2 text-right" align="right" />
                                       <SortableTableHead label="Método" sortKey="metodoPago" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2" />
                                       <SortableTableHead label="Obs." sortKey="observaciones" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2" />
@@ -564,7 +564,7 @@ export function PagosProfesoresPage() {
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-gray-100">
-                                    {sortRows(grupo.pagos, sortDetalle).map((p) => {
+                                    {sortRows(grupo.pagos, sortDetalle, (p, key) => {\n                                      if (key === 'asistencia') {\n                                        if (p.tipoPago === 'fijo_mensual') return null;\n                                        const lunes = lunesDeSemana(parsearFechaLocal(p.fecha));\n                                        return horasAsistencia[`${p.idProfesor}__${lunes}`] ?? null;\n                                      }\n                                      return (p as any)[key];\n                                    }).map((p) => {
                                       let horasAsist: number | null = null;
                                       if (p.tipoPago === 'por_hora') {
                                         const lunes = lunesDeSemana(parsearFechaLocal(p.fecha));
