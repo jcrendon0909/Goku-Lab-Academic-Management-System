@@ -15,7 +15,7 @@ const positionClasses = {
 
 const BackgroundVideo: React.FC<BackgroundVideoProps> = ({ videoSrc, decorativeVideos = [], children }) => {
   return (
-    // ✅ Cambio: w-full en lugar de w-screen para evitar desborde por scroll
+    // El fondo debe acompañar el alto real del contenido sin crear un viewport anidado.
     <div className="relative w-full min-h-full min-h-[calc(100vh-4rem)] overflow-visible">
       <video
         autoPlay
@@ -43,7 +43,7 @@ const BackgroundVideo: React.FC<BackgroundVideoProps> = ({ videoSrc, decorativeV
         </video>
       ))}
 
-      {/* ✅ Cambio: items-center para centrar horizontalmente, justify-center para centrar verticalmente */}
+      {/* El contenido fluye desde arriba y puede crecer; el scroll lo administra Layout. */}
       <div className="relative z-10 w-full min-h-full flex items-start justify-center p-1 md:p-2">
         <div className="w-full max-w-7xl mx-auto min-h-full flex flex-col">
           {children}
