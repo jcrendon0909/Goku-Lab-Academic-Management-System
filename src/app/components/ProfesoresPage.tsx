@@ -245,10 +245,6 @@ export function ProfesoresPage() {
     setSortConfig({ key, direction });
   };
 
-  const getSortIcon = (key: keyof Profesor) => {
-    if (!sortConfig || sortConfig.key !== key) return '⇅';
-    return sortConfig.direction === 'asc' ? '↑' : '↓';
-  };
 
   const profesoresFiltrados = useMemo(() => {
     let resultado = [...profesores];
