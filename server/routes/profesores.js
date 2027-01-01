@@ -83,8 +83,18 @@ router.post("/", requireRole("admin"), async (req, res) => {
       password,
     } = req.body;
 
-    if (!nombre || !nombre.trim()) {
+    if (typeof nombre !== "string" || !nombre.trim()) {
       return res.status(400).json({ error: "El nombre es obligatorio" });
+    }
+    const tipoPagoValidado = tipoPago || "fijo_mensual";
+    if (!["por_hora", "fijo_mensual"].includes(tipoPagoValidado)) {
+      return res.status(400).json({ error: "Tipo de pago inválido." });
+    }
+    const salarioHoraNumero = Number(salarioPorHora ?? 0);
+    const salarioMensualNumero = Number(salarioMensual ?? 0);
+    if (!Number.isFinite(salarioHoraNumero) || salarioHoraNumero < 0 ||
+        !Number.isFinite(salarioMensualNumero) || salarioMensualNumero < 0) {
+      return res.status(400).json({ error: "Los salarios deben ser importes numéricos no negativos." });
     }
     if (crearUsuario && (!usuario || !password)) {
       return res.status(400).json({ error: "Usuario y contraseña son requeridos" });
@@ -114,9 +124,9 @@ router.post("/", requireRole("admin"), async (req, res) => {
         telefono: telefono || "",
         email: email || "",
         fechaNacimiento: fechaNacimiento || null,
-        tipoPago: tipoPago || "fijo_mensual",
-        salarioPorHora: tipoPago === "por_hora" ? (salarioPorHora || 0) : 0,
-        salarioMensual: tipoPago === "fijo_mensual" ? (salarioMensual || 0) : 0,
+        tipoPago: tipoPagoValidado,
+        salarioPorHora: tipoPagoValidado === "por_hora" ? salarioHoraNumero : 0,
+        salarioMensual: tipoPagoValidado === "fijo_mensual" ? salarioMensualNumero : 0,
         estatus: estatus || "Activo",
       });
       await nuevoProfesor.save({ session });
@@ -172,7 +182,21 @@ router.patch("/:id", requireRole("admin"), async (req, res) => {
         throw error;
       }
 
-      if (nombre !== undefined) profesor.nombre = String(nombre).trim();
+      if (nombre !== undefined) {
+        if (typeof nombre !== "string" || !nombre.trim()) {
+          const error = new Error("El nombre es obligatorio.");
+          error.status = 400;
+          throw error;
+        }
+        profesor.nombre = nombre.trim();
+      }
+      for (const [campo, valor] of [["salarioPorHora", salarioPorHora], ["salarioMensual", salarioMensual]]) {
+        if (valor !== undefined && (!Number.isFinite(Number(valor)) || Number(valor) < 0)) {
+          const error = new Error("Los salarios deben ser importes numéricos no negativos.");
+          error.status = 400;
+          throw error;
+        }
+      }
       if (telefono !== undefined) profesor.telefono = telefono;
       if (email !== undefined) profesor.email = email;
       if (fechaNacimiento !== undefined) profesor.fechaNacimiento = fechaNacimiento;
@@ -185,10 +209,10 @@ router.patch("/:id", requireRole("admin"), async (req, res) => {
         profesor.tipoPago = tipoPago;
         if (tipoPago === "por_hora") {
           profesor.salarioMensual = 0;
-          if (salarioPorHora !== undefined) profesor.salarioPorHora = salarioPorHora;
+          if (salarioPorHora !== undefined) profesor.salarioPorHora = Number(salarioPorHora);
         } else {
           profesor.salarioPorHora = 0;
-          if (salarioMensual !== undefined) profesor.salarioMensual = salarioMensual;
+          if (salarioMensual !== undefined) profesor.salarioMensual = Number(salarioMensual);
         }
       } else {
         if (salarioPorHora !== undefined && profesor.tipoPago === "por_hora") {
