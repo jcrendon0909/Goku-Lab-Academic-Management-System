@@ -129,7 +129,7 @@ export function CursoVeranoForm() {
   if (cargandoDatos) {
     return (
       <BackgroundVideo videoSrc="https://media.gokulab.mx/Galery/videos/gokulabanimado.mp4" decorativeVideos={decorativeVideos}>
-        <div className="flex items-center justify-center min-h-screen">
+        <div className="flex items-center justify-center min-h-full">
           <div className="text-white text-xl">⏳ Cargando curso...</div>
         </div>
       </BackgroundVideo>
