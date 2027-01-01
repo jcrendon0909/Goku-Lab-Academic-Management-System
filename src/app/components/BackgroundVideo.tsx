@@ -44,7 +44,7 @@ const BackgroundVideo: React.FC<BackgroundVideoProps> = ({ videoSrc, decorativeV
       ))}
 
       {/* ✅ Cambio: items-center para centrar horizontalmente, justify-center para centrar verticalmente */}
-      <div className="relative z-10 w-full h-full flex items-center justify-center p-1 md:p-2 overflow-hidden">
+      <div className="relative z-10 w-full min-h-full flex items-start justify-center p-1 md:p-2">
         <div className="w-full max-w-7xl mx-auto h-full flex flex-col">
           {children}
         </div>
