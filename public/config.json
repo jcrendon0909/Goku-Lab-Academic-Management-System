@@ -1,10 +1,10 @@
 {
-  "apiUrl": "https://goku-lab-academic-management-system.onrender.com",
+  "apiUrl": "https://goku-lab-academic-management-system-vqxv.onrender.com",
   "instances": [
     {
-      "id": "render-produccion",
-      "label": "Render producción (servicio verificado)",
-      "url": "https://goku-lab-academic-management-system.onrender.com"
+      "id": "render-nueva",
+      "label": "Render nueva (Cuenta principal)",
+      "url": "https://goku-lab-academic-management-system-vqxv.onrender.com"
     }
   ]
 }
