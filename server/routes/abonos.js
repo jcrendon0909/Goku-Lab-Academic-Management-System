@@ -54,10 +54,15 @@ async function recalcularPagoDesdeAbonos(pagoId, { preservarPagadoConDescuentoLe
     Boolean(pago.fechaPago) &&
     abonos.some((abono) =>
       (Number(abono.montoAbono) || 0) === 0 &&
+      !abono.esDescuento &&
       /mes sin pago|abonado en \$0/i.test(String(abono.notas || ""))
     );
+  const condonacionExplicitaTotal = abonos.some((abono) =>
+    abono.esDescuento && Number(abono.descuentoPorcentaje) >= 100
+  );
   const preservarDescuentoHistorico =
     preservarPagadoConDescuentoLegacy &&
+    !condonacionExplicitaTotal &&
     pago.estatus === "Pagado" &&
     Number(pago.descuentoAplicado) > 0 &&
     totalAbonado > 0;
