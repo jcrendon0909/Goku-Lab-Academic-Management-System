@@ -239,7 +239,7 @@ export function EditorInscripciones() {
                   <SortableTableHead label="Inicio Pago" sortKey="fechaInicioPago" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
                   <SortableTableHead label="Modalidad" sortKey="modalidad" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
                   <SortableTableHead label="Comentarios" sortKey="comentarios" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
-                  <th className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider">Correcto</th>
+                  <SortableTableHead label="Correcto" sortKey="correcto" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider" align="center" />
                   <th className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider">Acciones</th>
                 </tr>
               </thead>
