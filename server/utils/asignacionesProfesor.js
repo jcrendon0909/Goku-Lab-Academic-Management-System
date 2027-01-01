@@ -64,7 +64,14 @@ export function registrarCambioProfesorGrupo(
     abierta.fechaFin = fechaCambio;
   } else if (actualId) {
     const inicioBase = grupo.fechaCreacion || grupo.createdAt || fechaCambio;
-    const inicio = new Date(inicioBase);
+    const inicioRaw = new Date(inicioBase);
+    const inicio = Number.isNaN(inicioRaw.getTime())
+      ? inicioRaw
+      : new Date(Date.UTC(
+          inicioRaw.getUTCFullYear(),
+          inicioRaw.getUTCMonth(),
+          inicioRaw.getUTCDate()
+        ));
     if (Number.isNaN(inicio.getTime()) || fechaCambio < inicio) {
       throw new Error("La fecha efectiva no puede ser anterior al inicio conocido del grupo.");
     }
