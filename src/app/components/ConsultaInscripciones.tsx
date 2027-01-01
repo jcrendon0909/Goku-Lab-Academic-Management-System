@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { Search, RefreshCw, Eye, Edit2, Trash2 } from 'lucide-react';
 import { formatearFechaDisplay, formatearFechaHoraMexico } from '../../utils/fechas';
+import { sortRows } from '../utils/tableSorting';
 
 interface Inscripcion {
   _id: string;
@@ -167,22 +168,10 @@ export function ConsultaInscripciones() {
     return resultado;
   }, [inscripciones, filtroAlumno, filtroGrupo, filtroEstatus]);
 
-  const inscripcionesOrdenadas = useMemo(() => {
-    if (!sortConfig) return inscripcionesFiltradas;
-    const sorted = [...inscripcionesFiltradas];
-    sorted.sort((a, b) => {
-      let aVal: any = a[sortConfig.key];
-      let bVal: any = b[sortConfig.key];
-      if (aVal === undefined || aVal === null) aVal = '';
-      if (bVal === undefined || bVal === null) bVal = '';
-      if (typeof aVal === 'string') aVal = aVal.toLowerCase();
-      if (typeof bVal === 'string') bVal = bVal.toLowerCase();
-      if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
-      if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
-      return 0;
-    });
-    return sorted;
-  }, [inscripcionesFiltradas, sortConfig]);
+  const inscripcionesOrdenadas = useMemo(
+    () => sortRows(inscripcionesFiltradas, sortConfig),
+    [inscripcionesFiltradas, sortConfig]
+  );
 
   const requestSort = (key: keyof Inscripcion) => {
     let direction: 'asc' | 'desc' = 'asc';
