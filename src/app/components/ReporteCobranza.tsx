@@ -447,8 +447,8 @@ export function ReporteCobranza() {
                     >
                       Recibido por {getSortIcon('recibidoPor')}
                     </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[150px] cursor-pointer hover:bg-white/10" onClick={() => handleSort('notas')}>
-                      Observaciones {getSortIcon('notas')}
+                    <th className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[150px] cursor-pointer hover:bg-white/10" onClick={() => handleSort('observaciones')}>
+                      Observaciones {getSortIcon('observaciones')}
                     </th>
                     <th className="px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap">
                       Acciones
