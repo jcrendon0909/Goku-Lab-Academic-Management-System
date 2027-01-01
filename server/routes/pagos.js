@@ -217,7 +217,7 @@ router.get("/lista-completa", async (req, res) => {
     const pageNum = Math.max(1, Number.parseInt(page, 10) || 1);
     const limitNum = Math.min(100, Math.max(1, Number.parseInt(limit, 10) || 50));
     const skip = (pageNum - 1) * limitNum;
-    const cacheKey = \`pagos-\${mes}-\${anio}-\${vista}-\${busquedaTexto}-\${pageNum}-\${limitNum}-\${criterioFechaPagados}\`;
+    const cacheKey = ["pagos", mes, anio, vista, busquedaTexto, pageNum, limitNum, criterioFechaPagados].join("-");
     const cachedData = cache.get(cacheKey);
     if (cachedData) return res.json(cachedData);
 
