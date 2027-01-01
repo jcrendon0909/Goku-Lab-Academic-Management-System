@@ -632,7 +632,7 @@ export function GruposPage() {
                     onChange={(e) => setGrupoEditando({ ...grupoEditando, fechaEfectivaProfesor: e.target.value })}
                     className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
                   />
-                  <p className="mt-1 text-xs text-gray-500">La asignación anterior se conserva hasta esta fecha; la nueva aplica desde ese día.</p>
+                  <p className="mt-1 text-xs text-gray-500">La asignación anterior se conserva hasta esta fecha; la nueva aplica desde ese día. Usa hoy o una fecha pasada.</p>
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1">Nombre del Profesor (Manual)</label>
