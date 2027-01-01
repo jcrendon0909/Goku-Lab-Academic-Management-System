@@ -26,6 +26,7 @@ export function EditorInscripciones() {
   const [cargando, setCargando] = useState(true);
   const [pagina, setPagina] = useState(1);
   const [totalPaginas, setTotalPaginas] = useState(1);
+  const [totalRegistros, setTotalRegistros] = useState(0);
   const [filtro, setFiltro] = useState('');
   const [filtroGrupo, setFiltroGrupo] = useState('');
   const [sortState, setSortState] = useState<SortState | null>({ key: 'nombreAlumno', direction: 'asc' });
@@ -46,6 +47,7 @@ export function EditorInscripciones() {
       if (!res.ok) throw new Error('Error al cargar inscripciones');
       const data = await res.json();
       setInscripciones(data.inscripciones);
+      setTotalRegistros(data.total ?? data.inscripciones.length);
       setTotalPaginas(data.totalPages);
     } catch (error: any) {
       toast.error(error.message || 'Error al cargar');
@@ -226,7 +228,7 @@ export function EditorInscripciones() {
               className="gl-filter-control gl-filter-control--dark w-full px-4"
             />
           </div>
-          <span className="text-white/60 text-sm">{inscripciones.length} inscripciones</span>
+          <span className="text-white/60 text-sm">{totalRegistros} inscripciones</span>
         </div>
 
         {/* Tabla editable */}
