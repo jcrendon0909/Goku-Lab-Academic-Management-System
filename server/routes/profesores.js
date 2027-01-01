@@ -215,10 +215,10 @@ router.patch("/:id", requireRole("admin"), async (req, res) => {
       }
 
       await profesor.save({ session });
-      if (estatus !== undefined) {
+      if (estatus !== undefined || nombre !== undefined) {
         const usuarioVinculado = await Usuario.findOne({ idProfesor: id }).session(session);
         if (usuarioVinculado) {
-          usuarioVinculado.activo = estatus === "Activo";
+          if (estatus !== undefined) usuarioVinculado.activo = estatus === "Activo";
           if (nombre !== undefined) usuarioVinculado.nombreCompleto = String(nombre).trim();
           await usuarioVinculado.save({ session });
         }
