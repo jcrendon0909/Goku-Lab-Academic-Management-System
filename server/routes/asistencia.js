@@ -385,7 +385,7 @@ router.get('/profesor/:idProfesor', async (req, res) => {
 // ============================================================
 router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
   try {
-    const { asistencias, estadoSesion, observaciones, registradoPor } = req.body;
+    const { asistencias, estadoSesion, observaciones } = req.body;
 
     if (!asistencias || !Array.isArray(asistencias) || asistencias.length === 0) {
       return res.status(400).json({ error: 'No se enviaron asistencias' });
