@@ -564,7 +564,14 @@ export function PagosProfesoresPage() {
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-gray-100">
-                                    {sortRows(grupo.pagos, sortDetalle, (p, key) => {\n                                      if (key === 'asistencia') {\n                                        if (p.tipoPago === 'fijo_mensual') return null;\n                                        const lunes = lunesDeSemana(parsearFechaLocal(p.fecha));\n                                        return horasAsistencia[`${p.idProfesor}__${lunes}`] ?? null;\n                                      }\n                                      return (p as any)[key];\n                                    }).map((p) => {
+                                    {sortRows(grupo.pagos, sortDetalle, (p, key) => {
+                                      if (key === 'asistencia') {
+                                        if (p.tipoPago === 'fijo_mensual') return null;
+                                        const lunes = lunesDeSemana(parsearFechaLocal(p.fecha));
+                                        return horasAsistencia[`${p.idProfesor}__${lunes}`] ?? null;
+                                      }
+                                      return (p as any)[key];
+                                    }).map((p) => {
                                       let horasAsist: number | null = null;
                                       if (p.tipoPago === 'por_hora') {
                                         const lunes = lunesDeSemana(parsearFechaLocal(p.fecha));
