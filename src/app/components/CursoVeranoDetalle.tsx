@@ -594,7 +594,7 @@ export function CursoVeranoDetalle() {
                                         <th>Acciones</th>
                                       </tr></thead>
                                       <tbody>
-                                        {sortRows(ins.pagos || [], sortPagosExperience).map((pago) => (
+                                        {sortRows(ins.pagos || [], sortPagosExperience, (pago, key) => key === 'referencia' ? `${pago.referencia || ''} ${pago.notas || ''}` : (pago as any)[key]).map((pago) => (
                                           <tr key={pago._id} className={`border-t border-amber-200 ${pago.activo === false ? "opacity-60" : ""}`}>
                                             <td className="py-2">{formatFechaLocal(pago.fechaPago)}</td>
                                             <td className="font-semibold">${Number(pago.montoPago).toFixed(2)}{pago.activo === false && <span className="ml-2 text-xs text-red-700">Anulado</span>}</td>
