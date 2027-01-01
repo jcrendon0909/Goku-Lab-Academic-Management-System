@@ -228,7 +228,7 @@ export function GastosPage() {
         </div>
 
         {/* Filtros */}
-        <div className="bg-white rounded-xl shadow-sm p-4 border border-gray-100 mb-6 flex flex-wrap gap-4 items-end">
+        <div className="gl-filter-toolbar bg-white rounded-xl shadow-sm p-4 border border-gray-100 mb-6">
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">Mes</label>
             <select
