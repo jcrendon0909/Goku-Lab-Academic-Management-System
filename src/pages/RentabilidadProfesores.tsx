@@ -228,8 +228,8 @@ export default function RentabilidadProfesores() {
 
       {/* Tabla Leaderboard */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
+        <div className="gl-table-scroll">
+          <table className="gl-data-table w-full text-sm text-left">
             <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500 font-bold">
               <tr>
                 <th className="px-4 py-4 w-12 text-center">#</th>
