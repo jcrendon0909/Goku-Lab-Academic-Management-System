@@ -5,7 +5,7 @@ import { filtroInscripcionVigenteEnFecha } from "./filtroInscripcionVigenteEnFec
 test("el filtro incluye inscripciones activas y finalizadas vigentes", () => {
   const filtro = filtroInscripcionVigenteEnFecha("2027-01-01");
   assert.deepEqual(filtro.$and[0].$or, [
-    { estatus: { $in: ["Activa", "activa", "ACTIVA"] } },
+    { estatus: { $in: ["Activa", "activa", "ACTIVA", "active"] } },
     {
       estatus: { $in: ["Finalizada", "finalizada", "FINALIZADA"] },
       fechaFin: { $gte: new Date("2027-01-01T00:00:00.000Z") },
