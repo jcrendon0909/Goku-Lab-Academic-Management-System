@@ -3,11 +3,10 @@ import { notifyDataChanged } from "../utils/dataSync";
 // ============================================================
 // CONFIGURACIÓN DINÁMICA DE LA URL DEL BACKEND
 // ============================================================
-// Prioridad de resolución (de mayor a menor):
-//   1. localStorage["goku_api_url"]   → override manual del usuario (selector)
-//   2. /config.json                   → valor por defecto editable vía deploy
-//   3. endpoint principal fijo        → respaldo si /config.json no responde
-//   4. http://localhost:4000          → solo en desarrollo
+// Prioridad de resolución:
+//   Desarrollo: override local permitido → VITE_API_URL → localhost:4000.
+//   Producción: override incluido en /config.json → /config.json → endpoint canónico.
+// Los previews *.pages.dev se bloquean antes de resolver cualquier backend.
 // ============================================================
 
 const DEFAULT_API_URL =
@@ -71,16 +70,25 @@ async function resolveApiUrl(): Promise<string> {
   const instanciasPermitidas = cfg?.instances || [];
 
   if (stored) {
-    const urlPermitida = instanciasPermitidas.some(
-      (instancia) => instancia.url.replace(/\/+$/, "") === stored.replace(/\/+$/, "")
+    const urlNormalizada = stored.replace(/\/+$/, "");
+    const urlPermitidaPorConfig = instanciasPermitidas.some(
+      (instancia) => instancia.url.replace(/\/+$/, "") === urlNormalizada
     );
-    // Evita seguir usando endpoints obsoletos guardados en el navegador.
-    if (urlPermitida) {
+    const urlLocalPermitida = import.meta.env.DEV &&
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(urlNormalizada);
+    // En desarrollo se permite localhost; en producción solo instancias declaradas.
+    if (urlPermitidaPorConfig || urlLocalPermitida) {
       cachedApiUrl = stored;
       return stored;
     }
-    // Si no se pudo cargar la configuración, no confiar en un override antiguo.
+    // Evita conservar endpoints antiguos o no autorizados en el navegador.
     localStorage.removeItem(API_URL_STORAGE_KEY);
+  }
+
+  // No permitir que /config.json de producción desvíe el entorno local a producción.
+  if (import.meta.env.DEV) {
+    cachedApiUrl = DEFAULT_API_URL;
+    return DEFAULT_API_URL;
   }
 
   if (cfg?.apiUrl) {
@@ -116,6 +124,7 @@ export async function obtenerConfiguracionApi(): Promise<{
 
   let origen: "localStorage" | "config.json" | "env" | "default" = "default";
   if (stored) origen = "localStorage";
+  else if (import.meta.env.DEV && DEFAULT_API_URL) origen = "env";
   else if (cachedConfig?.apiUrl) origen = "config.json";
   else if (DEFAULT_API_URL) origen = "env";
 
