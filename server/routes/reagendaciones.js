@@ -5,6 +5,7 @@ import Reagendacion from "../models/Reagendacion.js";
 import Grupo from "../models/Grupo.js";
 import Inscripcion from "../models/Inscripcion.js";
 import Asistencia from "../models/Asistencia.js";
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 import {
   parseFechaHoraMexico, parseFechaCalendario, fechaCalendarioMexico,
   diaSemanaMexico, horaMexico, rangoDiaMexico, rangoDiaCalendario,
@@ -143,11 +144,13 @@ async function verificarConflictosHorario({
   // 1. Verificar conflicto del profesor
   if (idProfesor) {
     // Obtener grupos del profesor en ese día
-    const gruposProfesor = await Grupo.find({
-      idProfesor,
+    const gruposProfesorCandidatos = await Grupo.find({
       Estatus: "Activo",
       diaClase: diaSemanaCapitalized,
     }).lean();
+    const gruposProfesor = gruposProfesorCandidatos.filter((grupo) =>
+      obtenerAsignacionProfesorEnFecha(grupo, fecha)?.idProfesor === String(idProfesor)
+    );
 
     // Verificar si alguno coincide en horario
     for (const grupo of gruposProfesor) {
@@ -258,11 +261,17 @@ router.post("/", requireRole("admin"), async (req, res) => {
     }
 
     // Preparar datos de profesores
-    const idProfesorOriginal = grupoOrigen.idProfesor || "";
-    const profesorOriginalNombre = grupoOrigen.nombreProfesor || "Sin profesor";
+    const fechaNuevaAsignacion = parseFechaHoraMexico(fechaHoraNueva);
+    const fechaOriginalAsignacion = fechaHoraOriginal
+      ? parseFechaHoraMexico(fechaHoraOriginal)
+      : fechaNuevaAsignacion;
+    const asignacionOriginal = obtenerAsignacionProfesorEnFecha(grupoOrigen, fechaOriginalAsignacion);
+    const asignacionNueva = obtenerAsignacionProfesorEnFecha(grupoNuevo || grupoOrigen, fechaNuevaAsignacion);
+    const idProfesorOriginal = asignacionOriginal?.idProfesor || "";
+    const profesorOriginalNombre = asignacionOriginal?.nombreProfesor || "Sin profesor";
 
-    let idProfesorNuevo = grupoNuevo?.idProfesor || idProfesorOriginal;
-    let profesorNuevoNombre = grupoNuevo?.nombreProfesor || profesorOriginalNombre;
+    const idProfesorNuevo = asignacionNueva?.idProfesor || idProfesorOriginal;
+    const profesorNuevoNombre = asignacionNueva?.nombreProfesor || profesorOriginalNombre;
 
     // ✅ VALIDACIÓN DE CONFLICTOS DE HORARIO
     const duracion = grupoOrigen.duracionClase || "2 horas";
