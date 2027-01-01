@@ -310,11 +310,11 @@ router.post("/", async (req, res) => {
               inscripcion.historialModificaciones || [];
             inscripcion.historialModificaciones.push({
               fecha: new Date(),
-              usuario: "admin",
+              usuario: req.user?.usuario || "admin",
               cambios: {
                 montoMensualidad: {
-                  old: tarifaAnterior,
-                  new: nuevaTarifa,
+                  de: tarifaAnterior,
+                  a: nuevaTarifa,
                   razon: "Cambio de tarifa desde abono",
                 },
               },
