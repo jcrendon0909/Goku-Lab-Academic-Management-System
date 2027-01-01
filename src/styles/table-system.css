@@ -81,3 +81,15 @@
   .gl-data-table { min-width: 600px; }
   .gl-table-scroll { -webkit-overflow-scrolling: touch; }
 }
+
+.gl-filter-control--dark {
+  background: rgba(15, 23, 42, .38);
+  color: #fff;
+  border-color: rgba(255,255,255,.28);
+}
+.gl-filter-control--dark::placeholder { color: rgba(255,255,255,.65); }
+.gl-filter-control--dark:focus {
+  background: rgba(15, 23, 42, .52);
+  border-color: #26aaa3;
+  color: #fff;
+}
