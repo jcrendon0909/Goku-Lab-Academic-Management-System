@@ -101,7 +101,7 @@ router.post('/forgot-password', async (req, res) => {
         const token = crypto.randomBytes(32).toString('hex');
         const expires = Date.now() + 3600000; // 1 hora
 
-        user.resetPasswordToken = token;
+        user.resetPasswordToken = crypto.createHash('sha256').update(token).digest('hex');
         user.resetPasswordExpires = new Date(expires);
         await user.save();
 
@@ -130,9 +130,11 @@ router.post('/reset-password', async (req, res) => {
             return res.status(400).json({ error: "Faltan datos" });
         }
 
+        const tokenHash = crypto.createHash('sha256').update(String(token)).digest('hex');
         const user = await Usuario.findOne({
-            resetPasswordToken: token,
-            resetPasswordExpires: { $gt: Date.now() }
+            resetPasswordToken: tokenHash,
+            resetPasswordExpires: { $gt: Date.now() },
+            activo: { $ne: false },
         });
 
         if (!user) {
