@@ -8,6 +8,7 @@ import mongoose from "mongoose";
 import { sincronizarPagosDesdeInscripciones } from "./pagos.js";
 import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 
 const router = express.Router();
 
@@ -217,7 +218,8 @@ router.get("/alumno/:idAlumno", async (req, res) => {
 
     const idProfesor = String(req.user?.idProfesor || "");
     const grupos = idProfesor
-      ? await Grupo.find({ idProfesor, Estatus: "Activo" }).select("IdGrupo").lean()
+      ? (await Grupo.find({ Estatus: "Activo" }).select("IdGrupo idProfesor nombreProfesor fechaCreacion createdAt historialProfesores").lean())
+          .filter((grupo) => obtenerAsignacionProfesorEnFecha(grupo, parseFechaCalendario(fechaHoyCalendarioMexico()))?.idProfesor === idProfesor)
       : [];
     const idsGrupo = grupos.map((grupo) => grupo.IdGrupo);
     const inscripciones = idsGrupo.length
@@ -558,10 +560,13 @@ router.get("/grupo/:grupoId", async (req, res) => {
     if (!esAdmin) {
       const grupo = await Grupo.findOne({
         IdGrupo: grupoId,
-        idProfesor: String(req.user?.idProfesor || ""),
         Estatus: "Activo",
       }).lean();
-      if (!grupo) {
+      const asignacion = grupo && obtenerAsignacionProfesorEnFecha(
+        grupo,
+        parseFechaCalendario(fechaHoyCalendarioMexico())
+      );
+      if (!grupo || asignacion?.idProfesor !== String(req.user?.idProfesor || "")) {
         return res.status(403).json({ error: "No tienes permisos para consultar este grupo." });
       }
     }
