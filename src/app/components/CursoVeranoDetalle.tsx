@@ -584,7 +584,7 @@ export function CursoVeranoDetalle() {
                                 </div>
                                 {ins.pagos && ins.pagos.length > 0 ? (
                                   <div className="gl-table-scroll ">
-                                    <table className="gl-data-table w-full text-sm">
+                                    <table className="gl-data-table gl-data-table w-full text-sm">
                                       <thead><tr className="text-left text-xs text-gray-500"><th className="py-1">Fecha efectiva</th><th>Importe</th><th>Método</th><th>Referencia / notas</th><th>Acciones</th></tr></thead>
                                       <tbody>
                                         {ins.pagos.map((pago) => (
