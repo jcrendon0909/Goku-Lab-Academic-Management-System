@@ -82,7 +82,7 @@ export function ConsultaInscripciones() {
     setGuardando(true);
     try {
       const res = await apiFetch(
-        `/inscripciones/${editando.idAlumno}/${editando.grupoId}`,
+        `/admin/inscripciones/${editando._id}`,
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -100,10 +100,8 @@ export function ConsultaInscripciones() {
       if (!res.ok) throw new Error(data.error || 'Error al guardar');
 
       let msg = 'Inscripción actualizada';
-      if (data.pagosRegenerados) {
-        msg += ` (${data.pagosRegenerados} pagos regenerados)`;
-      } else if (data.pagosActualizados) {
-        msg += ` (${data.pagosActualizados} pagos actualizados)`;
+      if (data.cargosFuturosActualizados) {
+        msg += ` (${data.cargosFuturosActualizados} cargos futuros actualizados)`;
       }
       toast.success(msg);
       setEditando(null);
