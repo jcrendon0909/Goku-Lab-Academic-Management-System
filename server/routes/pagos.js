@@ -312,7 +312,7 @@ router.get("/lista-completa", async (req, res) => {
           estatus: pago.estatus,
           tipoPago: pago.tipoPago,
         });
-        const { montoOriginal, descuentoAplicado, monto, pagado, saldo, status } = resumenCargo;
+        const { montoOriginal, monto, pagado, saldo, status } = resumenCargo;
 
         return {
           clave: `${fechaVencimiento.getUTCFullYear()}-${String(
