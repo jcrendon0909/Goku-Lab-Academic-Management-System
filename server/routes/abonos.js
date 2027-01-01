@@ -194,7 +194,8 @@ async function calcularAplicacionesAbono({
     const anio = fechaAncla.getUTCFullYear() + Math.floor((fechaAncla.getUTCMonth() + offset) / 12);
     const mes = (fechaAncla.getUTCMonth() + offset) % 12;
     const primerDiaMes = new Date(Date.UTC(anio, mes, 1));
-    if (fechaFin && primerDiaMes > new Date(Date.UTC(fechaFin.getUTCFullYear(), fechaFin.getUTCMonth(), 1))) break;
+    const vencimientoPeriodo = fechaCalendarioConDia(primerDiaMes, diaPago);
+    if (fechaFin && vencimientoPeriodo > fechaFin) break;
 
     const pagoIdPeriodo = offset === 0
       ? String(pagoAncla.pagoId)
@@ -204,7 +205,6 @@ async function calcularAplicacionesAbono({
     let periodo = await periodoQuery;
 
     if (!periodo && permiteCrearFuturos) {
-      const vencimiento = fechaCalendarioConDia(primerDiaMes, diaPago);
       periodo = new Pago({
         pagoId: pagoIdPeriodo,
         idAlumno,
@@ -213,7 +213,7 @@ async function calcularAplicacionesAbono({
         nombreCurso: pagoAncla.nombreCurso || "Curso",
         diaPago,
         montoPago: montoMensual,
-        fechaInicioPago: vencimiento,
+        fechaInicioPago: vencimientoPeriodo,
         activo: true,
         estatus: "Pendiente",
         fechaPago: null,
