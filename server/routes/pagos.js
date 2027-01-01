@@ -37,13 +37,16 @@ export async function sincronizarPagosDesdeInscripciones({ session = null } = {}
     ? await Abono.find({
         idAlumno: { $in: idsAlumnosCerrados },
         activo: { $ne: false },
-      }).select("idAlumno grupoId pagoId").session(session).lean()
+      }).select("idAlumno grupoId pagoId aplicaciones").session(session).lean()
     : [];
   const abonosPorInscripcion = new Map();
   for (const abono of abonosCerrados) {
     const clave = String(abono.idAlumno) + "|" + String(abono.grupoId);
     if (!abonosPorInscripcion.has(clave)) abonosPorInscripcion.set(clave, new Set());
-    if (abono.pagoId) abonosPorInscripcion.get(clave).add(abono.pagoId);
+    if (abono.pagoId) abonosPorInscripcion.get(clave).add(String(abono.pagoId));
+    for (const aplicacion of abono.aplicaciones || []) {
+      if (aplicacion?.pagoId) abonosPorInscripcion.get(clave).add(String(aplicacion.pagoId));
+    }
   }
 
   const cancelaciones = [];
