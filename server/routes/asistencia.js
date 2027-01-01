@@ -462,21 +462,25 @@ router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
       return res.status(400).json({ error: 'No se enviaron asistencias' });
     }
 
+    for (const asistencia of asistencias) {
+      if (!asistencia || !asistencia.idGrupo || !asistencia.fecha) {
+        return res.status(400).json({ error: "Cada asistencia debe incluir grupo y fecha." });
+      }
+      const fechaTexto = String(asistencia.fecha);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaTexto)) {
+        return res.status(400).json({ error: "Una de las fechas de asistencia no es válida." });
+      }
+      const fecha = parseFechaUTC(fechaTexto);
+      if (Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== fechaTexto) {
+        return res.status(400).json({ error: "Una de las fechas de asistencia no es válida." });
+      }
+    }
+
     // Un profesor solo puede registrar asistencia en grupos donde está asignado
     // como titular o como profesor real de la sesión.
     if (String(req.user?.rol || "").toLowerCase() !== "admin") {
       for (const asistencia of asistencias) {
-        if (!asistencia || !asistencia.idGrupo || !asistencia.fecha) {
-          return res.status(400).json({ error: "Cada asistencia debe incluir grupo y fecha." });
-        }
-        const fechaTexto = String(asistencia.fecha).slice(0, 10);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaTexto)) {
-          return res.status(400).json({ error: "Una de las fechas de asistencia no es válida." });
-        }
-        const fecha = parseFechaUTC(fechaTexto);
-        if (Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== fechaTexto) {
-          return res.status(400).json({ error: "Una de las fechas de asistencia no es válida." });
-        }
+        const fecha = parseFechaUTC(asistencia.fecha);
         const sesion = await SesionClase.findOne({
           idGrupo: asistencia.idGrupo,
           fecha,
