@@ -290,8 +290,8 @@ export function GastosPage() {
               <p>No hay gastos registrados para este período</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="gl-table-scroll">
+              <table className="gl-data-table w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
                     <SortableTableHead label="Categoría" sortKey="categoria" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
