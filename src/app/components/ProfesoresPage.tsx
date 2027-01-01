@@ -270,7 +270,11 @@ export function ProfesoresPage() {
       resultado.sort((a, b) => {
         let aVal: any = a[sortConfig.key] ?? '';
         let bVal: any = b[sortConfig.key] ?? '';
-        if (sortConfig.key === 'salarioMensual' || sortConfig.key === 'salarioPorHora') {
+        if (sortConfig.key === 'salarioMensual') {
+          // Ordena por la tarifa que realmente corresponde al esquema de pago del profesor.
+          aVal = Number(a.tipoPago === 'fijo_mensual' ? a.salarioMensual : a.salarioPorHora);
+          bVal = Number(b.tipoPago === 'fijo_mensual' ? b.salarioMensual : b.salarioPorHora);
+        } else if (sortConfig.key === 'salarioPorHora') {
           aVal = Number(aVal);
           bVal = Number(bVal);
         }
