@@ -375,10 +375,6 @@ export function AlumnosPage() {
     setSortConfig({ key, direction });
   };
 
-  const getSortIcon = (key: keyof Alumno) => {
-    if (!sortConfig || sortConfig.key !== key) return '⇅';
-    return sortConfig.direction === 'asc' ? '↑' : '↓';
-  };
 
   // ----------------------------- FILTRADO Y ORDEN -----------------------------
   const alumnosFiltrados = alumnos
