@@ -10,6 +10,17 @@ const grupoSchema = new mongoose.Schema({
   duracionClase: { type: String, default: "1:30 hr" },
   idProfesor: { type: String, index: true },
   nombreProfesor: { type: String, default: "" },
+  historialProfesores: {
+    type: [{
+      idProfesor: { type: String, default: "" },
+      nombreProfesor: { type: String, default: "" },
+      fechaInicio: { type: Date, required: true },
+      fechaFin: { type: Date, default: null },
+      fechaRegistro: { type: Date, default: Date.now },
+      registradoPor: { type: String, default: "admin" },
+    }],
+    default: [],
+  },
   // ===== CAMPOS NUEVOS =====
   precioMensualidad: { type: Number, default: 0 },
   fechaInicio: { type: Date, default: null },
