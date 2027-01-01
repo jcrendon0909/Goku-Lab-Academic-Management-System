@@ -1,4 +1,5 @@
 import express from "express";
+import mongoose from "mongoose";
 import { requireRole } from "../middleware/auth.js";
 import Abono from "../models/Abono.js";
 import Pago from "../models/Pago.js";
@@ -22,8 +23,13 @@ function parseFechaAbono(raw) {
 // ============================================================
 // Helper: recalcular Pago basado en sus abonos
 // ============================================================
-async function recalcularPagoDesdeAbonos(pagoId, { preservarPagadoConDescuentoLegacy = false } = {}) {
-  const pago = await Pago.findOne({ pagoId });
+async function recalcularPagoDesdeAbonos(
+  pagoId,
+  { preservarPagadoConDescuentoLegacy = false, session = null } = {}
+) {
+  const pagoQuery = Pago.findOne({ pagoId });
+  if (session) pagoQuery.session(session);
+  const pago = await pagoQuery;
   if (!pago) return { ok: false, reason: 'Pago no encontrado' };
 
   if (pago.tipoPago === 'adelantado') {
@@ -34,10 +40,12 @@ async function recalcularPagoDesdeAbonos(pagoId, { preservarPagadoConDescuentoLe
     };
   }
 
-  const abonos = await Abono.find({
+  const abonosQuery = Abono.find({
     pagoId,
     activo: { $ne: false },
   }).lean();
+  if (session) abonosQuery.session(session);
+  const abonos = await abonosQuery;
   const tieneAbonos = abonos.length > 0;
   const totalAbonado = abonos.reduce((s, a) => s + (Number(a.montoAbono) || 0), 0);
   // En datos históricos existen movimientos de $0 usados como marcadores de
@@ -99,7 +107,7 @@ async function recalcularPagoDesdeAbonos(pagoId, { preservarPagadoConDescuentoLe
   pago.estatus = nuevoEstatus;
   pago.fechaPago = nuevaFechaPago;
   pago.descuentoAplicado = descuentoAplicado;
-  await pago.save();
+  await pago.save(session ? { session } : undefined);
 
   return {
     ok: true,
