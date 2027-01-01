@@ -96,7 +96,9 @@ router.post("/", requireRole("admin"), async (req, res) => {
         !Number.isFinite(salarioMensualNumero) || salarioMensualNumero < 0) {
       return res.status(400).json({ error: "Los salarios deben ser importes numéricos no negativos." });
     }
-    if (crearUsuario && (!usuario || !password)) {
+    if (crearUsuario &&
+        (typeof usuario !== "string" || !usuario.trim() ||
+         typeof password !== "string" || !password.trim())) {
       return res.status(400).json({ error: "Usuario y contraseña son requeridos" });
     }
 
