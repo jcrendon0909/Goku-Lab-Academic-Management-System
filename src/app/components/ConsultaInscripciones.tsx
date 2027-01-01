@@ -199,7 +199,7 @@ export function ConsultaInscripciones() {
 
   if (cargando) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#26AAA3] mx-auto mb-4"></div>
           <p className="text-lg font-bold">📋 Cargando inscripciones...</p>
