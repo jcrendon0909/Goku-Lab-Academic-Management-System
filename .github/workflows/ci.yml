@@ -101,6 +101,9 @@ jobs:
       - name: Run payroll capture-month tests
         run: node --test server/utils/filtroPagoProfesorPorMesCaptura.test.js
 
+      - name: Run payment allocation totals for WhatsApp reminders
+        run: node --test server/utils/calcularAbonadoPorPago.test.js
+
       - name: Run Experiences income fallback tests
         run: node --test server/utils/ingresosExperience.test.js
 
@@ -140,6 +143,7 @@ jobs:
           node --check server/utils/pagosConAbonos.js
           node --check server/utils/filtroPagoProfesorPorMesCaptura.js
           node --check server/utils/ingresosExperience.js
+          node --check server/utils/calcularAbonadoPorPago.js
           node --check server/utils/pagos.js
           node --check server/utils/generarId.js
 
