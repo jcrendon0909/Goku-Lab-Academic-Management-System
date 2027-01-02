@@ -87,6 +87,11 @@ jobs:
         env:
           MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
 
+      - name: Run summer catalog idempotency integration tests
+        run: node --test server/routes/catalogoVerano.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
       - name: Run payroll payment idempotency integration tests
         run: node --test server/routes/pagosProfesores.integration.test.js
         env:
@@ -154,6 +159,7 @@ jobs:
           node --check server/routes/reagendaciones.integration.test.js
           node --check server/routes/altasAcademicas.integration.test.js
           node --check server/routes/inscripcionVerano.integration.test.js
+          node --check server/routes/catalogoVerano.integration.test.js
           node --check server/routes/calendario.js
           node --check server/routes/asistencia.js
           node --check server/routes/cursosVerano.js
