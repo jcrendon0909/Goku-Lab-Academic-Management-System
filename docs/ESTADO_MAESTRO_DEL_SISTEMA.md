@@ -469,3 +469,30 @@ Resultado esperado de la corrección sobre el snapshot (sujeto a CI):
 - Junio: se recuperan $1,000; septiembre, $8,500; diciembre, $500.
 - La recuperación total máxima de registros sin libro es $33,600, pero no se suma si aparece cualquier movimiento asociado a la inscripción.
 - Al comenzar una conversión manual, la pantalla advierte que el historial está incompleto y solicita confirmación. El backend también exige `reemplazarHistorico: true`, incluso cuando el indicador ya estaba marcado, y guarda el snapshot antes de crear el primer movimiento para que un fallo de alta no borre el respaldo histórico.
+
+
+## 25. Profundización de los siete saldos a favor y patrones de pagos históricos
+
+Se revisaron nuevamente las colecciones `alumnos`, `inscripciones`, `pago` y `abonos` por alumno y periodo. Los siete saldos suman $11,178. No existe un auxiliar de créditos que demuestre origen, aplicación y remanente; por eso no se compensan automáticamente. Se identificaron coincidencias y anomalías útiles para una conciliación con comprobantes:
+
+| Alumno | Saldo en ficha | Evidencia relevante | Conclusión |
+|---|---:|---|---|
+| ALU005 | $1,800 | Inscripción GRU029 finalizada. Solo existe un abono positivo de $3,400 para enero; febrero y marzo tienen abonos $0, pero cargos marcados Pagado. | Los $1,800 no se pueden reconstruir; además, dos mensualidades tienen estado histórico que no corresponde a efectivo documentado. |
+| ALU027 | $1,350 | Dos inscripciones finalizadas. Abono de $2,700 en febrero y registro $0 en marzo; los dos meses aparecen pagados. Julio GRU016 permanece pendiente por $1,350. | El anticipo de febrero parece cubrir febrero y marzo; el saldo de ficha coincide con una mensualidad pendiente, no prueba que sea crédito libre. |
+| ALU028 | $1,350 | Patrón prácticamente idéntico a ALU027: $2,700 en febrero, marzo con $0, julio pendiente por $1,350. | Mismo resultado: no consumir ni compensar sin revisar recibos y la lógica histórica de anticipos. |
+| ALU033 | $2,150 | Un abono de $3,400 en enero, $700 reasignados de marzo a mayo, y cargos con descuentos/abonos corregidos. Diciembre aparece pendiente. | El historial contiene reasignaciones y correcciones repetidas en notas; el saldo no se puede atribuir a un excedente limpio. |
+| ALU062 | $2,150 | Un solo cargo de $1,800 marcado Pagado y un abono de $3,950 asociado al mismo cargo. Diferencia exacta $2,150. | Evidencia fuerte de excedente histórico, pero se debe confirmar que no se aplicó fuera del libro. |
+| ALU066 | $878 | En enero: $1,340 + $938; la nota del segundo abono dice que era febrero por adelantado con promoción. El cargo de enero era $1,400 y el siguiente grupo comienza en mayo. Diferencia entre abonos y cargo de enero: $878. | Coincidencia fuerte con el saldo de ficha; falta verificar el comprobante y la regla de la promoción de febrero. |
+| ALU076 | $1,500 | Abono de $3,000 en febrero, luego pagos para marzo, abril, mayo y agosto. Junio y julio están pendientes. | El saldo podría cubrir una de las mensualidades pendientes, pero el libro no muestra una aplicación inequívoca del saldo de ficha. |
+
+**Prioridad de conciliación documental:** ALU062 y ALU066 son los dos casos con mayor evidencia aritmética de excedente. ALU027 y ALU028 requieren revisar si los anticipos de febrero se aplicaron a marzo y cómo se relacionan con el saldo de ficha. ALU005 y ALU033 requieren reconstrucción histórica de cargos marcados Pagado con movimientos cero o reasignados. ALU076 requiere comprobar el destino del excedente de febrero.
+
+## 26. Duplicidades de nómina: separación de activos e inactivos
+
+La búsqueda exacta por profesor, tipo de pago, importe, fecha de periodo, método y observaciones arroja tres grupos:
+
+- **PROF003:** dos pagos fijos mensuales activos de $3,000, fecha 27-dic-2026, transferencia, observación “ultima de julio”, creados con 1m44s de diferencia. Duplicidad activa sin comprobantes; exposición aparente $3,000.
+- **PROF010:** nueve documentos idénticos de $1,600 por hora, fecha de periodo 03-feb-2026, capturados prácticamente al mismo instante. Ocho están inactivos y uno activo. El efecto financiero actual del grupo es un solo pago activo de $1,600; no sumar los inactivos.
+- **PROF006:** tres documentos idénticos de $300 por hora, fecha de periodo 06-feb-2026, creados en menos de un segundo. Dos están inactivos y uno activo. El efecto actual es un solo pago activo de $300.
+
+Los grupos PROF010 y PROF006 parecen haber sido corregidos mediante baja lógica; no se debe reactivar ni borrar ningún documento. PROF003 sigue siendo el único grupo exacto con dos pagos activos. No se modificaron registros de nómina.
