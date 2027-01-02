@@ -123,6 +123,51 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     assert.equal(conflicto.status, 409, await conflicto.text());
     assert.equal(await Abono.countDocuments({ idAlumno: idempotente.idAlumno }), 1);
 
+    // Dos sesiones independientes con claves distintas detectan el mismo movimiento reciente.
+    const dosSesiones = await preparar("SESIONES");
+    const claveSesionA = randomUUID();
+    const claveSesionB = randomUUID();
+    const enviarDesdeSesion = (clave) => fetch(baseUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json", "Idempotency-Key": clave },
+      body: JSON.stringify({
+        ...dosSesiones,
+        nombreAlumno: "Alumno de integración",
+        metodoAbono: "Efectivo",
+        fechaAbono: "2027-01-15",
+        montoAbono: 500,
+      }),
+    });
+    const [respuestaSesionA, respuestaSesionB] = await Promise.all([
+      enviarDesdeSesion(claveSesionA),
+      enviarDesdeSesion(claveSesionB),
+    ]);
+    const statusSesionA = respuestaSesionA.status;
+    const statusSesionB = respuestaSesionB.status;
+    const cuerpoSesionA = await respuestaSesionA.json();
+    const cuerpoSesionB = await respuestaSesionB.json();
+    assert.deepEqual([statusSesionA, statusSesionB].sort(), [201, 409]);
+    const claveBloqueada = statusSesionA === 409 ? claveSesionA : claveSesionB;
+    const cuerpoBloqueado = statusSesionA === 409 ? cuerpoSesionA : cuerpoSesionB;
+    assert.equal(cuerpoBloqueado.code, "POSSIBLE_DUPLICATE");
+    assert.equal(await Abono.countDocuments({ idAlumno: dosSesiones.idAlumno }), 1);
+
+    // La segunda captura legítima puede continuar tras confirmación administrativa explícita.
+    const confirmado = await fetch(baseUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json", "Idempotency-Key": claveBloqueada },
+      body: JSON.stringify({
+        ...dosSesiones,
+        nombreAlumno: "Alumno de integración",
+        metodoAbono: "Efectivo",
+        fechaAbono: "2027-01-15",
+        montoAbono: 500,
+        confirmarPosibleDuplicado: true,
+      }),
+    });
+    assert.equal(confirmado.status, 201, await confirmado.text());
+    assert.equal(await Abono.countDocuments({ idAlumno: dosSesiones.idAlumno }), 2);
+
     // El crédito sobrante se aplica después a una mensualidad nueva sin crear otro ingreso.
     const credito = await preparar("CREDITO", "2027-01-15");
     const abonoConCredito = await postAbono(credito, { montoAbono: 3000 });
