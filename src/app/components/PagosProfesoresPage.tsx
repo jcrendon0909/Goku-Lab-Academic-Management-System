@@ -91,6 +91,7 @@ export function PagosProfesoresPage() {
   const [editando, setEditando] = useState<PagoProfesor | null>(null);
   const [guardando, setGuardando] = useState(false);
   const guardandoRef = useRef(false);
+  const clavesPagoProfesorRef = useRef(new Map<string, string>());
 
   const [horasAsistencia, setHorasAsistencia] = useState<Record<string, number>>({});
 
@@ -271,34 +272,64 @@ export function PagosProfesoresPage() {
     if (guardandoRef.current) return;
     if (!formIdProfesor) return toast.warning('Selecciona un profesor');
 
+    const payload = {
+      idProfesor: formIdProfesor,
+      fecha: formFecha || fechaHoyMexico(),
+      horasTrabajadas: Number(formHoras) || 0,
+      metodoPago: formMetodo,
+      observaciones: formObservaciones,
+    };
+    const huellaCliente = JSON.stringify(payload);
+    let idempotencyKey = "";
+    if (!editando) {
+      idempotencyKey = clavesPagoProfesorRef.current.get(huellaCliente) || `payroll-${crypto.randomUUID()}`;
+      clavesPagoProfesorRef.current.set(huellaCliente, idempotencyKey);
+    }
+
     guardandoRef.current = true;
     setGuardando(true);
     try {
-      const payload = {
-        idProfesor: formIdProfesor,
-        fecha: formFecha || fechaHoyMexico(),
-        horasTrabajadas: Number(formHoras) || 0,
-        metodoPago: formMetodo,
-        observaciones: formObservaciones,
-      };
-
       const url = editando ? `/pagos-profesores/${editando._id}` : '/pagos-profesores';
       const method = editando ? 'PATCH' : 'POST';
-      const res = await apiFetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const enviar = async (confirmarDuplicado: boolean) => {
+        const res = await apiFetch(url, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+          },
+          body: JSON.stringify({
+            ...payload,
+            ...(editando ? {} : { confirmarPosibleDuplicado: confirmarDuplicado }),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        return { res, data };
+      };
 
-      if (!res.ok) throw new Error('Error al guardar');
+      let resultado = await enviar(false);
+      if (resultado.res.status === 409 && resultado.data.code === 'POSSIBLE_DUPLICATE') {
+        const similar = resultado.data.possibleDuplicate || {};
+        const fechaSimilar = similar.fecha ? formatearFechaDisplay(similar.fecha) : 'fecha no disponible';
+        const confirmar = confirm(
+          `Se encontró un pago muy similar de $${Number(similar.montoCalculado || 0).toLocaleString('es-MX')} del ${fechaSimilar}. ¿Confirmas que se trata de un segundo pago real?`
+        );
+        if (!confirmar) return;
+        resultado = await enviar(true);
+      }
 
-      toast.success(editando ? 'Pago actualizado' : 'Pago registrado');
+      if (!resultado.res.ok) {
+        throw new Error(resultado.data.error || 'Error al guardar');
+      }
+
+      if (!editando) clavesPagoProfesorRef.current.delete(huellaCliente);
+      toast.success(editando ? 'Pago actualizado' : (resultado.data.replayed ? 'El pago ya estaba registrado; se recuperó el movimiento existente' : 'Pago registrado'));
       setMostrarForm(false);
       setEditando(null);
       resetForm();
       await cargarDatos();
     } catch (error: any) {
-      toast.error(error.message);
+      toast.error(error.message || 'Error al guardar');
     } finally {
       guardandoRef.current = false;
       setGuardando(false);

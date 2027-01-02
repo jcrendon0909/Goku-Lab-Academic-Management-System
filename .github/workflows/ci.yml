@@ -67,6 +67,11 @@ jobs:
         env:
           MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
 
+      - name: Run payroll payment idempotency integration tests
+        run: node --test server/routes/pagosProfesores.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
       - name: Run calendar tests
         run: npm run test:fechas
 
@@ -131,6 +136,7 @@ jobs:
           node --check server/models/PagoExperience.js
           node --check server/models/InscripcionVerano.js
           node --check server/routes/pagosProfesores.js
+          node --check server/routes/pagosProfesores.integration.test.js
           node --check server/routes/inscripciones.js
           node --check server/routes/alumnos.js
           node --check server/routes/grupos.js
