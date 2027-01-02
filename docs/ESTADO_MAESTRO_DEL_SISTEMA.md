@@ -786,7 +786,7 @@ Esta corrección solo modifica código en la rama de auditoría. No se enviaron 
 
 Se completó una pasada adicional de consistencia sobre las pantallas tabulares y sus contenedores:
 
-- **Maestros:** se incorporó búsqueda por ID, nombre o usuario; filtro por estatus; ordenamiento accesible en ID, nombre, fecha de nacimiento, tipo de pago, salario y usuario; contador de resultados y estado vacío. La tabla ahora utiliza `gl-data-table` y `gl-table-scroll`.
+- **Ruta Maestros (`/maestros`):** `App.tsx` monta `ProfesoresPage`, no `MaestrosPage`. La pantalla activa ya contaba con búsqueda, filtro por estatus y ordenamiento; se evitó duplicar cambios en el componente `MaestrosPage.tsx`, que no está montado en el enrutador. La pantalla activa queda cubierta por el patrón común de tablas y desplazamiento.
 - **Reporte de Cobranza:** la barra de filtros se incorporó al patrón común `gl-filter-toolbar`; se conservan los controles oscuros y los filtros existentes.
 - **Desplazamiento vertical:** el `Layout` ya administra el scroll principal de las páginas. Para evitar una segunda barra vertical dentro de páginas largas, el wrapper estándar `gl-table-scroll` conserva desplazamiento horizontal y no crea un scroll vertical interno.
 - **Paneles que sí requieren altura acotada:** se agregó el modificador explícito `gl-table-scroll--contained` en AdminUsuarios, Reagendaciones, ReschedulingFlow, ConsultaInscripciones y ConsultaAsistencias, donde la tabla vive dentro de un panel flex con su propio scroll vertical.
