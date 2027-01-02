@@ -601,6 +601,20 @@ export async function registrarAbono(data: {
   return responseData;
 }
 
+export async function aplicarSaldoAbono(abonoId: string, idempotencyKey: string) {
+  const res = await apiFetch(`/abonos/${encodeURIComponent(abonoId)}/aplicar-saldo`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    },
+  });
+  const responseData = await res.json();
+  if (!res.ok) throw new Error(responseData.error || "Error al aplicar el crédito disponible");
+  notifyDataChanged({ tipo: "pago" });
+  return responseData;
+}
+
 export async function eliminarReagendacion(id: string) {
   const res = await apiFetch(`/reagendaciones/${id}`, { method: "DELETE" });
   const responseData = await res.json();
