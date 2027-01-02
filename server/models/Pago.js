@@ -5,6 +5,9 @@ const pagoSchema = new mongoose.Schema(
     {
         // ===== CAMPOS EXISTENTES (se mantienen) =====
         pagoId: { type: String, required: true, unique: true, index: true },
+        // Serializa solicitudes de abono sobre el mismo cargo para detectar
+        // registros casi idénticos enviados desde sesiones administrativas distintas.
+        abonoLockVersion: { type: Number, default: 0, min: 0 },
         idAlumno: { type: String, default: "", index: true },
         grupoId: { type: String, default: "", index: true },
         nombreAlumno: { type: String, required: true },
