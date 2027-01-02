@@ -781,3 +781,22 @@ Corrección incorporada en la rama de auditoría:
 Se agregó `server/utils/calcularAbonadoPorPago.js` y cuatro pruebas unitarias para historial legacy, distribución entre periodos, aplicación posterior de crédito sin doble conteo y movimientos inactivos/valores inválidos. La prueba local aislada ejecutada durante la auditoría pasó 4/4. La ejecución completa de CI para el nuevo head queda pendiente de confirmación; no se considera validada hasta que GitHub Actions la reporte como exitosa.
 
 Esta corrección solo modifica código en la rama de auditoría. No se enviaron mensajes de WhatsApp, no se modificó Atlas y no se desplegó Render.
+
+## 19. Normalización de tablas, filtros y desplazamiento — 2 de enero de 2027
+
+Se completó una pasada adicional de consistencia sobre las pantallas tabulares y sus contenedores:
+
+- **Maestros:** se incorporó búsqueda por ID, nombre o usuario; filtro por estatus; ordenamiento accesible en ID, nombre, fecha de nacimiento, tipo de pago, salario y usuario; contador de resultados y estado vacío. La tabla ahora utiliza `gl-data-table` y `gl-table-scroll`.
+- **Reporte de Cobranza:** la barra de filtros se incorporó al patrón común `gl-filter-toolbar`; se conservan los controles oscuros y los filtros existentes.
+- **Desplazamiento vertical:** el `Layout` ya administra el scroll principal de las páginas. Para evitar una segunda barra vertical dentro de páginas largas, el wrapper estándar `gl-table-scroll` conserva desplazamiento horizontal y no crea un scroll vertical interno.
+- **Paneles que sí requieren altura acotada:** se agregó el modificador explícito `gl-table-scroll--contained` en AdminUsuarios, Reagendaciones, ConsultaInscripciones y ConsultaAsistencias, donde la tabla vive dentro de un panel flex con su propio scroll vertical.
+- **Tablas de Alumnos, Cursos, Profesores y Cobranza:** se retiró el límite de altura del panel de tabla para que el contenido fluya y el desplazamiento vertical quede en el contenedor principal de Layout.
+- Se mantiene el ancho mínimo responsivo de tablas para que no se compriman columnas críticas; en pantallas angostas el desplazamiento horizontal permite consultar todas las columnas.
+
+### Validación y límites
+
+- CI Push run `53241161809` (1231): **success**.
+- CI Pull Request run `53241164098` (1232): **success**.
+- El CI valida build, sintaxis, pruebas de backend, auditorías de dependencias y smoke visual de login/dashboard/Pagos. No equivale a una inspección autenticada de cada pantalla con datos productivos.
+- No se modificó Atlas ni se desplegó la rama de auditoría a Render.
+- PR #5 permanece Draft y sin merge.
