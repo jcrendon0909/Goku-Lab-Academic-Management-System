@@ -747,8 +747,22 @@ Consulta de solo lectura `getCollectionNames()` + `getIndexes()` en Atlas:
 - `pagoexperiences` sí aparece, por lo que se corrige el inventario histórico que la daba por inexistente.
 - El índice `uniq_abono_idempotency_scope_key` aún no aparece en Atlas, como se espera: está en la rama de auditoría y no se ha desplegado el backend. No crearlo manualmente antes de la liberación coordinada.
 
+### Cotejo inicial modelo ↔ Atlas
+
+La rama de auditoría se inspeccionó en `server/models` y `server/config/db.js`:
+
+- `server/config/db.js` conecta Mongoose y crea explícitamente el índice nuevo de idempotencia de `abonos`; no contiene un proceso explícito de reconciliación de todos los índices declarados por los modelos.
+- `PagoExperience.js` se importa desde `server/routes/cursosVerano.js` y declara cinco índices de campo y uno compuesto; Atlas muestra únicamente `_id_`. Es una divergencia real que conviene resolver con una migración controlada, no con una creación manual ad hoc.
+- `Abono.js` declara `activo: 1`, ausente en Atlas. El índice idempotente es nuevo y no se espera encontrarlo hasta el despliegue.
+- `Usuario.js` declara `activo: 1`, ausente en Atlas.
+- `RegistroHorasProfesorVerano.js` existe como modelo y declara índice por `idCursoVerano`, pero la colección no aparece en Atlas. No se debe crear una colección vacía ni un índice sin confirmar que el módulo vaya a utilizarse.
+- Atlas contiene índices históricos adicionales no declarados actualmente en los modelos, incluidos índices de búsqueda/periodo en `pago` y varios índices en `inscripciones` y `asistencias`. Preservarlos: no hay evidencia para eliminarlos.
+- La conexión no implementa una reconciliación explícita y centralizada del inventario. No se debe asumir que los índices de los esquemas están sincronizados automáticamente con Atlas.
+
+**Acción recomendada:** preparar un manifiesto de índices esperado, validar compatibilidad/duplicados y planear creación de los índices faltantes en una ventana controlada después de staging y respaldo verificado. No ejecutar `syncIndexes()` global ni eliminar índices en producción.
+
 ### Estado y siguientes verificaciones
 
-- La captura real de índices cierra el bloqueo de obtener el inventario Atlas; falta cotejar los 108 índices con los índices declarados en modelos/migraciones de la rama y documentar diferencias.
+- La captura real cierra la obtención del inventario Atlas. El cotejo inicial con modelos ya detectó divergencias concretas: `pagoexperiences` carece en Atlas de los cinco índices de campo (`inscripcionId`, `idCursoVerano`, `idAlumno`, `fechaPago`, `activo`) y del compuesto `{ idCursoVerano: 1, fechaPago: 1, activo: 1 }` declarados en `PagoExperience.js`; `abonos` carece del índice de campo `activo` declarado en `Abono.js`; `usuarios` carece del índice de campo `activo` declarado en `Usuario.js`. El índice único de idempotencia de `abonos` tampoco está en Atlas, pero ese es un índice nuevo de esta rama y su ausencia es esperada antes del despliegue. Hay índices adicionales en Atlas que no están declarados en los modelos actuales (por ejemplo, varios índices históricos en `pago`, `inscripciones` y `asistencias`); no eliminarlos por considerarlos redundantes sin analizar consultas y uso.
 - La colección `pagoexperiences` queda incorporada a la conciliación; la cifra respaldada de ingresos activos es $33,600.
 - No se fusiona PR #5 ni se despliega Render: siguen pendientes el cotejo código↔Atlas, validación visual/funcional autenticada en staging aislado y cierre documental de otras anomalías históricas que requieren comprobantes.
