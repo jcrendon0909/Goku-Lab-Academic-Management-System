@@ -387,17 +387,17 @@ router.post("/", async (req, res) => {
       nuevoMontoMensual,
     } = req.body;
 
-    idempotencyKey = String(req.get("Idempotency-Key") || "").trim();
-    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
-      return res.status(400).json({
-        error: "Falta una clave Idempotency-Key válida para proteger el registro contra reintentos duplicados.",
-      });
+    idempotencyKey = String(req.get("Idempotency-Key") || req.body?.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
     }
     if (req.body?.confirmarPosibleDuplicado !== undefined &&
         typeof req.body.confirmarPosibleDuplicado !== "boolean") {
       return res.status(400).json({ error: "La confirmación de posible duplicado debe ser verdadera o falsa." });
     }
-    idempotencyScope = `${String(req.user?.usuario || "admin")}:POST:/abonos`;
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.usuario || "admin")}:POST:/abonos`
+      : "";
 
     if (
       !pagoId ||
@@ -450,7 +450,9 @@ router.post("/", async (req, res) => {
       .update(JSON.stringify(huellaSolicitud))
       .digest("hex");
 
-    const abonoExistente = await Abono.findOne({ idempotencyScope, idempotencyKey }).lean();
+    const abonoExistente = idempotencyKey
+      ? await Abono.findOne({ idempotencyScope, idempotencyKey }).lean()
+      : null;
     if (abonoExistente) {
       if (abonoExistente.requestFingerprint !== requestFingerprint) {
         return res.status(409).json({
@@ -488,10 +490,9 @@ router.post("/", async (req, res) => {
 
       // Revalidar la clave dentro de la transacción: dos reintentos simultáneos
       // pueden haber superado juntos la consulta previa al inicio de sesión.
-      const abonoConMismaClave = await Abono.findOne({
-        idempotencyScope,
-        idempotencyKey,
-      }).session(session).lean();
+      const abonoConMismaClave = idempotencyKey
+        ? await Abono.findOne({ idempotencyScope, idempotencyKey }).session(session).lean()
+        : null;
       if (abonoConMismaClave) {
         if (abonoConMismaClave.requestFingerprint !== requestFingerprint) {
           abortar("La clave de esta solicitud ya se utilizó con datos diferentes.", 409);
@@ -555,9 +556,7 @@ router.post("/", async (req, res) => {
 
         const nuevoAbono = new Abono({
           abonoId: await generarId("abono"),
-          idempotencyScope,
-          idempotencyKey,
-          requestFingerprint,
+          ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
           pagoId,
           idAlumno,
           grupoId,
@@ -620,9 +619,7 @@ router.post("/", async (req, res) => {
 
       const nuevoAbono = new Abono({
         abonoId: await generarId("abono"),
-        idempotencyScope,
-        idempotencyKey,
-        requestFingerprint,
+        ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
         pagoId,
         idAlumno,
         grupoId,
