@@ -766,3 +766,18 @@ La rama de auditoría se inspeccionó en `server/models` y `server/config/db.js`
 - La captura real cierra la obtención del inventario Atlas. El cotejo inicial con modelos ya detectó divergencias concretas: `pagoexperiences` carece en Atlas de los cinco índices de campo (`inscripcionId`, `idCursoVerano`, `idAlumno`, `fechaPago`, `activo`) y del compuesto `{ idCursoVerano: 1, fechaPago: 1, activo: 1 }` declarados en `PagoExperience.js`; `abonos` carece del índice de campo `activo` declarado en `Abono.js`; `usuarios` carece del índice de campo `activo` declarado en `Usuario.js`. El índice único de idempotencia de `abonos` tampoco está en Atlas, pero ese es un índice nuevo de esta rama y su ausencia es esperada antes del despliegue. Hay índices adicionales en Atlas que no están declarados en los modelos actuales (por ejemplo, varios índices históricos en `pago`, `inscripciones` y `asistencias`); no eliminarlos por considerarlos redundantes sin analizar consultas y uso.
 - La colección `pagoexperiences` queda incorporada a la conciliación; la cifra respaldada de ingresos activos es $33,600.
 - No se fusiona PR #5 ni se despliega Render: siguen pendientes el cotejo código↔Atlas, validación visual/funcional autenticada en staging aislado y cierre documental de otras anomalías históricas que requieren comprobantes.
+
+## 18. Recordatorios de cobranza y anticipos distribuidos
+
+Durante la revisión del cron de recordatorios de WhatsApp se detectó que el cálculo anterior sumaba el importe completo de cada abono únicamente al `pagoId` de origen. Esto no coincide con el modelo actual: un solo movimiento puede aplicarse a varios periodos futuros, y el cargo de origen puede no ser el que recibió el efectivo.
+
+Corrección incorporada en la rama de auditoría:
+- La consulta de abonos recupera movimientos cuyo `pagoId` sea uno de los cargos vencidos y también movimientos cuyas `aplicaciones.pagoId` apunten a esos cargos.
+- Para movimientos con `esquemaAplicacion: "periodos"`, el saldo se calcula con la suma de `aplicaciones[].montoAplicado` por cargo.
+- Para movimientos históricos sin esquema de aplicaciones se conserva la compatibilidad: el importe se asigna a su `pagoId` original.
+- Los movimientos inactivos, importes inválidos y saldos cero no incrementan el efectivo aplicado.
+- `operacionesCredito` se conserva como auditoría y no se vuelve a sumar, porque su aplicación ya queda reflejada en el arreglo consolidado `aplicaciones`.
+
+Se agregó `server/utils/calcularAbonadoPorPago.js` y cuatro pruebas unitarias para historial legacy, distribución entre periodos, aplicación posterior de crédito sin doble conteo y movimientos inactivos/valores inválidos. La prueba local aislada ejecutada durante la auditoría pasó 4/4. La ejecución completa de CI para el nuevo head queda pendiente de confirmación; no se considera validada hasta que GitHub Actions la reporte como exitosa.
+
+Esta corrección solo modifica código en la rama de auditoría. No se enviaron mensajes de WhatsApp, no se modificó Atlas y no se desplegó Render.
