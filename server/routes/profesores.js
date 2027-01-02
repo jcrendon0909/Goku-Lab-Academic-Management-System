@@ -1,4 +1,6 @@
 import express from "express";
+import { createHmac } from "node:crypto";
+import { getJwtSecret } from "../utils/jwtSecret.js";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import { requireRole } from "../middleware/auth.js";
@@ -68,21 +70,21 @@ router.get("/:id", async (req, res) => {
 router.post("/", requireRole("admin"), async (req, res) => {
   const session = await mongoose.startSession();
   let nuevoProfesor;
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
+    const body = req.body || {};
     const {
-      nombre,
-      telefono,
-      email,
-      fechaNacimiento,
-      tipoPago,
-      salarioPorHora,
-      salarioMensual,
-      estatus,
-      crearUsuario,
-      usuario,
-      password,
-    } = req.body;
+      nombre, telefono, email, fechaNacimiento, tipoPago,
+      salarioPorHora, salarioMensual, estatus, crearUsuario,
+      usuario, password,
+    } = body;
 
+    idempotencyKey = String(req.get("Idempotency-Key") || body.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
     if (typeof nombre !== "string" || !nombre.trim()) {
       return res.status(400).json({ error: "El nombre es obligatorio" });
     }
@@ -102,17 +104,43 @@ router.post("/", requireRole("admin"), async (req, res) => {
       return res.status(400).json({ error: "Usuario y contraseña son requeridos" });
     }
 
-    const nuevoId = await generarId("profesor");
-    const usuarioNormalizado = crearUsuario
-      ? String(usuario).trim().toLowerCase()
+    const usuarioNormalizado = crearUsuario ? String(usuario).trim().toLowerCase() : "";
+    const datosFingerprint = {
+      nombre: nombre.trim(),
+      telefono: String(telefono || ""),
+      email: String(email || ""),
+      fechaNacimiento: fechaNacimiento ? String(fechaNacimiento) : null,
+      tipoPago: tipoPagoValidado,
+      salarioPorHora: tipoPagoValidado === "por_hora" ? salarioHoraNumero : 0,
+      salarioMensual: tipoPagoValidado === "fijo_mensual" ? salarioMensualNumero : 0,
+      estatus: String(estatus || "Activo"),
+      crearUsuario: Boolean(crearUsuario),
+      usuario: usuarioNormalizado,
+      // HMAC con el secreto JWT: no se almacena un hash simple de la contraseña.
+      password: crearUsuario ? String(password) : "",
+    };
+    requestFingerprint = createHmac("sha256", getJwtSecret())
+      .update(JSON.stringify(datosFingerprint))
+      .digest("hex");
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/profesores`
       : "";
+    if (idempotencyKey) {
+      const existente = await Profesor.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
+
+    const nuevoId = await generarId("profesor");
     const passwordHash = crearUsuario ? await bcrypt.hash(password, 10) : null;
 
     await session.withTransaction(async () => {
       if (crearUsuario) {
-        const usuarioExistente = await Usuario.findOne({
-          usuario: usuarioNormalizado,
-        }).session(session);
+        const usuarioExistente = await Usuario.findOne({ usuario: usuarioNormalizado }).session(session);
         if (usuarioExistente) {
           const error = new Error("El nombre de usuario ya está en uso");
           error.status = 409;
@@ -130,6 +158,7 @@ router.post("/", requireRole("admin"), async (req, res) => {
         salarioPorHora: tipoPagoValidado === "por_hora" ? salarioHoraNumero : 0,
         salarioMensual: tipoPagoValidado === "fijo_mensual" ? salarioMensualNumero : 0,
         estatus: estatus || "Activo",
+        ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
       });
       await nuevoProfesor.save({ session });
 
@@ -146,12 +175,19 @@ router.post("/", requireRole("admin"), async (req, res) => {
       }
     });
 
-    res.status(201).json(nuevoProfesor);
+    return res.status(201).json({ ...nuevoProfesor.toObject(), replayed: false });
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await Profesor.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
     console.error("❌ POST /profesores:", error);
-    res.status(error.status || (error.code === 11000 ? 409 : 500)).json({
-      error: error.message,
-    });
+    res.status(error.status || (error.code === 11000 ? 409 : 500)).json({ error: error.message });
   } finally {
     await session.endSession();
   }
