@@ -157,7 +157,7 @@ export function PagosPage() {
         if (registrarAbonoEnCurso.current) return;
         registrarAbonoEnCurso.current = true;
         try {
-            const resultado = await registrarAbono({
+            const datosAbono = {
                 pagoId,
                 montoAbono: monto,
                 nombreAlumno,
@@ -169,7 +169,27 @@ export function PagosPage() {
                 esDescuento: esDescuento || false,
                 descuentoPorcentaje: descuentoPorcentaje || 0,
                 idempotencyKey
-            });
+            };
+            let resultado;
+            try {
+                resultado = await registrarAbono(datosAbono);
+            } catch (error: any) {
+                if (error.code !== "POSSIBLE_DUPLICATE") throw error;
+                const posible = error.possibleDuplicate;
+                const detalle = posible?.abonoId
+                    ? `Movimiento similar: ${posible.abonoId} · ${Number(posible.montoAbono || 0).toLocaleString("es-MX")} · ${posible.metodoAbono || "sin método"}.`
+                    : error.message;
+                const confirmar = window.confirm(
+                    `${error.message}\n\n${detalle}\n\nSi son dos pagos distintos, confirma para registrar este segundo movimiento.`
+                );
+                if (!confirmar) return;
+                // La misma clave identifica este intento; el backend registra que el
+                // administrador autorizó explícitamente el posible duplicado.
+                resultado = await registrarAbono({
+                    ...datosAbono,
+                    confirmarPosibleDuplicado: true
+                });
+            }
             const saldoNoAplicado = Number(resultado?.saldoNoAplicado) || 0;
             const periodosCubiertos = Array.isArray(resultado?.aplicaciones) ? resultado.aplicaciones.length : 0;
             toast.success(saldoNoAplicado > 0
