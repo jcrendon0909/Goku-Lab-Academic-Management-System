@@ -18,6 +18,7 @@ export function PagosPage() {
     const [showEditModal, setShowEditModal] = useState(false);
     const [abonoParaEditar, setAbonoParaEditar] = useState<any>(null);
     const registrarAbonoEnCurso = useRef(false);
+    const aplicarCreditoKeys = useRef(new Map<string, string>());
 
     // Filtros
     const [busquedaAlumno, setBusquedaAlumno] = useState('');
@@ -180,6 +181,30 @@ export function PagosPage() {
             toast.error("Error al registrar: " + error.message);
         } finally {
             registrarAbonoEnCurso.current = false;
+        }
+    };
+
+    const handleAplicarCredito = async (abono: any) => {
+        const abonoId = String(abono?.abonoId || "");
+        if (!abonoId) return;
+        let idempotencyKey = aplicarCreditoKeys.current.get(abonoId);
+        if (!idempotencyKey) {
+            idempotencyKey = crypto.randomUUID();
+            aplicarCreditoKeys.current.set(abonoId, idempotencyKey);
+        }
+        try {
+            const resultado = await aplicarSaldoAbono(abonoId, idempotencyKey);
+            aplicarCreditoKeys.current.delete(abonoId);
+            const montoAplicado = Number(resultado?.montoAplicado) || 0;
+            const saldoRestante = Number(resultado?.saldoNoAplicado) || 0;
+            toast.success(
+                `Crédito aplicado: ${montoAplicado.toLocaleString("es-MX")}. Saldo restante: ${saldoRestante.toLocaleString("es-MX")}.`
+            );
+            await cargarDatos();
+        } catch (error: any) {
+            // Se conserva la clave: si el servidor confirmó pero se perdió la respuesta,
+            // el siguiente intento recuperará la misma operación sin volver a aplicarla.
+            toast.error(error.message || "No se pudo aplicar el crédito.");
         }
     };
 
@@ -382,6 +407,7 @@ export function PagosPage() {
                                 onChangePaymentDate={() => {}}
                                 onEditarAbono={handleEditarAbono}
                                 onAnularAbono={handleAnularAbono}
+                                onApplyCredit={handleAplicarCredito}
                             />
                         ))
                     ) : (
