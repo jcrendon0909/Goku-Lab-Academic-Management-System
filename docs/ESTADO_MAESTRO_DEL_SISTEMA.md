@@ -778,7 +778,7 @@ Corrección incorporada en la rama de auditoría:
 - Los movimientos inactivos, importes inválidos y saldos cero no incrementan el efectivo aplicado.
 - `operacionesCredito` se conserva como auditoría y no se vuelve a sumar, porque su aplicación ya queda reflejada en el arreglo consolidado `aplicaciones`.
 
-Se agregó `server/utils/calcularAbonadoPorPago.js` y cuatro pruebas unitarias para historial legacy, distribución entre periodos, aplicación posterior de crédito sin doble conteo y movimientos inactivos/valores inválidos. La prueba local aislada ejecutada durante la auditoría pasó 4/4. La ejecución completa de CI para el nuevo head queda pendiente de confirmación; no se considera validada hasta que GitHub Actions la reporte como exitosa.
+Se agregó `server/utils/calcularAbonadoPorPago.js` y cuatro pruebas unitarias para historial legacy, distribución entre periodos, aplicación posterior de crédito sin doble conteo y movimientos inactivos/valores inválidos. La prueba local aislada ejecutada durante la auditoría pasó 4/4. La ejecución completa de CI para el head `38bb31cdc142f24baea2b5ae249aa894e188a85b` quedó confirmada como exitosa en los flujos Push run `53241709608` (1245) y Pull Request run `53241715102` (1246), incluyendo las pruebas funcionales, build, smoke visual responsivo y auditorías de dependencias.
 
 Esta corrección solo modifica código en la rama de auditoría. No se enviaron mensajes de WhatsApp, no se modificó Atlas y no se desplegó Render.
 
@@ -800,3 +800,32 @@ Se completó una pasada adicional de consistencia sobre las pantallas tabulares 
 - El CI valida build, sintaxis, pruebas de backend, auditorías de dependencias y smoke visual de login/dashboard/Pagos. No equivale a una inspección autenticada de cada pantalla con datos productivos.
 - No se modificó Atlas ni se desplegó la rama de auditoría a Render.
 - PR #5 permanece Draft y sin merge.
+
+
+## 20. Filtros de Consulta de Asistencias y validación CI — 2 de enero de 2027
+
+Se cerró la normalización de controles de filtro en `src/app/components/ConsultaAsistencias.tsx`:
+
+- Las dos barras de filtros (consulta por fecha y consulta por alumno) usan ahora `gl-filter-toolbar`.
+- Los controles de fecha, selector de profesor, búsqueda de alumno y rango Desde/Hasta usan `gl-filter-control gl-filter-control--dark`, conservando el tema visual oscuro de la pantalla.
+- Se limitaron los cambios a controles de filtrado; no se alteraron campos de captura/edición ni formularios.
+- No se modificó la lógica de consultas, filtros, selección de alumno o asistencia.
+
+### Validación del commit `38bb31c`
+
+Los dos flujos de CI terminaron con **success**:
+
+- Push run `53241709608` (1245): success.
+- Pull Request run `53241715102` (1246): success.
+
+Ambos flujos completaron correctamente:
+- 16 grupos de pruebas funcionales, incluyendo anticipos, aplicación cronológica de abonos, nómina, asistencia, Experiences y totales.
+- Inicio de MongoDB temporal de pruebas.
+- Verificación de sintaxis del backend y compatibilidad de dependencias.
+- Build del frontend.
+- Instalación de Chromium y smoke tests visuales responsivos; carga de capturas.
+- Auditoría de todas las dependencias y de dependencias de producción.
+
+Este CI valida el build, las pruebas y el smoke visual automatizado; no sustituye la revisión visual autenticada de cada pantalla con datos reales ni la validación integral en staging aislado.
+
+La rama continúa en PR #5 Draft y sin merge. No hubo escrituras en MongoDB Atlas ni despliegue de la rama de auditoría a Render.
