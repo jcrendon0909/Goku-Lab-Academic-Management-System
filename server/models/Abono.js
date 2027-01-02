@@ -35,6 +35,25 @@ const abonoSchema = new mongoose.Schema(
       default: undefined,
     },
     saldoNoAplicado: { type: Number, default: 0, min: 0 },
+    // Operaciones posteriores de aplicación del crédito; no son nuevos ingresos.
+    operacionesCredito: {
+      type: [{
+        idempotencyScope: { type: String, required: true },
+        idempotencyKey: { type: String, required: true },
+        requestFingerprint: { type: String, required: true },
+        fecha: { type: Date, default: Date.now },
+        usuario: { type: String, default: "admin" },
+        aplicaciones: [{
+          pagoId: { type: String, required: true },
+          montoAplicado: { type: Number, required: true, min: 0 },
+          descuentoPorcentaje: { type: Number, default: 0, min: 0, max: 100 },
+        }],
+        montoAplicado: { type: Number, required: true, min: 0 },
+        saldoAnterior: { type: Number, required: true, min: 0 },
+        saldoNuevo: { type: Number, required: true, min: 0 },
+      }],
+      default: [],
+    },
     descuentoPorcentaje: { type: Number, default: 0, min: 0, max: 100 },
     activo: { type: Boolean, default: true, index: true },
     fechaAnulacion: { type: Date, default: null },
