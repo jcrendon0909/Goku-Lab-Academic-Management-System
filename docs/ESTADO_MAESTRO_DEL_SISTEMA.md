@@ -986,3 +986,30 @@ Se agregó `server/routes/altasAcademicas.integration.test.js` al CI. La prueba 
 CI del head `87987d7a9cb05f44235cf09c25d49e4dd6d98093`: Push run `53246650181` (1329) y Pull Request run `53246651564` (1330), ambos **success**. Pasaron las pruebas de integración, el resto de pruebas, sintaxis backend, build frontend, smoke visual responsivo y auditorías de dependencias.
 
 No se modificaron documentos ni índices de MongoDB Atlas y no se desplegó Render. Los índices se crearán al liberar el backend de forma coordinada. PR #5 permanece Draft y sin merge.
+
+## 29. Idempotencia de inscripciones de verano y cobro inicial — 2 de enero de 2027
+
+La ruta `POST /cursos-verano/:id/inscripciones` crea una inscripción y su primer `PagoExperience` dentro de una transacción. Antes no tenía una clave de solicitud; un reintento tras perder la respuesta podía crear otro par inscripción/cobro.
+
+Corrección incorporada:
+- El frontend `InscripcionVeranoForm` conserva claves independientes para el alta del alumno nuevo y para la inscripción de verano.
+- El backend normaliza y calcula una huella SHA-256 con curso, alumno, importes, semanas, fechas y notas.
+- La misma clave y huella devuelve la inscripción original y su cobro inicial; no vuelve a insertar ni reconocer otro ingreso.
+- La misma clave con datos diferentes responde `409 IDEMPOTENCY_KEY_REUSED`.
+- Índice único sparse `uniq_inscripcionverano_idempotency_scope_key`, creado explícitamente al conectar el backend.
+- Se conserva la transacción que escribe la inscripción y el cobro inicial conjuntamente.
+
+Se agregó `server/routes/inscripcionVerano.integration.test.js` al CI. Comprueba concurrencia con la misma clave, una inscripción, un movimiento inicial, replay y payload divergente.
+
+## 30. Idempotencia del catálogo de verano y asignaciones docentes — 2 de enero de 2027
+
+Se protegieron también las altas de catálogo para completar el inventario de operaciones POST de verano:
+- `POST /cursos-verano`: clave estable en el formulario, huella de los campos persistidos, replay del mismo curso y rechazo 409 si se reutiliza la clave con datos diferentes. Índice `uniq_cursoverano_idempotency_scope_key`.
+- `POST /cursos-verano/asignaciones`: clave estable en el formulario, huella de profesor, curso, días, horas, tarifa y semanas; replay seguro. Índice `uniq_asignacionverano_idempotency_scope_key`.
+- Se conserva la restricción de negocio única por curso y profesor. Un segundo intento con clave diferente que trate de duplicar esa asignación devuelve `409 ASSIGNMENT_ALREADY_EXISTS`, en vez de un error interno.
+
+Se agregó `server/routes/catalogoVerano.integration.test.js` al CI. Comprueba concurrencia, replay, payload divergente y conflicto por la restricción única de asignación.
+
+CI del head `f57e8a92b007d03089a11f62a79fd71d3834cf43`: Push run `53247308428` (1355) y Pull Request run `53247313335` (1356), ambos **success**. Pasaron las pruebas nuevas de inscripción de verano y catálogo, todas las pruebas existentes, sintaxis backend, build frontend, smoke visual responsivo y auditorías de dependencias.
+
+No se modificaron documentos ni índices de Atlas y no se desplegó Render. Los índices se crearán únicamente durante la liberación coordinada. PR #5 permanece Draft y sin merge.
