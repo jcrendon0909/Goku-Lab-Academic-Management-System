@@ -96,10 +96,10 @@ export function MaestrosPage() {
     });
   }, [profesores, usuarios, busqueda, filtroEstatus, sortConfig]);
 
-  const obtenerUsuarioDeProfesor = (idProfesor: string) => {
+  function obtenerUsuarioDeProfesor(idProfesor: string) {
     const usuarioEncontrado = usuarios.find((u) => u.idProfesor === idProfesor);
     return usuarioEncontrado ? usuarioEncontrado.usuario : null;
-  };
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
