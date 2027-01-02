@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   construirMovimientosIngresosExperience,
   resolverTotalPagadoExperience,
+  requiereConfirmacionReemplazoHistorico,
 } from "./ingresosExperience.js";
 
 test("recupera el importe y fecha histórica cuando el flag existe pero no hay movimientos", () => {
@@ -72,4 +73,26 @@ test("usa montoPago como respaldo cuando no existe snapshot histórico", () => {
     resolverTotalPagadoExperience({ _id: "ins-5", montoPago: 2400 }, new Map()),
     2400,
   );
+});
+
+test("exige confirmar la conversión si el flag está activo pero el libro está vacío", () => {
+  assert.equal(requiereConfirmacionReemplazoHistorico({
+    usaHistorialPagos: true,
+    montoPagoHistoricoSnapshot: 12000,
+  }, 0), true);
+});
+
+test("exige confirmar la conversión de una inscripción legacy sin flag", () => {
+  assert.equal(requiereConfirmacionReemplazoHistorico({
+    usaHistorialPagos: false,
+    montoPago: 2400,
+    fechaPago: new Date("2026-08-15T00:00:00.000Z"),
+  }, 0), true);
+});
+
+test("no exige conversión cuando ya existe al menos un movimiento", () => {
+  assert.equal(requiereConfirmacionReemplazoHistorico({
+    usaHistorialPagos: true,
+    montoPagoHistoricoSnapshot: 12000,
+  }, 1), false);
 });
