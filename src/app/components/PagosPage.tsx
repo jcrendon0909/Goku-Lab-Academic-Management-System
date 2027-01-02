@@ -148,10 +148,10 @@ export function PagosPage() {
         idAlumno: string,
         grupoId: string,
         nombreAlumno: string,
+        idempotencyKey: string,
         nuevoMontoMensual?: number,
         esDescuento?: boolean,
-        descuentoPorcentaje?: number,
-        idempotencyKey: string
+        descuentoPorcentaje?: number
     ) => {
         if (registrarAbonoEnCurso.current) return;
         registrarAbonoEnCurso.current = true;
