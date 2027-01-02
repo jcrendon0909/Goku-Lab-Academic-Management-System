@@ -580,7 +580,7 @@ La auditoría de código y las pruebas automatizadas están aprobadas para el he
 - CI amplía la revisión de sintaxis para incluir `server/config/db.js`.
 
 ### Estado de verificación
-- Commit de implementación actual al momento de este corte: `a5ddb545cef5738e091ce174a66c34e9ab7f3491` (la secuencia de cambios incluye los commits intermedios de modelo, conexión, backend, UI y pruebas).
+- Head de código verificado al momento de este corte: `7aab31d862a727ca5f67a2e1794ff5728805b1ea` (incluye modelo, conexión, backend, UI, pruebas y documentación de control de duplicados).
 - La PR #5 permanece abierta, Draft y mergeable; no se fusionó ni desplegó.
 - La nueva suite de idempotencia todavía **no tiene ejecución CI asociada visible** en GitHub. No afirmar que las pruebas concurrentes ya pasaron hasta que Actions ejecute este head.
 - La creación del índice se ejecutará al arrancar el backend cuando esta rama se despliegue. No se ha creado el índice en Atlas de producción ni se ha escrito ningún documento en esa base.
@@ -633,3 +633,21 @@ La clave idempotente evita repetir la misma operación cuando se conserva la cla
 - Se espera una creación `201` y un bloqueo `409 POSSIBLE_DUPLICATE`; después, la confirmación explícita permite la segunda captura legítima.
 - La misma suite sigue probando que una clave repetida devuelve el movimiento original y que el crédito posterior no suma ingresos.
 
+
+
+---
+
+## 14. Verificación CI del cierre de código
+
+- Head validado: `7aab31d862a727ca5f67a2e1794ff5728805b1ea`.
+- GitHub Actions Push: run `53233438067`, ejecución 1160, **success**.
+- GitHub Actions Pull Request: run `53233443884`, ejecución 1161, **success**.
+- Pasaron: MongoDB replica set desechable, integración completa de abonos, anticipos, edición/anulación, aplicación posterior de crédito, reintentos con la misma clave, solicitudes concurrentes desde sesiones independientes, confirmación de pagos similares, calendarios, IDs, vigencia de inscripciones, autenticación, asignaciones históricas, asistencia, resúmenes, cobranza, nómina por fecha de captura, Experiences, sintaxis backend, compatibilidad de dependencias, build frontend y auditorías npm.
+- La primera ejecución del escenario de crédito falló solo porque una aserción antigua suponía que el total global de ingresos era exactamente $3,000 aun después de añadir otros escenarios al mismo test. Se corrigió para comparar el incremento respecto al total previo; la ejecución posterior pasó completa.
+- El head actual de la rama incluye después un commit documental; cualquier cambio de código posterior requiere volver a ejecutar CI.
+
+### Estado operativo sin cambios
+- PR #5 sigue Draft y sin merge.
+- Render sigue desplegando desde `main`; el último backend live continúa en commit `5698d14b0710bc252867b3215c810174a3e47ccb`.
+- No se desplegó la rama de auditoría ni se modificó MongoDB Atlas.
+- La auditoría de código automatizada está aprobada; la liberación sigue bloqueada por las verificaciones externas descritas en la sección 10: inspección visual real del preview y cotejo del inventario de índices de Atlas. La conciliación histórica sigue protegida y no debe resolverse por inferencia.
