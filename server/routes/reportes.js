@@ -15,6 +15,7 @@ import CursoVerano from "../models/CursoVerano.js";
 import { rangoMesCalendario, rangoMesMexico, fechaHoyCalendarioMexico, parseFechaCalendario } from "../utils/fechasCalendario.js";
 import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
 import { filtroPagoProfesorPorMesCaptura } from "../utils/filtroPagoProfesorPorMesCaptura.js";
+import { construirMovimientosIngresosExperience } from "../utils/ingresosExperience.js";
 
 const router = express.Router();
 
@@ -34,55 +35,42 @@ const redondear = (valor) => Math.round((valor || 0) * 100) / 100;
 // Los registros nuevos usan fechaPago; createdAt solo respalda registros históricos.
 const filtroFechaCobroExperiencias = (inicioCalendario, finCalendario, inicioCaptura, finCaptura) => ({
   $or: [
-    // fechaPago es un día civil almacenado a medianoche UTC.
-    { fechaPago: { $gte: inicioCalendario, $lt: finCalendario } },
-    // Solo los documentos históricos sin fechaPago usan createdAt como respaldo.
-    { fechaPago: { $exists: false }, createdAt: { $gte: inicioCaptura, $lt: finCaptura } },
+    // La fecha histórica preservada tiene prioridad cuando existe.
+    { fechaPagoHistoricoSnapshot: { $gte: inicioCalendario, $lt: finCalendario } },
+    // Los registros legacy con fechaPago explícita se reconocen por esa fecha.
+    { fechaPago: { $gte: inicioCalendario, $lt: finCalendario }, fechaPagoHistoricoSnapshot: { $exists: false } },
+    // createdAt es el último respaldo cuando no existe fecha efectiva ni snapshot.
+    {
+      fechaPago: { $exists: false },
+      fechaPagoHistoricoSnapshot: { $exists: false },
+      createdAt: { $gte: inicioCaptura, $lt: finCaptura },
+    },
   ],
 });
 
 // Devuelve movimientos cobrados en el periodo. Las inscripciones legacy siguen
 // usando fechaPago/createdAt hasta que el usuario active explícitamente su historial.
 async function obtenerIngresosExperience(inicioCalendario, finCalendario, inicioCaptura, finCaptura) {
-  const [pagos, legacy, inscripcionesConMovimientos] = await Promise.all([
+  const [pagos, inscripcionesCandidatas, inscripcionesConMovimientos] = await Promise.all([
     PagoExperience.find({
       fechaPago: { $gte: inicioCalendario, $lt: finCalendario },
       activo: { $ne: false },
     }).lean(),
-    InscripcionVerano.find({
-      usaHistorialPagos: { $ne: true },
-      ...filtroFechaCobroExperiencias(inicioCalendario, finCalendario, inicioCaptura, finCaptura),
-    }).lean(),
-    // La existencia de cualquier movimiento marca la conversión, incluso si el proceso
-    // se interrumpió antes de guardar el indicador en la inscripción.
+    // Incluye también las inscripciones marcadas para historial cuando no tienen
+    // movimientos: en ese caso se conserva el snapshot legacy en vez de perder el ingreso.
+    InscripcionVerano.find(
+      filtroFechaCobroExperiencias(inicioCalendario, finCalendario, inicioCaptura, finCaptura)
+    ).lean(),
+    // La existencia de cualquier movimiento marca la conversión y evita duplicar
+    // el snapshot histórico, incluso si el indicador quedó desactualizado.
     PagoExperience.distinct("inscripcionId"),
   ]);
 
-  const movimientos = pagos.map((pago) => ({
-    _id: pago._id,
-    inscripcionId: pago.inscripcionId,
-    idCursoVerano: pago.idCursoVerano,
-    idAlumno: pago.idAlumno,
-    nombreAlumno: pago.nombreAlumno,
-    montoPago: pago.montoPago || 0,
-    fechaPago: pago.fechaPago,
-    tipoMovimiento: "pago",
-  }));
-  const idsConMovimientos = new Set(inscripcionesConMovimientos.map((id) => String(id)));
-  for (const inscripcion of legacy) {
-    if (idsConMovimientos.has(String(inscripcion._id))) continue;
-    movimientos.push({
-      _id: inscripcion._id,
-      inscripcionId: inscripcion._id,
-      idCursoVerano: inscripcion.idCursoVerano,
-      idAlumno: inscripcion.idAlumno,
-      nombreAlumno: inscripcion.nombreAlumno,
-      montoPago: inscripcion.montoPago || 0,
-      fechaPago: inscripcion.fechaPago || inscripcion.createdAt,
-      tipoMovimiento: "legacy",
-    });
-  }
-  return movimientos;
+  return construirMovimientosIngresosExperience({
+    pagos,
+    inscripciones: inscripcionesCandidatas,
+    idsConMovimientos: inscripcionesConMovimientos,
+  });
 }
 
 // Conserva la proyección de mensualidades regulares del reporte existente.
