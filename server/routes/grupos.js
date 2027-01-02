@@ -138,7 +138,8 @@ router.post("/", requireRole("admin"), async (req, res) => {
       Estatus: String(Estatus || estatus || "Activo"),
       fechaCreacion: fechaCreacionObj?.toISOString() || "",
     };
-    requestFingerprint = createHash("sha256").update(JSON.stringify(datos)).digest("hex");
+    const fingerprintData = { ...datos, fechaCreacion: fechaCreacion ? (fechaCreacionObj?.toISOString() || "") : "" };
+    requestFingerprint = createHash("sha256").update(JSON.stringify(fingerprintData)).digest("hex");
     idempotencyScope = idempotencyKey
       ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/grupos`
       : "";
