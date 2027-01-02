@@ -1,4 +1,5 @@
 import express from "express";
+import { createHash } from "node:crypto";
 import { requireRole } from "../middleware/auth.js";
 import Gasto from "../models/Gasto.js";
 import { MESES_LABEL, mesAnioDesdeFecha } from "../utils/periodos.js";
@@ -51,36 +52,39 @@ router.get("/", async (req, res) => {
 // POST /gastos — Crear (mes/anio se derivan de fecha)
 // ============================================================
 router.post("/", async (req, res) => {
+  let idempotencyScope = "";
+  let idempotencyKey = "";
+  let requestFingerprint = "";
   try {
     const { fecha, categoria, concepto, monto, comprobante, observaciones } = req.body || {};
-    const fechaObj = parseFechaCalendario(fecha || fechaHoyCalendarioMexico());
-    const montoNumero = Number(monto);
-    if (!fechaObj || isNaN(fechaObj.getTime())) {
-      return res.status(400).json({ error: "Fecha inválida" });
-    }
-    if (!categoria || typeof concepto !== "string" || !concepto.trim() ||
-        monto === undefined || !Number.isFinite(montoNumero) || montoNumero < 0) {
-      return res.status(400).json({ error: "Categoría, concepto y monto válido son obligatorios." });
-    }
+    idempotencyKey = String(req.get("Idempotency-Key") || req.body?.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    const fechaObj = parseFechaCalendario(fecha || fechaHoyCalendarioMexico()); const montoNumero = Number(monto);
+    if (!fechaObj || isNaN(fechaObj.getTime())) return res.status(400).json({ error: "Fecha inválida" });
+    if (!categoria || typeof concepto !== "string" || !concepto.trim() || monto === undefined || !Number.isFinite(montoNumero) || montoNumero < 0) return res.status(400).json({ error: "Categoría, concepto y monto válido son obligatorios." });
     const derivado = mesAnioDesdeFecha(fechaObj);
-
-    const nuevoGasto = new Gasto({
-      categoria,
-      concepto: concepto.trim(),
-      monto: montoNumero,
-      fecha: fechaObj,
-      mes: derivado.mes,
-      anio: derivado.anio,
-      comprobante: String(comprobante || ""),
-      observaciones: String(observaciones || ""),
-      activo: true,
-      creadoPor: req.user?.usuario || "admin",
-    });
+    const datos = { categoria, concepto: concepto.trim(), monto: montoNumero, fecha: fechaObj.toISOString(), comprobante: String(comprobante || ""), observaciones: String(observaciones || "") };
+    requestFingerprint = createHash("sha256").update(JSON.stringify(datos)).digest("hex");
+    idempotencyScope = idempotencyKey ? `${String(req.user?.usuario || req.user?.id || "admin")}:POST:/gastos` : "";
+    if (idempotencyKey) {
+      const existente = await Gasto.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        return res.status(200).json({ gasto: existente, replayed: true });
+      }
+    }
+    const nuevoGasto = new Gasto({ ...datos, fecha: fechaObj, mes: derivado.mes, anio: derivado.anio, activo: true, creadoPor: req.user?.usuario || "admin", ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}) });
     await nuevoGasto.save();
-    res.status(201).json(nuevoGasto);
+    return res.status(201).json({ gasto: nuevoGasto, replayed: false });
   } catch (error) {
-    console.error("Error POST /gastos:", error);
-    res.status(400).json({ error: error.message });
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await Gasto.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        return res.status(200).json({ gasto: existente, replayed: true });
+      }
+    }
+    console.error("Error POST /gastos:", error); return res.status(400).json({ error: error.message });
   }
 });
 

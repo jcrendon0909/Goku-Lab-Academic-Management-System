@@ -67,6 +67,11 @@ jobs:
         env:
           MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
 
+      - name: Run expense creation idempotency integration tests
+        run: node --test server/routes/gastos.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
       - name: Run payroll payment idempotency integration tests
         run: node --test server/routes/pagosProfesores.integration.test.js
         env:
@@ -125,6 +130,8 @@ jobs:
           node --check server/routes/pagos.js
           node --check server/routes/abonos.js
           node --check server/routes/gastos.js
+          node --check server/routes/gastos.integration.test.js
+          node --check server/models/Gasto.js
           node --check server/routes/reportes.js
           node --check server/routes/usuarios.js
           node --check server/routes/profesores.js

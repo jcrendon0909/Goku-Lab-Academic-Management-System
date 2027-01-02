@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   Plus, Pencil, Trash2, Search, X, 
@@ -67,6 +67,7 @@ export function GastosPage() {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const clavesCreacionRef = useRef(new Map<string, string>());
   
   // Formulario
   const [formData, setFormData] = useState({
@@ -151,31 +152,18 @@ export function GastosPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.categoria || !formData.concepto || formData.monto <= 0) {
-      toast.error('Completa todos los campos obligatorios');
-      return;
-    }
-
+    if (!formData.categoria || !formData.concepto || formData.monto <= 0) { toast.error("Completa todos los campos obligatorios"); return; }
+    const payload = { ...formData, fecha: new Date(formData.fecha).toISOString() };
+    const huellaCliente = JSON.stringify(payload);
+    const idempotencyKey = editandoId ? undefined : (clavesCreacionRef.current.get(huellaCliente) || `expense-${crypto.randomUUID()}`);
+    if (idempotencyKey) clavesCreacionRef.current.set(huellaCliente, idempotencyKey);
     setGuardando(true);
     try {
-      const payload = {
-        ...formData,
-        fecha: new Date(formData.fecha).toISOString(),
-      };
-      if (editandoId) {
-        await actualizarGasto(editandoId, payload);
-        toast.success('Gasto actualizado');
-      } else {
-        await crearGasto(payload);
-        toast.success('Gasto creado');
-      }
-      setModalAbierto(false);
-      cargarGastos();
-    } catch (err: any) {
-      toast.error(err.message || 'Error al guardar');
-    } finally {
-      setGuardando(false);
-    }
+      if (editandoId) { await actualizarGasto(editandoId, payload); toast.success("Gasto actualizado"); }
+      else { const resultado = await crearGasto(payload, idempotencyKey!); toast.success(resultado.replayed ? "El gasto ya estaba registrado; se recuperó el movimiento existente" : "Gasto creado"); clavesCreacionRef.current.delete(huellaCliente); }
+      setModalAbierto(false); await cargarGastos();
+    } catch (err: any) { toast.error(err.message || "Error al guardar"); }
+    finally { setGuardando(false); }
   };
 
   const formatearMoneda = (monto: number) => {

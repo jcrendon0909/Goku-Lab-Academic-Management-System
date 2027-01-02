@@ -4,6 +4,9 @@ import { MESES_LABEL } from "../utils/periodos.js";
 
 const gastoSchema = new mongoose.Schema(
   {
+    idempotencyScope: { type: String, default: undefined },
+    idempotencyKey: { type: String, default: undefined },
+    requestFingerprint: { type: String, default: undefined },
     categoria: {
       type: String,
       enum: [
@@ -68,6 +71,7 @@ const gastoSchema = new mongoose.Schema(
 
 gastoSchema.index({ anio: 1, mes: 1, categoria: 1 });
 gastoSchema.index({ activo: 1, fecha: -1 });
+gastoSchema.index({ idempotencyScope: 1, idempotencyKey: 1 }, { unique: true, sparse: true, name: "uniq_gasto_idempotency_scope_key" });
 
 const Gasto = mongoose.model("Gasto", gastoSchema);
 export default Gasto;

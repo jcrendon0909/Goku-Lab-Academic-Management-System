@@ -803,14 +803,15 @@ export async function getGastos(filtros?: { mes?: string; anio?: number; categor
   return res.json();
 }
 
-export async function crearGasto(data: any) {
+export async function crearGasto(data: any, idempotencyKey: string) {
   const res = await apiFetch('/gastos', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Error al crear gasto');
-  return res.json();
+  const responseData = await res.json().catch(() => ({}));
+  if (!res.ok) { const error = new Error(responseData.error || "Error al crear gasto"); (error as any).code = responseData.code; throw error; }
+  return responseData;
 }
 
 export async function actualizarGasto(id: string, data: any) {
