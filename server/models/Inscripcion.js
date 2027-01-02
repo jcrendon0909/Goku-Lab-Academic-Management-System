@@ -3,6 +3,9 @@ import { fechaHoyCalendarioMexicoDate } from "../utils/fechasCalendario.js";
 
 const inscripcionSchema = new mongoose.Schema(
   {
+    idempotencyScope: { type: String, default: undefined },
+    idempotencyKey: { type: String, default: undefined },
+    requestFingerprint: { type: String, default: undefined },
     idAlumno: { type: String, required: true, index: true },
     nombreAlumno: { type: String, required: true },
     grupoId: { type: String, required: true, index: true },
@@ -40,5 +43,6 @@ const inscripcionSchema = new mongoose.Schema(
 );
 
 inscripcionSchema.index({ idAlumno: 1, grupoId: 1 }, { unique: true });
+inscripcionSchema.index({ idempotencyScope: 1, idempotencyKey: 1 }, { unique: true, sparse: true, name: "uniq_inscripcion_idempotency_scope_key" });
 
 export default mongoose.model("Inscripcion", inscripcionSchema);
