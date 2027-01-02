@@ -496,3 +496,19 @@ La búsqueda exacta por profesor, tipo de pago, importe, fecha de periodo, méto
 - **PROF006:** tres documentos idénticos de $300 por hora, fecha de periodo 06-feb-2026, creados en menos de un segundo. Dos están inactivos y uno activo. El efecto actual es un solo pago activo de $300.
 
 Los grupos PROF010 y PROF006 parecen haber sido corregidos mediante baja lógica; no se debe reactivar ni borrar ningún documento. PROF003 sigue siendo el único grupo exacto con dos pagos activos. No se modificaron registros de nómina.
+
+
+## 27. Visibilidad de créditos y documentación del respaldo
+
+- La consulta de pagos devuelve `saldoNoAplicado` por movimiento, con `abonoId`, fecha de recepción e importe.
+- `PaymentRow` presenta “Crédito disponible sin aplicar” fuera de la lista mensual, por lo que no depende de que el periodo del abono esté visible. `PagosPage` utiliza el mismo componente para sus vistas control, registro y próximos. La revisión fue estática; no equivale a una prueba visual manual en navegador.
+- El panel aclara que el importe ya fue reconocido como ingreso y no se suma otra vez a cobranza. No aplica automáticamente el crédito.
+- El snapshot histórico `alumnos.saldoAFavor` sigue separado de `Abono.saldoNoAplicado`; no se mezclan ni consumen automáticamente.
+
+También se corrigió el README del repositorio privado `auditoria-pagos` en su rama principal: conteos de `cursoveranos` y `cursos` estaban invertidos, y el estado de restauración aparecía como pendiente pese a la ejecución exitosa. Ahora documenta 18 `cursoveranos`, 4 `cursos`, 3,414 documentos restaurados en MongoDB desechable, preservación BSON y 13 índices únicos reconstruidos. Mantiene explícita la limitación de que no se ha cotejado `listIndexes()` del Atlas productivo.
+
+Validación más reciente del PR #5, commit `2c21a70938ca1e892fc5f2220f51aa02819bbcd7`:
+- CI de PR: **success**, incluyendo integración con MongoDB temporal, pruebas de anticipos, nómina, fallback de Experiences, sintaxis backend, build frontend y auditorías de dependencias.
+- Preview de Cloudflare Pages: **Deploy successful**.
+- PR #5 permanece abierta, Draft y mergeable.
+- Render backend y MongoDB Atlas de producción no se modificaron.
