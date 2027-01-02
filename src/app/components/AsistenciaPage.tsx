@@ -405,7 +405,7 @@ export function AsistenciaPage() {
               })}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="gl-filter-toolbar flex-wrap gap-2">
             {isAdmin && (
               <select
                 value={idProfesor}
