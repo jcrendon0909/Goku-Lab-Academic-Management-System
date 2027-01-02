@@ -1,5 +1,6 @@
 import express from "express";
 import mongoose from "mongoose";
+import { createHash } from "node:crypto";
 import { requireRole } from "../middleware/auth.js";
 import Reagendacion from "../models/Reagendacion.js";
 import Counter from "../models/Counter.js";
@@ -15,6 +16,31 @@ import {
 } from "../utils/fechasCalendario.js";
 
 const router = express.Router();
+
+function obtenerHuellaReagendacion(body = {}) {
+  const fechaNueva = parseFechaHoraMexico(body.fechaHoraNueva);
+  if (!fechaNueva) return null;
+  const fechaOriginal = body.fechaHoraOriginal
+    ? parseFechaHoraMexico(body.fechaHoraOriginal)
+    : fechaNueva;
+  if (body.fechaHoraOriginal && !fechaOriginal) return null;
+  const datos = {
+    idAlumno: String(body.idAlumno || "").trim(),
+    idGrupoOrigen: String(body.idGrupoOrigen || "").trim(),
+    idGrupoNuevo: String(body.idGrupoNuevo || body.idGrupoOrigen || "").trim(),
+    nombreAlumno: String(body.nombreAlumno || "").trim(),
+    fechaHoraOriginal: fechaOriginal.toISOString(),
+    fechaHoraNueva: fechaNueva.toISOString(),
+    comentario: String(body.comentario || ""),
+    tipoReagendacion: String(body.tipoReagendacion || "temporal"),
+    modalidad: String(body.modalidad || "Presencial"),
+  };
+  return {
+    fechaNueva,
+    fechaOriginal,
+    fingerprint: createHash("sha256").update(JSON.stringify(datos)).digest("hex"),
+  };
+}
 
 function puedeGestionarReagendacion(req, reagendacion) {
   if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
@@ -243,6 +269,29 @@ router.post("/", requireRole("admin"), async (req, res) => {
       return res.status(400).json({ error: "Faltan campos obligatorios" });
     }
 
+    const idempotencyKey = String(req.get("Idempotency-Key") || req.body?.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    const huella = obtenerHuellaReagendacion(req.body);
+    if (!huella) return res.status(400).json({ error: "Fecha u hora de reagendación inválida" });
+    const idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/reagendaciones`
+      : "";
+    if (idempotencyKey) {
+      const existente = await Reagendacion.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== huella.fingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
+    const { fechaNuevaInstant, fechaOriginalInstant } = {
+      fechaNuevaInstant: huella.fechaNueva,
+      fechaOriginalInstant: huella.fechaOriginal,
+    };
+
     // Obtener grupo origen
     const grupoOrigen = await Grupo.findOne({ IdGrupo: idGrupoOrigen }).lean();
     if (!grupoOrigen) {
@@ -259,18 +308,6 @@ router.post("/", requireRole("admin"), async (req, res) => {
       if (String(grupoNuevo.Estatus || "Activo").toLowerCase() !== "activo") {
         return res.status(409).json({ error: "No se puede reagendar a un grupo inactivo." });
       }
-    }
-
-    // Validar las fechas antes de convertirlas a fecha civil o resolver asignaciones.
-    const fechaNuevaInstant = parseFechaHoraMexico(fechaHoraNueva);
-    if (!fechaNuevaInstant) {
-      return res.status(400).json({ error: "Fecha u hora de reagendación inválida" });
-    }
-    const fechaOriginalInstant = fechaHoraOriginal
-      ? parseFechaHoraMexico(fechaHoraOriginal)
-      : fechaNuevaInstant;
-    if (fechaHoraOriginal && !fechaOriginalInstant) {
-      return res.status(400).json({ error: "Fecha u hora original inválida" });
     }
 
     // Preparar datos de profesores
@@ -341,6 +378,7 @@ router.post("/", requireRole("admin"), async (req, res) => {
       modalidad: modalidad || "Presencial",
       motivo: "Reagendado desde sistema",
       estatus: "reagendado",
+      ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint: huella.fingerprint } : {}),
     });
 
     // La asistencia guarda solo el día civil, no la hora del evento.
@@ -422,6 +460,18 @@ router.post("/", requireRole("admin"), async (req, res) => {
     }
     res.status(201).json(nuevaReagendacion);
   } catch (error) {
+    const key = String(req.get("Idempotency-Key") || req.body?.idempotencyKey || "").trim();
+    if (error?.code === 11000 && key) {
+      const scope = `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/reagendaciones`;
+      const existente = await Reagendacion.findOne({ idempotencyScope: scope, idempotencyKey: key }).lean();
+      if (existente) {
+        const huella = obtenerHuellaReagendacion(req.body);
+        if (!huella || existente.requestFingerprint !== huella.fingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
     console.error("❌ Error en POST /reagendaciones:", error);
     res.status(500).json({ error: error.message, stack: error.stack });
   }
