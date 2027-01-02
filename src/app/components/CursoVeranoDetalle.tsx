@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
@@ -80,6 +80,7 @@ export function CursoVeranoDetalle() {
   const [pagoReferencia, setPagoReferencia] = useState('');
   const [pagoNotas, setPagoNotas] = useState('');
   const [guardandoPago, setGuardandoPago] = useState(false);
+  const clavesPagoExperienceRef = useRef(new Map<string, string>());
 
   // Estados para edición inline de inscripciones
   const [inscripcionEditando, setInscripcionEditando] = useState<string | null>(null);
@@ -209,23 +210,56 @@ export function CursoVeranoDetalle() {
       'Esta inscripción conserva un importe histórico, pero no tiene movimientos de pago asociados. Al continuar, el importe histórico dejará de contabilizarse y será sustituido por los pagos reales que registres. Confirma solo si vas a reconstruir el historial de cobros. ¿Deseas continuar?'
     )) return;
 
+    const payload = {
+      montoPago: monto,
+      fechaPago: pagoFecha,
+      metodoPago: String(pagoMetodo || 'Efectivo').trim(),
+      referencia: pagoReferencia.trim(),
+      notas: pagoNotas.trim(),
+      reemplazarHistorico: !ins.usaHistorialPagos || ins.historialPagosIncompleto,
+    };
+    const huellaCliente = JSON.stringify({ inscripcionId: ins._id, ...payload });
+    let idempotencyKey = clavesPagoExperienceRef.current.get(huellaCliente);
+    if (!idempotencyKey) {
+      idempotencyKey = `experience-${crypto.randomUUID()}`;
+      clavesPagoExperienceRef.current.set(huellaCliente, idempotencyKey);
+    }
+
     setGuardandoPago(true);
     try {
-      const res = await apiFetch(`/cursos-verano/inscripciones/${ins._id}/pagos`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          montoPago: monto,
-          fechaPago: pagoFecha,
-          metodoPago: pagoMetodo,
-          referencia: pagoReferencia,
-          notas: pagoNotas,
-          reemplazarHistorico: !ins.usaHistorialPagos || ins.historialPagosIncompleto,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudo registrar el pago');
-      toast.success('Pago registrado con su fecha efectiva');
+      const enviarPago = async (confirmarDuplicado: boolean) => {
+        const response = await apiFetch(`/cursos-verano/inscripciones/${ins._id}/pagos`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': idempotencyKey,
+          },
+          body: JSON.stringify({
+            ...payload,
+            confirmarPosibleDuplicado: confirmarDuplicado,
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        return { response, data };
+      };
+
+      let resultado = await enviarPago(false);
+      if (resultado.response.status === 409 && resultado.data.code === 'POSSIBLE_DUPLICATE') {
+        const similar = resultado.data.possibleDuplicate || {};
+        const fechaSimilar = similar.fechaPago ? new Date(similar.fechaPago).toLocaleDateString('es-MX') : 'fecha no disponible';
+        const confirmar = confirm(
+          `Se encontró un pago muy similar de $${Number(similar.montoPago || 0).toLocaleString('es-MX')} del ${fechaSimilar} (${similar.metodoPago || 'método no indicado'}). ¿Confirmas que se trata de un segundo cobro real?`
+        );
+        if (!confirmar) return;
+        resultado = await enviarPago(true);
+      }
+
+      if (!resultado.response.ok) {
+        throw new Error(resultado.data.error || 'No se pudo registrar el pago');
+      }
+
+      clavesPagoExperienceRef.current.delete(huellaCliente);
+      toast.success(resultado.data.replayed ? 'El pago ya estaba registrado; se recuperó el movimiento existente' : 'Pago registrado con su fecha efectiva');
       setPagoMonto('');
       setPagoReferencia('');
       setPagoNotas('');
