@@ -849,3 +849,16 @@ Se cerró otra pasada de consistencia sobre los filtros y la verificación autom
 - La inspección automatizada de tablas cubre ahora Pagos, Profesores y Reporte de Cobranza; no sustituye la revisión autenticada de todos los módulos con datos reales.
 
 No se modificó MongoDB Atlas, no se enviaron mensajes y la rama de auditoría no se desplegó a Render. PR #5 sigue Draft y sin merge.
+
+## 22. Priorización de índices según consultas reales — 2 de enero de 2027
+
+Se cotejaron las declaraciones de índices con las consultas reales de rutas y reportes. La divergencia de esquema no debe resolverse creando todos los índices declarados sin revisar su utilidad:
+
+- **`pagoexperiences`:** las rutas de detalle, conteo y existencia consultan por `inscripcionId`; el reporte global usa `fechaPago` en rango y `activo != false`, y también ejecuta `distinct("inscripcionId")`. No se encontraron consultas que filtren por `idCursoVerano` o `idAlumno` directamente en esta colección. El índice compuesto `{idCursoVerano, fechaPago, activo}` no coincide con los filtros observados. La colección tiene 23 documentos; no se justifica crear automáticamente seis índices. Si el volumen crece, priorizar `inscripcionId` y evaluar `fechaPago` con `explain()`.
+- **`abonos`:** los reportes mensuales filtran por rango de `fechaAbono` y `activo != false`; el índice Atlas `{pagoId, fechaAbono}` solo ayuda cuando también se filtra por `pagoId`, no a los reportes mensuales globales. El índice aislado `activo` tiene baja selectividad y no debe crearse solo para igualar el esquema. Evaluar un índice con prefijo `fechaAbono` cuando se disponga de `explain()` en producción/staging y se mida su beneficio.
+- **`usuarios`:** las búsquedas de autenticación se apoyan en `usuario` único o `_id`; el conteo de administradores activos es pequeño. No se justifica crear un índice aislado por `activo` solo porque el modelo lo declara.
+- Los índices históricos existentes se preservan. No ejecutar `syncIndexes()` global, ni eliminar índices, ni crear índices nuevos en Atlas como parte de esta auditoría sin revisar planes de ejecución, tamaño y carga.
+
+### Decisión
+
+El inventario Atlas queda documentado; la migración de índices no se ejecutará en esta fase. La colección `pagoexperiences` tiene solo 23 documentos y `abonos` 560 en el respaldo revisado, por lo que no se presume un problema de rendimiento sin evidencia. La integridad funcional y la conciliación de movimientos tienen prioridad sobre añadir índices redundantes.
