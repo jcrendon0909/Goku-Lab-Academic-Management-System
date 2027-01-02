@@ -4,6 +4,9 @@ import { fechaHoyCalendarioMexicoDate } from "../utils/fechasCalendario.js";
 const abonoSchema = new mongoose.Schema(
   {
     abonoId: { type: String, required: true, unique: true, index: true },
+    idempotencyScope: { type: String, default: undefined },
+    idempotencyKey: { type: String, default: undefined },
+    requestFingerprint: { type: String, default: undefined },
     pagoId: { type: String, required: true, index: true },
     idAlumno: { type: String, required: true, index: true },
     grupoId: { type: String, required: true, index: true },
@@ -53,7 +56,11 @@ const abonoSchema = new mongoose.Schema(
   }
 );
 
-// Índice compuesto (pagoId ya tiene index:true arriba, no duplicar)
+// Índices compuestos y deduplicación durable de solicitudes POST.
 abonoSchema.index({ idAlumno: 1, grupoId: 1 });
+abonoSchema.index(
+  { idempotencyScope: 1, idempotencyKey: 1 },
+  { unique: true, sparse: true, name: "uniq_abono_idempotency_scope_key" }
+);
 
 export default mongoose.model("Abono", abonoSchema, "abonos");
