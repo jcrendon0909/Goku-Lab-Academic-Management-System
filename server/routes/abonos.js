@@ -1,5 +1,6 @@
 import express from "express";
 import mongoose from "mongoose";
+import { createHash } from "node:crypto";
 import { requireRole } from "../middleware/auth.js";
 import Abono from "../models/Abono.js";
 import Pago from "../models/Pago.js";
@@ -19,6 +20,18 @@ router.use(requireRole("admin"));
 // Los abonos son fechas de calendario: se guardan a medianoche UTC.
 function parseFechaAbono(raw) {
   return parseFechaCalendario(raw || fechaHoyCalendarioMexico());
+}
+
+function respuestaAbonoRepetido(abono) {
+  return {
+    message: "La solicitud ya había sido procesada; se devuelve el movimiento original.",
+    abono,
+    aplicaciones: abono.aplicaciones || [],
+    saldoNoAplicado: Number(abono.saldoNoAplicado) || 0,
+    pagosFuturosActualizados: 0,
+    pagosConAbonosPendientesRevision: 0,
+    replayed: true,
+  };
 }
 
 // ============================================================
@@ -355,6 +368,9 @@ async function getOCrearPagoBase({ pagoId, idAlumno, grupoId, nombreAlumno, sess
 // ============================================================
 router.post("/", async (req, res) => {
   let session;
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
     const {
       pagoId,
@@ -368,6 +384,14 @@ router.post("/", async (req, res) => {
       descuentoPorcentaje = 0,
       nuevoMontoMensual,
     } = req.body;
+
+    idempotencyKey = String(req.get("Idempotency-Key") || "").trim();
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({
+        error: "Falta una clave Idempotency-Key válida para proteger el registro contra reintentos duplicados.",
+      });
+    }
+    idempotencyScope = `${String(req.user?.usuario || "admin")}:POST:/abonos`;
 
     if (
       !pagoId ||
@@ -402,6 +426,34 @@ router.post("/", async (req, res) => {
         (!Number.isFinite(Number(nuevoMontoMensual)) || Number(nuevoMontoMensual) <= 0)) {
       return res.status(400).json({ error: "La nueva mensualidad debe ser un número mayor que cero." });
     }
+
+    const huellaSolicitud = {
+      pagoId: String(pagoId),
+      montoAbono: montoTotal,
+      nombreAlumno: String(nombreAlumno || ""),
+      metodoAbono: String(metodoAbono || "Efectivo"),
+      fechaAbono: fechaAbono.toISOString(),
+      idAlumno: String(idAlumno),
+      grupoId: String(grupoId),
+      esDescuento,
+      descuentoPorcentaje: esDescuento ? descuentoNumerico : 0,
+      nuevoMontoMensual: nuevoMontoMensual === undefined || nuevoMontoMensual === null
+        ? null : Number(nuevoMontoMensual),
+    };
+    requestFingerprint = createHash("sha256")
+      .update(JSON.stringify(huellaSolicitud))
+      .digest("hex");
+
+    const abonoExistente = await Abono.findOne({ idempotencyScope, idempotencyKey }).lean();
+    if (abonoExistente) {
+      if (abonoExistente.requestFingerprint !== requestFingerprint) {
+        return res.status(409).json({
+          error: "La clave de esta solicitud ya se utilizó con datos diferentes. Cierra y vuelve a abrir el registro para iniciar una operación nueva.",
+        });
+      }
+      return res.status(200).json(respuestaAbonoRepetido(abonoExistente));
+    }
+
     session = await mongoose.startSession();
     let respuesta;
 
@@ -443,6 +495,9 @@ router.post("/", async (req, res) => {
 
         const nuevoAbono = new Abono({
           abonoId: await generarId("abono"),
+          idempotencyScope,
+          idempotencyKey,
+          requestFingerprint,
           pagoId,
           idAlumno,
           grupoId,
@@ -604,6 +659,20 @@ router.post("/", async (req, res) => {
     cache.flushAll();
     return res.status(respuesta.status).json(respuesta.body);
   } catch (error) {
+    // Dos solicitudes concurrentes con la misma clave compiten en el índice único.
+    // La perdedora recupera el movimiento confirmado por la ganadora.
+    if (error?.code === 11000 && idempotencyKey) {
+      const abonoExistente = await Abono.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (abonoExistente) {
+        if (abonoExistente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({
+            error: "La clave de esta solicitud ya se utilizó con datos diferentes.",
+          });
+        }
+        cache.flushAll();
+        return res.status(200).json(respuestaAbonoRepetido(abonoExistente));
+      }
+    }
     console.error("❌ Error al registrar abono:", error);
     return res.status(error.status || 500).json({ error: error.message });
   } finally {
