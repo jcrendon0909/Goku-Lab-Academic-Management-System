@@ -745,7 +745,7 @@ Consulta de solo lectura `getCollectionNames()` + `getIndexes()` en Atlas:
 - `pagos` (colección heredada) solo muestra `_id_`.
 - `registrohorasprofesorveranos` no aparece.
 - `pagoexperiences` sí aparece, por lo que se corrige el inventario histórico que la daba por inexistente.
-- El índice `uniq_abono_idempotency_scope_key` aún no aparece en Atlas, como se espera: está en la rama de auditoría y no se ha desplegado el backend. No crearlo manualmente antes de la liberación coordinada.
+- Los índices únicos `uniq_abono_idempotency_scope_key` y `uniq_pagoexperience_idempotency_scope_key` aún no aparecen en Atlas, como se espera: están en la rama de auditoría y no se ha desplegado el backend. Se crearán explícitamente al iniciar el backend en la liberación coordinada; no crearlos manualmente antes.
 
 ### Cotejo inicial modelo ↔ Atlas
 
@@ -861,9 +861,9 @@ Se cotejaron las declaraciones de índices con las consultas reales de rutas y r
 
 ### Decisión
 
-El inventario Atlas queda documentado; la migración de índices no se ejecutará en esta fase. La colección `pagoexperiences` tiene solo 23 documentos y `abonos` 560 en el respaldo revisado, por lo que no se presume un problema de rendimiento sin evidencia. La integridad funcional y la conciliación de movimientos tienen prioridad sobre añadir índices redundantes.
+El inventario Atlas queda documentado; no se ejecutará una migración de índices de rendimiento en esta fase. La colección `pagoexperiences` tiene solo 23 documentos y `abonos` 560 en el respaldo revisado, por lo que no se presume un problema de rendimiento sin evidencia. Los dos índices únicos de idempotencia son una excepción funcional necesaria: se crean explícitamente al iniciar el backend coordinado, no como sincronización general de esquemas.
 
-## 22. Revisión de integridad del libro de pagos de Experiences — 2 de enero de 2027
+## 23. Revisión de integridad del libro de pagos de Experiences — 2 de enero de 2027
 
 Se inspeccionaron `server/routes/cursosVerano.js`, `server/models/PagoExperience.js`, `server/models/InscripcionVerano.js`, `server/routes/reportes.js`, `server/utils/ingresosExperience.js` y `src/app/components/CursoVeranoDetalle.tsx`.
 
@@ -875,14 +875,32 @@ Se inspeccionaron `server/routes/cursosVerano.js`, `server/models/PagoExperience
 - Los reportes obtienen movimientos activos por `fechaPago` y excluyen el snapshot legacy cuando existe cualquier movimiento asociado a la inscripción. El helper conserva el snapshot solo cuando no hay movimientos, evitando sumar el cobro histórico y el libro a la vez.
 - Las rutas de cursos de verano y reportes están protegidas con `requireRole("admin")`.
 
-### Hallazgo pendiente antes de liberar
+### Corrección implementada en la rama de auditoría
 
-El endpoint `POST /inscripciones/:inscripcionId/pagos` no tiene clave de idempotencia ni deduplicación durable en servidor. El frontend usa `guardandoPago` para deshabilitar el botón durante la solicitud, pero esa protección solo cubre la interacción normal de esa pantalla. Un reintento de red, una repetición desde otra sesión o solicitudes concurrentes pueden crear dos movimientos equivalentes y duplicar el ingreso.
+El endpoint `POST /inscripciones/:inscripcionId/pagos` ahora cuenta con idempotencia de extremo a extremo:
 
-**Acción requerida:** implementar idempotencia de extremo a extremo para los movimientos de Experiences (clave estable por intento lógico en frontend, almacenamiento/índice único en backend, replay seguro y rechazo si la misma clave llega con payload diferente), junto con pruebas de reintento y concurrencia. La migración del índice deberá coordinarse con la liberación; no ejecutar `syncIndexes()` global.
+- El frontend conserva una clave estable por payload durante el intento y la reutiliza en reintentos; al cambiar los datos se genera otra clave.
+- El backend valida la cabecera `Idempotency-Key`, calcula una huella SHA-256 del contenido y devuelve el movimiento original cuando la misma clave y el mismo payload se repiten.
+- Reutilizar una clave con datos diferentes responde `409 IDEMPOTENCY_KEY_REUSED`.
+- Se agregó el índice único sparse compuesto `uniq_pagoexperience_idempotency_scope_key`, creado explícitamente al conectar la base antes de aceptar solicitudes.
+- `pagoExperienceLockVersion` serializa las altas sobre la misma inscripción dentro de la transacción.
+- Solicitudes con claves distintas que intentan registrar el mismo importe, fecha, método y referencia dentro de 120 segundos reciben `409 POSSIBLE_DUPLICATE`; el administrador puede confirmar un segundo cobro real y el frontend reintenta con la misma clave.
+- Los clientes anteriores sin clave siguen siendo compatibles y conservan la protección contra movimientos similares.
+
+### Pruebas de integración
+
+Se agregó `server/routes/cursosVerano.integration.test.js` y se incorporó al CI. Verifica:
+- Solicitudes simultáneas con la misma clave: un solo movimiento y replay seguro.
+- Misma clave con payload diferente: rechazo 409 sin duplicar.
+- Sesiones distintas con claves diferentes: bloqueo del segundo movimiento similar.
+- Confirmación explícita para registrar un segundo cobro legítimo.
+- Compatibilidad con clientes legacy sin cabecera.
+
+CI Push run `53243115773` (1272) y Pull Request run `53243120189` (1273): ambos **success**, incluyendo integración con MongoDB replica set temporal, build frontend, smoke visual responsivo y auditorías de dependencias.
 
 ### Alcance y seguridad de datos
 
-- No se realizaron cambios en el código de esta revisión ni en MongoDB Atlas.
-- No se ejecutaron pagos de prueba ni se alteraron movimientos reales.
-- El hallazgo se considera pendiente de corrección y validación automatizada; PR #5 permanece Draft, sin merge y sin despliegue a Render.
+- Los cambios existen únicamente en la rama de auditoría; no se ejecutaron pagos de prueba contra datos reales.
+- No se modificó MongoDB Atlas ni se desplegó el backend de auditoría a Render.
+- El índice nuevo se creará en Atlas solo durante la liberación coordinada, al iniciar el backend actualizado; no se ejecutó `syncIndexes()` global.
+- PR #5 permanece Draft y sin merge.
