@@ -451,6 +451,7 @@ router.post("/", async (req, res) => {
           error: "La clave de esta solicitud ya se utilizó con datos diferentes. Cierra y vuelve a abrir el registro para iniciar una operación nueva.",
         });
       }
+      cache.flushAll();
       return res.status(200).json(respuestaAbonoRepetido(abonoExistente));
     }
 
