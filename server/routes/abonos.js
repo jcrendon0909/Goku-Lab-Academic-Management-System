@@ -284,7 +284,9 @@ async function calcularAplicacionesAbono({
     aplicaciones.push({
       pagoId: pagoIdPeriodo,
       montoAplicado: montoAplicado / 100,
-      descuentoPorcentaje: descuentoNuevo > 0 ? descuentoPeriodo : 0,
+      // Preservar también descuentos ya asociados al periodo aunque este movimiento
+      // solo esté aplicando crédito y no conceda un descuento nuevo.
+      descuentoPorcentaje: descuentoPeriodo,
     });
     restante -= montoAplicado;
   }
