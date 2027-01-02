@@ -543,7 +543,7 @@ Este apartado prevalece sobre los cortes históricos anteriores cuando exista di
 ### Validaciones de interfaz
 - La revisión estática de componentes, estilos, tablas, filtros, scroll y ordenamiento está documentada en los apartados anteriores.
 - La compilación del frontend pasó en CI.
-- No se ha realizado una revisión visual manual del preview actual: la URL de preview consultada no fue accesible desde la herramienta de navegación disponible y el flujo de GitHub Actions no produjo artefactos de captura. No afirmar validación visual manual.
+- Cloudflare Pages desplegó correctamente el preview de la rama. La herramienta de navegación disponible no puede abrir el dominio `pages.dev`, por lo que no se ha realizado revisión visual manual de las pantallas autenticadas.
 - El preview de Cloudflare es solo frontend; la protección de `*.pages.dev` impide que se conecte al backend productivo.
 
 ### Pendientes reales que no deben ocultarse
@@ -665,9 +665,17 @@ La clave idempotente evita repetir la misma operación cuando se conserva la cla
 - Head funcional: `3f6f8de1b9dee10d35fa812885c00f0e5428c99d`.
 - CI Push run `53233722716` (1168): **success**.
 - CI Pull Request run `53233726866` (1169): **success**.
-- Head documental posterior: `51d1dd15e7b6695be2a43c76db47f217e2ed67e0`.
+- Head documental actual: `9c5e6c6834148826f302a743d9c6bd45369cef11`.
 - CI Push run `53233782456` (1170): **success**.
 - CI Pull Request run `53233787148` (1171): **success**.
 - En el head documental también pasan MongoDB temporal, integración de abonos, compatibilidad legacy sin clave, solicitudes concurrentes con claves iguales y distintas, confirmación de posibles duplicados, aplicación de crédito sin doble ingreso, todas las pruebas unitarias, sintaxis, build frontend y auditorías de dependencias.
-- Cloudflare Pages inició el despliegue del head documental `51d1dd1`; el check seguía en progreso al momento de registrar este apartado. El preview anterior del head `d9d5562` ya fue desplegado correctamente en `https://4943def3.goku-lab-academic-management-system.pages.dev`.
+- Cloudflare Pages desplegó correctamente el head documental `9c5e6c6`: `https://e6bbcbd1.goku-lab-academic-management-system.pages.dev`. Preview persistente de la rama: `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`. El preview está aislado del backend productivo; no permite ejecutar operaciones autenticadas.
 - No se ha fusionado la PR ni desplegado backend a Render; MongoDB Atlas permanece sin escrituras de esta auditoría.
+
+
+### Última verificación de preview — 2 de enero de 2027
+- Head documental `9c5e6c6834148826f302a743d9c6bd45369cef11`.
+- Cloudflare Pages: **success**, preview `https://e6bbcbd1.goku-lab-academic-management-system.pages.dev`.
+- Preview persistente de rama: `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`.
+- CI Push run `53233902144` (1172) y PR run `53233906326` (1173): ambos **success**.
+- La vista previa está aislada del backend de producción. La inspección visual de pantallas autenticadas sigue pendiente porque no hay backend de staging disponible y el navegador de esta sesión no puede abrir el dominio `pages.dev`.
