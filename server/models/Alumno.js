@@ -2,6 +2,9 @@ import mongoose from "mongoose";
 
 const alumnoSchema = new mongoose.Schema(
   {
+    idempotencyScope: { type: String, default: undefined },
+    idempotencyKey: { type: String, default: undefined },
+    requestFingerprint: { type: String, default: undefined },
     // ===== CAMPOS EXISTENTES (se mantienen) =====
     idAlumno: { type: String, required: true, unique: true },
     nombreAlumno: { type: String, required: true },
@@ -36,6 +39,7 @@ const alumnoSchema = new mongoose.Schema(
 
 // ===== ÍNDICES ADICIONALES (para búsquedas rápidas) =====
 alumnoSchema.index({ email: 1 });
+alumnoSchema.index({ idempotencyScope: 1, idempotencyKey: 1 }, { unique: true, sparse: true, name: "uniq_alumno_idempotency_scope_key" });
 alumnoSchema.index({ nombreAlumno: 1 }); // útil para búsquedas por nombre
 
 const Alumno = mongoose.model("Alumno", alumnoSchema);
