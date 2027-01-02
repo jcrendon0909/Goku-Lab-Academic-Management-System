@@ -3,6 +3,9 @@ import mongoose from "mongoose";
 const reagendacionSchema = new mongoose.Schema(
   {
     ReagendacionId: { type: String, required: true, unique: true },
+    idempotencyScope: { type: String, default: undefined },
+    idempotencyKey: { type: String, default: undefined },
+    requestFingerprint: { type: String, default: undefined },
     idAlumno: { type: String, required: true, index: true },
     nombreAlumno: { type: String, required: true },
 
@@ -83,6 +86,7 @@ const reagendacionSchema = new mongoose.Schema(
 );
 
 reagendacionSchema.index({ idAlumno: 1, idGrupoOrigen: 1 });
+reagendacionSchema.index({ idempotencyScope: 1, idempotencyKey: 1 }, { unique: true, sparse: true, name: "uniq_reagendacion_idempotency_scope_key" });
 reagendacionSchema.index({ idGrupoNuevo: 1 });
 reagendacionSchema.index({ createdAt: -1 });
 reagendacionSchema.index({ idProfesorNuevo: 1, fechaHoraNueva: 1 });
