@@ -168,6 +168,10 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
       "aplicar crédito existente no debe reconocer un segundo ingreso");
 
     // Un solo movimiento de $3,000 cubre enero y febrero, sin duplicar el ingreso.
+    cache.flushAll();
+    const ingresoAntesDosMeses = (await (await fetch(
+      `http://127.0.0.1:${server.address().port}/pagos/lista-completa?mes=1&anio=2027&vista=registro`
+    )).json()).totales.totalRecolectado;
     const dosMeses = await preparar("DOS");
     const cobroDosMeses = await postAbono(dosMeses, { montoAbono: 3000 });
     assert.equal(cobroDosMeses.aplicaciones.length, 2);
@@ -198,7 +202,7 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     consulta = await fetch(`http://127.0.0.1:${server.address().port}/pagos/lista-completa?mes=1&anio=2027&vista=registro`);
     assert.equal(consulta.status, 200);
     const consultaEnero = await consulta.json();
-    assert.equal(consultaEnero.totales.totalRecolectado, 3000);
+    assert.equal(consultaEnero.totales.totalRecolectado, ingresoAntesDosMeses + 3000);
 
     // El 10% se aplica a cada mensualidad: $2,700 cubren dos cargos netos de $1,350.
     const descuento = await preparar("DESC");
