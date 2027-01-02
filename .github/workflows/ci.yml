@@ -107,6 +107,7 @@ jobs:
       - name: Check server JavaScript syntax
         run: |
           node --check server/index.js
+          node --check server/config/db.js
           node --check server/routes/admin.js
           node --check server/routes/pagos.js
           node --check server/routes/abonos.js
