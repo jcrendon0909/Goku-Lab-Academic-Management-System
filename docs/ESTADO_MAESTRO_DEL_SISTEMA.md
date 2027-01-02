@@ -707,3 +707,48 @@ Head funcional verificado: `7b850d0b38ed9a263625d65cb7e841d0fb07f201`.
 - Las pantallas autenticadas restantes y sus tablas aún requieren staging aislado para una revisión visual completa. No se debe conectar este preview al backend productivo.
 - El inventario real de índices de Atlas sigue pendiente de una consulta read-only `listIndexes()`; el respaldo temporal verifica 13 índices únicos, pero no sustituye la lectura de producción.
 - No se modificó MongoDB Atlas ni se desplegó backend a Render. PR #5 permanece Draft y sin merge.
+
+
+## 17. Conciliación de Experiences e inventario real de Atlas — 1 de enero de 2027
+
+### Libro de movimientos `pagoexperiences`
+
+El propietario ejecutó consultas de solo lectura directamente en MongoDB Atlas y confirmó que la colección existe, corrigiendo la conclusión anterior basada en el respaldo incompleto.
+
+- Documentos: **23**.
+- Activos: **21**, importe total **$33,600 MXN**.
+- Inactivos: **2**, importe total histórico **$1,300 MXN**; excluidos del ingreso.
+- Los 21 activos cubren 11 inscripciones, según el agrupamiento de Atlas.
+- Los $33,600 activos coinciden exactamente con el importe snapshot/fallback que se había detectado para 11 inscripciones de Experiences. Ahora existe evidencia de movimientos individuales que respalda el total.
+- Campos observados: `inscripcionId`, `idCursoVerano`, `idAlumno`, `montoPago`, `fechaPago`, `metodoPago`, `referencia`, `notas`, `activo`, `eliminadoEn`, `motivoEliminacion`, `historialCambios`, `createdAt`, `updatedAt`.
+- Distribución de movimientos activos por curso y mes:
+  - CV-2026-001, julio 2026: 5 movimientos, $6,800.
+  - CV-2026-002, julio 2026: 1 movimiento, $2,700.
+  - CV-2026-002, agosto 2026: 10 movimientos, $14,100.
+  - CV003, junio 2026: 3 movimientos, $1,500.
+  - CV004, septiembre 2026: 1 movimiento, $4,500.
+  - CV004, octubre 2026: 1 movimiento, $4,000.
+  - Total: 21 movimientos, **$33,600**.
+- Par coincidente de ALU067: el movimiento de $800 del 23-jul-2026 fue anulado con historial el 31-dic-2026; existe otro movimiento activo de $800 con la misma inscripción, fecha e importe. Se cuenta únicamente el activo. No hay duplicado activo en esa pareja y no se modificó ningún documento.
+- El segundo movimiento inactivo es de $500 (ALU123); ambos inactivos suman $1,300.
+- Regla para reportes: sumar solo movimientos activos por fecha efectiva de cobro; no sumar simultáneamente el snapshot de inscripción. El snapshot solo sirve como fallback cuando no existe libro de movimientos, conforme al helper implementado en la rama.
+- No se realizaron escrituras, anulaciones, migraciones ni correcciones en Atlas.
+
+### Inventario de índices de producción aportado por el propietario
+
+Consulta de solo lectura `getCollectionNames()` + `getIndexes()` en Atlas:
+
+- **21 colecciones** y **108 índices** observados, contando el índice `_id_` de cada colección.
+- Colecciones presentes: `abonos`, `alumnos`, `asignacionprofesorveranos`, `asistencias`, `clases_canceladas`, `counters`, `cursos`, `cursoveranos`, `gastos`, `grupos`, `inscripciones`, `inscripcionveranos`, `pago`, `pagoexperiences`, `pagoprofesorveranos`, `pagos`, `pagos_profesores`, `profesores`, `reagendaciones`, `sesiones_clase`, `usuarios`.
+- Se observan 15 índices únicos adicionales a `_id_` (16 contando los 21 índices `_id_`? No: el conteo de únicos aquí se refiere solo a índices con `unique: true` explícito).
+- `pagoexperiences` solo muestra `_id_`; no tiene índice secundario declarado en Atlas.
+- `pagos` (colección heredada) solo muestra `_id_`.
+- `registrohorasprofesorveranos` no aparece.
+- `pagoexperiences` sí aparece, por lo que se corrige el inventario histórico que la daba por inexistente.
+- El índice `uniq_abono_idempotency_scope_key` aún no aparece en Atlas, como se espera: está en la rama de auditoría y no se ha desplegado el backend. No crearlo manualmente antes de la liberación coordinada.
+
+### Estado y siguientes verificaciones
+
+- La captura real de índices cierra el bloqueo de obtener el inventario Atlas; falta cotejar los 108 índices con los índices declarados en modelos/migraciones de la rama y documentar diferencias.
+- La colección `pagoexperiences` queda incorporada a la conciliación; la cifra respaldada de ingresos activos es $33,600.
+- No se fusiona PR #5 ni se despliega Render: siguen pendientes el cotejo código↔Atlas, validación visual/funcional autenticada en staging aislado y cierre documental de otras anomalías históricas que requieren comprobantes.
