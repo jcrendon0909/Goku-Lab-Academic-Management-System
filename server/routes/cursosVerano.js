@@ -1,5 +1,6 @@
 import express from "express";
 import mongoose from "mongoose";
+import { createHash } from "node:crypto";
 import { requireRole } from "../middleware/auth.js";
 import CursoVerano from "../models/CursoVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
@@ -395,56 +396,211 @@ router.put("/inscripciones/:inscripcionId", async (req, res) => {
 // HISTORIAL DE PAGOS DE EXPERIENCES
 // ============================================================
 router.post("/inscripciones/:inscripcionId/pagos", async (req, res) => {
+  let session;
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
     const { inscripcionId } = req.params;
-    const { montoPago, fechaPago, metodoPago, referencia, notas, reemplazarHistorico } = req.body;
+    const { montoPago, fechaPago, metodoPago, referencia, notas, reemplazarHistorico, confirmarPosibleDuplicado } = req.body || {};
+
+    idempotencyKey = String(req.get("Idempotency-Key") || req.body?.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    if (reemplazarHistorico !== undefined && typeof reemplazarHistorico !== "boolean") {
+      return res.status(400).json({ error: "La confirmación del historial debe ser verdadera o falsa." });
+    }
+    if (confirmarPosibleDuplicado !== undefined && typeof confirmarPosibleDuplicado !== "boolean") {
+      return res.status(400).json({ error: "La confirmación de posible duplicado debe ser verdadera o falsa." });
+    }
+
     const monto = Number(montoPago);
     const fecha = parseFechaCalendario(fechaPago);
     if (!Number.isFinite(monto) || monto <= 0) return res.status(400).json({ error: "El importe debe ser mayor que cero" });
     if (!fecha) return res.status(400).json({ error: "La fecha efectiva de cobro es obligatoria" });
 
-    const inscripcion = await InscripcionVerano.findById(inscripcionId);
-    if (!inscripcion) return res.status(404).json({ error: "Inscripción no encontrada" });
+    const metodoNormalizado = String(metodoPago || "Efectivo").trim() || "Efectivo";
+    const referenciaNormalizada = String(referencia || "").trim();
+    const notasNormalizadas = String(notas || "").trim();
+    const reemplazar = reemplazarHistorico === true;
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.usuario || "admin")}:POST:/cursos-verano/inscripciones/${inscripcionId}/pagos`
+      : "";
 
-    const movimientosPrevios = await PagoExperience.countDocuments({ inscripcionId: inscripcion._id });
-    const convertirHistorico = requiereConfirmacionReemplazoHistorico(inscripcion, movimientosPrevios);
-    if (convertirHistorico && reemplazarHistorico !== true) {
-      return res.status(409).json({ error: "Confirma la conversión del cobro histórico antes de registrar pagos separados" });
-    }
-
-    if (convertirHistorico) {
-      // Preservar el cobro original antes de crear el primer movimiento. Si el alta
-      // falla, el reporte sigue usando este snapshot mientras el libro permanezca vacío.
-      if (inscripcion.montoPagoHistoricoSnapshot === undefined) {
-        inscripcion.montoPagoHistoricoSnapshot = inscripcion.montoPago;
-      }
-      if (inscripcion.fechaPagoHistoricoSnapshot === undefined) {
-        inscripcion.fechaPagoHistoricoSnapshot = inscripcion.fechaPago;
-      }
-      inscripcion.usaHistorialPagos = true;
-      await inscripcion.save();
-    }
-
-    const pago = await PagoExperience.create({
-      inscripcionId: inscripcion._id,
-      idCursoVerano: inscripcion.idCursoVerano,
-      idAlumno: inscripcion.idAlumno,
-      nombreAlumno: inscripcion.nombreAlumno,
+    const huellaSolicitud = {
+      inscripcionId: String(inscripcionId),
       montoPago: monto,
-      fechaPago: fecha,
-      metodoPago: String(metodoPago || "Efectivo").trim(),
-      referencia: String(referencia || "").trim(),
-      notas: String(notas || "").trim(),
+      fechaPago: fecha.toISOString(),
+      metodoPago: metodoNormalizado,
+      referencia: referenciaNormalizada,
+      notas: notasNormalizadas,
+      reemplazarHistorico: reemplazar,
+    };
+    requestFingerprint = createHash("sha256")
+      .update(JSON.stringify(huellaSolicitud))
+      .digest("hex");
+
+    const pagoExistente = idempotencyKey
+      ? await PagoExperience.findOne({ idempotencyScope, idempotencyKey }).lean()
+      : null;
+    if (pagoExistente) {
+      if (pagoExistente.requestFingerprint !== requestFingerprint) {
+        return res.status(409).json({
+          error: "La clave de esta solicitud ya se utilizó con datos diferentes. Vuelve a iniciar el registro para crear una operación nueva.",
+          code: "IDEMPOTENCY_KEY_REUSED",
+        });
+      }
+      return res.status(200).json({
+        message: "La solicitud ya había sido procesada; se devuelve el movimiento original.",
+        pago: pagoExistente,
+        replayed: true,
+      });
+    }
+
+    session = await mongoose.startSession();
+    let resultado;
+    await session.withTransaction(async () => {
+      // Serializa las altas de pagos de la misma inscripción, incluso si llegan
+      // desde pestañas/sesiones distintas con claves idempotentes diferentes.
+      const bloqueo = await InscripcionVerano.updateOne(
+        { _id: inscripcionId },
+        { $inc: { pagoExperienceLockVersion: 1 } },
+        { session, timestamps: false }
+      );
+      if (!bloqueo.matchedCount) {
+        const error = new Error("Inscripción no encontrada");
+        error.status = 404;
+        throw error;
+      }
+
+      const inscripcion = await InscripcionVerano.findById(inscripcionId).session(session);
+      if (!inscripcion) {
+        const error = new Error("Inscripción no encontrada");
+        error.status = 404;
+        throw error;
+      }
+
+      const pagoConMismaClave = idempotencyKey
+        ? await PagoExperience.findOne({ idempotencyScope, idempotencyKey }).session(session).lean()
+        : null;
+      if (pagoConMismaClave) {
+        if (pagoConMismaClave.requestFingerprint !== requestFingerprint) {
+          const error = new Error("La clave de esta solicitud ya se utilizó con datos diferentes.");
+          error.status = 409;
+          error.code = "IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        resultado = { pago: pagoConMismaClave, replayed: true };
+        return;
+      }
+
+      const movimientosPrevios = await PagoExperience.countDocuments({
+        inscripcionId: inscripcion._id,
+      }).session(session);
+      const convertirHistorico = requiereConfirmacionReemplazoHistorico(inscripcion, movimientosPrevios);
+      if (convertirHistorico && !reemplazar) {
+        const error = new Error("Confirma la conversión del cobro histórico antes de registrar pagos separados");
+        error.status = 409;
+        throw error;
+      }
+
+      const fechaLimiteDuplicado = new Date(Date.now() - 120 * 1000);
+      const pagoSimilar = await PagoExperience.findOne({
+        inscripcionId: inscripcion._id,
+        activo: { $ne: false },
+        montoPago: monto,
+        fechaPago: fecha,
+        metodoPago: metodoNormalizado,
+        referencia: referenciaNormalizada,
+        createdAt: { $gte: fechaLimiteDuplicado },
+      }).sort({ createdAt: -1 }).session(session).lean();
+
+      if (pagoSimilar && confirmarPosibleDuplicado !== true) {
+        const error = new Error("Ya existe un movimiento de pago muy similar registrado recientemente.");
+        error.status = 409;
+        error.code = "POSSIBLE_DUPLICATE";
+        error.possibleDuplicate = {
+          pagoId: String(pagoSimilar._id),
+          montoPago: pagoSimilar.montoPago,
+          fechaPago: pagoSimilar.fechaPago,
+          metodoPago: pagoSimilar.metodoPago,
+          referencia: pagoSimilar.referencia,
+          createdAt: pagoSimilar.createdAt,
+        };
+        throw error;
+      }
+
+      if (convertirHistorico) {
+        // Preservar el cobro original antes de crear el primer movimiento. Si el alta
+        // falla, el reporte sigue usando este snapshot mientras el libro permanezca vacío.
+        if (inscripcion.montoPagoHistoricoSnapshot === undefined) {
+          inscripcion.montoPagoHistoricoSnapshot = inscripcion.montoPago;
+        }
+        if (inscripcion.fechaPagoHistoricoSnapshot === undefined) {
+          inscripcion.fechaPagoHistoricoSnapshot = inscripcion.fechaPago;
+        }
+      }
+
+      if (inscripcion.usaHistorialPagos !== true) inscripcion.usaHistorialPagos = true;
+      if (convertirHistorico || inscripcion.isModified("usaHistorialPagos") ||
+          inscripcion.isModified("montoPagoHistoricoSnapshot") ||
+          inscripcion.isModified("fechaPagoHistoricoSnapshot")) {
+        await inscripcion.save({ session });
+      }
+
+      const pago = new PagoExperience({
+        inscripcionId: inscripcion._id,
+        idCursoVerano: inscripcion.idCursoVerano,
+        idAlumno: inscripcion.idAlumno,
+        nombreAlumno: inscripcion.nombreAlumno,
+        montoPago: monto,
+        fechaPago: fecha,
+        metodoPago: metodoNormalizado,
+        referencia: referenciaNormalizada,
+        notas: notasNormalizadas,
+        ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
+      });
+      await pago.save({ session });
+      resultado = { pago: pago.toObject(), replayed: false };
     });
 
-    if (!inscripcion.usaHistorialPagos) {
-      inscripcion.usaHistorialPagos = true;
-      await inscripcion.save();
+    if (resultado?.replayed) {
+      return res.status(200).json({
+        message: "La solicitud ya había sido procesada; se devuelve el movimiento original.",
+        pago: resultado.pago,
+        replayed: true,
+      });
     }
-    res.status(201).json(pago);
+    return res.status(201).json(resultado.pago);
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const pagoExistente = await PagoExperience.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (pagoExistente) {
+        if (pagoExistente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({
+            error: "La clave de esta solicitud ya se utilizó con datos diferentes.",
+            code: "IDEMPOTENCY_KEY_REUSED",
+          });
+        }
+        return res.status(200).json({
+          message: "La solicitud ya había sido procesada; se devuelve el movimiento original.",
+          pago: pagoExistente,
+          replayed: true,
+        });
+      }
+    }
+    if (error?.code === "POSSIBLE_DUPLICATE") {
+      return res.status(409).json({
+        error: error.message,
+        code: error.code,
+        possibleDuplicate: error.possibleDuplicate,
+      });
+    }
     console.error("❌ POST pago Experience:", error);
-    res.status(500).json({ error: error.message });
+    return res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    if (session) await session.endSession();
   }
 });
 
