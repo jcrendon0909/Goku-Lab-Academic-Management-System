@@ -2,6 +2,9 @@ import mongoose from "mongoose";
 
 const usuarioSchema = new mongoose.Schema(
   {
+    idempotencyScope: { type: String, default: undefined },
+    idempotencyKey: { type: String, default: undefined },
+    requestFingerprint: { type: String, default: undefined },
     usuario: { type: String, required: true, unique: true },
     password: { type: String, required: true },
     nombreCompleto: { type: String, required: true },
