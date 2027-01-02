@@ -740,7 +740,7 @@ Consulta de solo lectura `getCollectionNames()` + `getIndexes()` en Atlas:
 
 - **21 colecciones** y **108 índices** observados, contando el índice `_id_` de cada colección.
 - Colecciones presentes: `abonos`, `alumnos`, `asignacionprofesorveranos`, `asistencias`, `clases_canceladas`, `counters`, `cursos`, `cursoveranos`, `gastos`, `grupos`, `inscripciones`, `inscripcionveranos`, `pago`, `pagoexperiences`, `pagoprofesorveranos`, `pagos`, `pagos_profesores`, `profesores`, `reagendaciones`, `sesiones_clase`, `usuarios`.
-- Se observan 15 índices únicos adicionales a `_id_` (16 contando los 21 índices `_id_`? No: el conteo de únicos aquí se refiere solo a índices con `unique: true` explícito).
+- Se observan **15 índices con `unique: true` explícito**, además de los índices estándar `_id_` (uno por colección).
 - `pagoexperiences` solo muestra `_id_`; no tiene índice secundario declarado en Atlas.
 - `pagos` (colección heredada) solo muestra `_id_`.
 - `registrohorasprofesorveranos` no aparece.
