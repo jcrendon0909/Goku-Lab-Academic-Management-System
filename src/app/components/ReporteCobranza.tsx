@@ -375,8 +375,8 @@ export function ReporteCobranza() {
           )}
 
           {/* Tabla */}
-          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-[16rem] max-h-[calc(100vh-16rem)]">
-            <div className="gl-table-scroll  overflow-y-auto flex-1">
+          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-[16rem] ">
+            <div className="gl-table-scroll">
               <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#26AAA3] to-[#67A934] text-white">
