@@ -1044,3 +1044,23 @@ Se agregó `server/routes/cursosUsuarios.integration.test.js` al CI. Comprueba r
 CI del head `163f60039750fc64c2fc7f8cb7043e2dd23e7dc1`: Push run `53248653384` (1393) y Pull Request run `53248657332` (1394), ambos **success**. Pasaron todas las pruebas, sintaxis backend, build frontend, smoke visual responsivo y auditorías de dependencias.
 
 No se modificaron registros ni índices de MongoDB Atlas y no se desplegó Render. Los índices quedan para la liberación coordinada. PR #5 permanece Draft y sin merge.
+
+## 33. Inventario final de operaciones POST y riesgos residuales — 2 de enero de 2027
+
+Se recorrieron los routers montados por `server/index.js` para no limitar la revisión a las rutas que inicialmente mostraban altas.
+
+### Altas con replay/idempotencia
+Quedaron protegidas las altas de abonos, pagos a profesores, gastos, reagendaciones, alumnos, grupos, inscripciones regulares, profesores (incluida cuenta opcional), cursos regulares, usuarios, cursos de verano, asignaciones de verano, inscripciones de verano (incluido el cobro inicial) y movimientos de pago de Experiences. Los endpoints y pruebas correspondientes están descritos en las secciones 12, 22–25 y 27–32.
+
+### Operaciones con protección propia o que no crean entidades nuevas
+- `POST /asistencia/guardar` usa `bulkWrite` con `upsert` por alumno, grupo, fecha y tipo de registro; un replay secuencial actualiza la misma asistencia. La sesión también tiene identidad única por grupo, fecha y hora.
+- `POST /admin/inscripciones/actualizar-multiples` actualiza inscripciones existentes dentro de transacciones; no crea inscripciones ni cargos nuevos.
+- Los POST de autenticación y restablecimiento de contraseña cambian el estado/token de una cuenta existente; no crean registros académicos ni movimientos financieros.
+- `POST /cursos` conserva validación de nombre duplicado y replay por clave. Sin embargo, la validación de nombre no es un índice único atómico: dos solicitudes distintas y concurrentes con claves diferentes podrían superar simultáneamente la consulta previa.
+
+### Riesgos que permanecen como puerta de salida
+- **Asistencias:** el índice actual de `asistencias` por alumno/grupo/fecha no es único. El respaldo exportado revisado contiene 27 registros y no muestra claves repetidas con la combinación alumno+grupo+fecha+tipoRegistro; aun así, no es prueba de que Atlas no haya recibido registros posteriores. Antes de crear un índice único, se requiere una consulta de duplicados de solo lectura contra Atlas. No se creó el índice ni se alteraron asistencias.
+- **Nombre de curso:** antes de considerar un índice único case-insensitive para `cursos.nombreCurso`, hay que validar duplicados y normalización directamente en Atlas. La protección idempotente resuelve reintentos con la misma clave, pero no sustituye esa restricción de negocio para dos solicitudes distintas.
+- No se cambió el comportamiento de operaciones PUT/PATCH/DELETE de manera general; su revisión de concurrencia y repetición es una etapa separada.
+
+Estas dos comprobaciones de datos e índices siguen siendo pendientes de liberación; no justifican detener las pruebas de código ni autorizan una modificación automática de Atlas. PR #5 continúa Draft y sin merge.
