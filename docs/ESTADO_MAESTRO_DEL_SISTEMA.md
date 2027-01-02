@@ -614,3 +614,22 @@ La idempotencia de solicitudes del formulario queda implementada en código, per
 - La suite de integración ampliada todavía requiere ejecución CI en el head actualizado. No afirmar que ya pasó.
 - Los créditos legacy que no tengan `esquemaAplicacion: "periodos"` permanecen bloqueados de forma deliberada.
 
+
+
+---
+
+## 13. Prevención de dobles capturas desde sesiones independientes
+
+La clave idempotente evita repetir la misma operación cuando se conserva la clave; no identifica por sí sola dos formularios abiertos en sesiones distintas que generan claves nuevas. Para cubrir ese segundo caso se agregó una segunda barrera:
+
+- Cada cargo mantiene un contador técnico `abonoLockVersion`; el backend lo incrementa dentro de la transacción, sin modificar `updatedAt`, para serializar altas concurrentes sobre el mismo cargo.
+- Después de obtener el bloqueo transaccional, el backend busca movimientos activos de los últimos **120 segundos** con el mismo alumno, grupo, cargo, monto, método, fecha de abono y descuento.
+- Si encuentra uno, responde `409 POSSIBLE_DUPLICATE` y no registra el segundo movimiento.
+- La interfaz muestra los datos del movimiento similar y solicita confirmación solo en ese caso. Si el administrador confirma que son dos pagos reales, reintenta con la misma clave idempotente y el backend permite la segunda captura.
+- La ventana de 120 segundos es una protección contra dobles clics/sesiones simultáneas; no sustituye conciliación de duplicados históricos ni detecta capturas repetidas después de esa ventana.
+
+### Prueba de concurrencia
+- La integración envía dos solicitudes simultáneas con claves diferentes para el mismo pago.
+- Se espera una creación `201` y un bloqueo `409 POSSIBLE_DUPLICATE`; después, la confirmación explícita permite la segunda captura legítima.
+- La misma suite sigue probando que una clave repetida devuelve el movimiento original y que el crédito posterior no suma ingresos.
+
