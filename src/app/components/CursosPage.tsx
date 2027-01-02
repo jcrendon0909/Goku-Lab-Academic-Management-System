@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { useSyncDataReload } from '../../utils/dataSync';
@@ -25,6 +25,7 @@ export function CursosPage() {
   const [showModal, setShowModal] = useState(false);
   const [showModalCrear, setShowModalCrear] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const crearCursoKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [nuevoCurso, setNuevoCurso] = useState<Partial<Curso>>({
     nombreCurso: '',
     precioMensualidad: 0,
@@ -134,17 +135,22 @@ export function CursosPage() {
 
     setGuardando(true);
     try {
+      const payload = {
+        nombreCurso: nuevoCurso.nombreCurso.trim(),
+        precioMensualidad: Number(nuevoCurso.precioMensualidad) || 0,
+        duracionMeses: Number(nuevoCurso.duracionMeses) || 1,
+        nivel: nuevoCurso.nivel || 'Básico',
+        categoria: nuevoCurso.categoria || '',
+        estatus: nuevoCurso.estatus || 'Activo',
+      };
+      const fingerprint = JSON.stringify(payload);
+      if (!crearCursoKeyRef.current || crearCursoKeyRef.current.fingerprint !== fingerprint) {
+        crearCursoKeyRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const res = await apiFetch('/cursos', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nombreCurso: nuevoCurso.nombreCurso.trim(),
-          precioMensualidad: Number(nuevoCurso.precioMensualidad) || 0,
-          duracionMeses: Number(nuevoCurso.duracionMeses) || 1,
-          nivel: nuevoCurso.nivel || 'Básico',
-          categoria: nuevoCurso.categoria || '',
-          estatus: nuevoCurso.estatus || 'Activo',
-        }),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crearCursoKeyRef.current.key },
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -252,7 +258,7 @@ export function CursosPage() {
                 <option value="Inactivo">🔴 Inactivos</option>
               </select>
               <button
-                onClick={() => setShowModalCrear(true)}
+                onClick={() => { crearCursoKeyRef.current = null; setShowModalCrear(true); }}
                 className="px-4 py-1.5 bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900 rounded-full text-sm font-bold hover:scale-105 transition-all shadow-lg hover:shadow-xl flex items-center gap-1.5"
               >
                 <span>✨</span> Crear
