@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   crearReagendacion,
   getCalendario,
@@ -46,6 +46,7 @@ export default function ReagendacionForm({
   const [idProfesorNuevo, setIdProfesorNuevo] = useState("");
   const [tipoReagendacion, setTipoReagendacion] = useState<"temporal" | "permanente">("temporal");
   const [guardando, setGuardando] = useState(false);
+  const idempotencyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [grupoSugerido, setGrupoSugerido] = useState<any>(null);
   const [buscandoGrupo, setBuscandoGrupo] = useState(false);
   const [profesoresDisponibles, setProfesoresDisponibles] = useState<any[]>([]);
@@ -175,7 +176,12 @@ export default function ReagendacionForm({
         estatus: "reagendado",
       };
 
-      const respuesta = await crearReagendacion(payload);
+      const fingerprint = JSON.stringify(payload);
+      if (!idempotencyRef.current || idempotencyRef.current.fingerprint !== fingerprint) {
+        idempotencyRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
+      const respuesta = await crearReagendacion(payload, idempotencyRef.current.key);
+      idempotencyRef.current = null;
       toast.success(respuesta.mensaje || "Reagendación creada correctamente");
       if (onSuccess) onSuccess();
       else onClose();
