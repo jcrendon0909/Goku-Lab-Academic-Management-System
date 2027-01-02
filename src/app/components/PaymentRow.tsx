@@ -25,6 +25,7 @@ interface PaymentRowProps {
     onPrintReceipt?: (mes: any) => void;
     onEditarAbono?: (abono: any) => void;
     onAnularAbono?: (abono: any) => void;
+    onApplyCredit?: (abono: any) => Promise<void>;
 }
 
 export function PaymentRow({ 
@@ -34,8 +35,10 @@ export function PaymentRow({
     onChangePaymentDate, 
     onPrintReceipt,
     onEditarAbono,
-    onAnularAbono
+    onAnularAbono,
+    onApplyCredit
 }: PaymentRowProps) {
+    const [aplicandoCreditoId, setAplicandoCreditoId] = React.useState<string | null>(null);
     const isPaid = payment.status === "Pagado" || vista === 'registro';
     const esProgramado = payment.status === "Programado" || payment.cobroProgramado;
     const periodosRaw = payment.periodosMensuales || [];
@@ -190,7 +193,26 @@ export function PaymentRow({
                         {movimientosConCredito.map((movimiento: any) => (
                             <div key={movimiento.abonoId} className="flex flex-wrap justify-between gap-2 text-[11px] text-amber-800">
                                 <span>{movimiento.abonoId} · recibido {formatearFecha(movimiento.fechaAbono)}</span>
-                                <span className="font-semibold">${formatearMonto(movimiento.saldoNoAplicado)}</span>
+                                <div className="flex items-center gap-2">
+                                    <span className="font-semibold">${formatearMonto(movimiento.saldoNoAplicado)}</span>
+                                    {onApplyCredit && (
+                                        <button
+                                            type="button"
+                                            disabled={aplicandoCreditoId === movimiento.abonoId}
+                                            onClick={async () => {
+                                                setAplicandoCreditoId(movimiento.abonoId);
+                                                try {
+                                                    await onApplyCredit(movimiento);
+                                                } finally {
+                                                    setAplicandoCreditoId(null);
+                                                }
+                                            }}
+                                            className="rounded-md border border-amber-300 bg-white px-2 py-1 text-[10px] font-bold text-amber-900 hover:bg-amber-100 disabled:cursor-wait disabled:opacity-60"
+                                        >
+                                            {aplicandoCreditoId === movimiento.abonoId ? "Aplicando..." : "Aplicar a mensualidades"}
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         ))}
                     </div>
