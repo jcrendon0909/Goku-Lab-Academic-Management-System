@@ -261,8 +261,8 @@ export function CursosPage() {
           </div>
 
           {/* Tabla con scroll */}
-          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-[18rem] max-h-[calc(100vh-15rem)]">
-            <div className="gl-table-scroll  overflow-y-auto flex-1">
+          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-[18rem] ">
+            <div className="gl-table-scroll">
               <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900">
