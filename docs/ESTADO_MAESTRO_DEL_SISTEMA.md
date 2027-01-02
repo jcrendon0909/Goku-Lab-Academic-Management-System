@@ -896,7 +896,7 @@ Se agregó `server/routes/cursosVerano.integration.test.js` y se incorporó al C
 - Confirmación explícita para registrar un segundo cobro legítimo.
 - Compatibilidad con clientes legacy sin cabecera.
 
-CI Push run `53243115773` (1272) y Pull Request run `53243120189` (1273): ambos **success**, incluyendo integración con MongoDB replica set temporal, build frontend, smoke visual responsivo y auditorías de dependencias.
+CI Push run `53243115773` (1272) y Pull Request run `53243120189` (1273): ambos **success** para la implementación funcional. El head `7240d71` también pasó CI Push run `53243343368` (1276) y Pull Request run `53243349273` (1277), incluyendo integración con MongoDB replica set temporal, build frontend, smoke visual responsivo y auditorías de dependencias. La fecha del movimiento similar se presenta con `formatearFechaDisplay`, evitando desfases por zona horaria.
 
 ### Alcance y seguridad de datos
 
