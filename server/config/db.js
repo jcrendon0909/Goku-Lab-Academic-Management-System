@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import Abono from "../models/Abono.js";
 
 export const connectDB = async () => {
   try {
@@ -9,6 +10,14 @@ export const connectDB = async () => {
 
     console.log("MongoDB conectado correctamente");
     console.log("Base usada:", mongoose.connection.name);
+
+    // Crear explícitamente el índice único de idempotencia antes de aceptar escrituras.
+    // Es sparse para no afectar los abonos históricos que no tienen estas claves.
+    await Abono.collection.createIndex(
+      { idempotencyScope: 1, idempotencyKey: 1 },
+      { unique: true, sparse: true, name: "uniq_abono_idempotency_scope_key" }
+    );
+    console.log("Índice de idempotencia de abonos verificado.");
     
   } catch (error) {
     console.error("Error al conectar MongoDB:", error.message);
