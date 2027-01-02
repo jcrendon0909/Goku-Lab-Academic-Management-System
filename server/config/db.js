@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import Abono from "../models/Abono.js";
+import PagoExperience from "../models/PagoExperience.js";
 
 export const connectDB = async () => {
   try {
@@ -18,6 +19,13 @@ export const connectDB = async () => {
       { unique: true, sparse: true, name: "uniq_abono_idempotency_scope_key" }
     );
     console.log("Índice de idempotencia de abonos verificado.");
+
+    // El libro Experiences necesita la misma garantía de replay seguro.
+    await PagoExperience.collection.createIndex(
+      { idempotencyScope: 1, idempotencyKey: 1 },
+      { unique: true, sparse: true, name: "uniq_pagoexperience_idempotency_scope_key" }
+    );
+    console.log("Índice de idempotencia de pagos Experiences verificado.");
     
   } catch (error) {
     console.error("Error al conectar MongoDB:", error.message);
