@@ -583,6 +583,7 @@ export async function registrarAbono(data: {
   esDescuento?: boolean;
   descuentoPorcentaje?: number;
   idempotencyKey: string;
+  confirmarPosibleDuplicado?: boolean;
 }) {
   const res = await apiFetch("/abonos", {
     method: "POST",
@@ -593,8 +594,11 @@ export async function registrarAbono(data: {
     body: JSON.stringify(data),
   });
   if (!res.ok) {
-    const error = await res.json();
-    throw new Error(error.error || "Error al registrar el abono");
+    const errorData = await res.json();
+    const error = new Error(errorData.error || "Error al registrar el abono");
+    (error as any).code = errorData.code;
+    (error as any).possibleDuplicate = errorData.possibleDuplicate;
+    throw error;
   }
   const responseData = await res.json();
   notifyDataChanged({ tipo: "pago" });
