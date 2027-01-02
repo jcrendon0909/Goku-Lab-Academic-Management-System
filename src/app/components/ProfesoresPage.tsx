@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { useSyncDataReload } from '../../utils/dataSync';
@@ -33,6 +33,7 @@ export function ProfesoresPage() {
   const [showModal, setShowModal] = useState(false);
   const [profesorEditando, setProfesorEditando] = useState<Profesor | null>(null);
   const [showModalCrear, setShowModalCrear] = useState(false);
+  const crearProfesorKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [nuevoProfesor, setNuevoProfesor] = useState<Partial<Profesor>>({
     nombre: '',
     telefono: '',
@@ -184,9 +185,13 @@ export function ProfesoresPage() {
         payload.password = password;
       }
 
+      const fingerprint = JSON.stringify(payload);
+      if (!crearProfesorKeyRef.current || crearProfesorKeyRef.current.fingerprint !== fingerprint) {
+        crearProfesorKeyRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const res = await apiFetch('/profesores', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crearProfesorKeyRef.current.key },
         body: JSON.stringify(payload),
       });
 
@@ -195,6 +200,7 @@ export function ProfesoresPage() {
         throw new Error(error.error || 'Error al crear');
       }
 
+      crearProfesorKeyRef.current = null;
       toast.success('🎉 Profesor creado');
       setShowModalCrear(false);
       setNuevoProfesor({
