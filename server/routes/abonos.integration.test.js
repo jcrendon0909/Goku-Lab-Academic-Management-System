@@ -132,6 +132,12 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
       { idAlumno: credito.idAlumno, grupoId: credito.grupoId },
       { $set: { fechaFin: new Date("2027-02-15T00:00:00.000Z") } }
     );
+    cache.flushAll();
+    const cobranzaAntesCredito = await (await fetch(
+      `http://127.0.0.1:${server.address().port}/pagos/lista-completa?mes=1&anio=2027&vista=registro`
+    )).json();
+    const ingresoAntesCredito = cobranzaAntesCredito.totales.totalRecolectado;
+
     const claveAplicarCredito = randomUUID();
     const aplicarCredito = async () => fetch(
       `${baseUrl}/${abonoConCredito.abono.abonoId}/aplicar-saldo`,
@@ -152,6 +158,12 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     assert.equal(await Abono.countDocuments({ idAlumno: credito.idAlumno }), 1);
     const periodosCredito = await Pago.find({ idAlumno: credito.idAlumno }).sort({ fechaInicioPago: 1 });
     assert.deepEqual(periodosCredito.map(periodo => periodo.estatus), ["Pagado", "Pagado"]);
+    cache.flushAll();
+    const cobranzaDespuesCredito = await (await fetch(
+      `http://127.0.0.1:${server.address().port}/pagos/lista-completa?mes=1&anio=2027&vista=registro`
+    )).json();
+    assert.equal(cobranzaDespuesCredito.totales.totalRecolectado, ingresoAntesCredito,
+      "aplicar crédito existente no debe reconocer un segundo ingreso");
 
     // Un solo movimiento de $3,000 cubre enero y febrero, sin duplicar el ingreso.
     const dosMeses = await preparar("DOS");
