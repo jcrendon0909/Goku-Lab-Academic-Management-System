@@ -1,4 +1,5 @@
 import express from "express";
+import { createHash } from "node:crypto";
 import mongoose from "mongoose";
 import { requireRole } from "../middleware/auth.js";
 import Inscripcion from "../models/Inscripcion.js";
@@ -249,12 +250,45 @@ router.get("/alumno/:idAlumno", async (req, res) => {
 // POST – CREAR INSCRIPCIÓN + GENERAR PAGOS
 // ============================================================
 router.post("/", requireRole("admin"), async (req, res) => {
+  const datosSolicitud = req.body || {};
+  const idempotencyKey = String(req.get("Idempotency-Key") || datosSolicitud.idempotencyKey || "").trim();
+  if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+    return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+  }
+  const fechaInscripcionSolicitud = parseFechaCalendario(datosSolicitud.fechaInscripcion || fechaHoyCalendarioMexico());
+  const fechaInicioPagoSolicitud = parseFechaCalendario(datosSolicitud.fechaInicioPago || fechaInscripcionSolicitud);
+  if (!fechaInscripcionSolicitud || !fechaInicioPagoSolicitud) {
+    return res.status(400).json({ error: "Fecha de inscripción inválida" });
+  }
+  const datosFingerprint = {
+    idAlumno: String(datosSolicitud.idAlumno || "").trim(),
+    grupoId: String(datosSolicitud.grupoId || "").trim(),
+    modalidad: String(datosSolicitud.modalidad || "Presencial"),
+    montoMensualidad: Number(datosSolicitud.montoMensualidad || 0),
+    diaPago: Number(datosSolicitud.diaPago || 5),
+    fechaInicioPago: fechaInicioPagoSolicitud.toISOString(),
+    comentarios: String(datosSolicitud.comentarios || ""),
+    fechaInscripcion: fechaInscripcionSolicitud.toISOString(),
+  };
+  const requestFingerprint = createHash("sha256").update(JSON.stringify(datosFingerprint)).digest("hex");
+  const idempotencyScope = idempotencyKey
+    ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/inscripciones`
+    : "";
+  if (idempotencyKey) {
+    const existente = await Inscripcion.findOne({ idempotencyScope, idempotencyKey }).lean();
+    if (existente) {
+      if (existente.requestFingerprint !== requestFingerprint) {
+        return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+      }
+      return res.status(200).json({ ok: true, mensaje: "La inscripción ya había sido creada.", inscripcion: existente, replayed: true });
+    }
+  }
+
   const session = await mongoose.startSession();
   let nuevaInscripcion;
   try {
     await session.withTransaction(async () => {
-      const datos = req.body;
-
+      const datos = datosSolicitud;
       if (!datos.idAlumno || !datos.grupoId) {
         const error = new Error("idAlumno y grupoId son requeridos");
         error.status = 400;
@@ -285,25 +319,19 @@ router.post("/", requireRole("admin"), async (req, res) => {
         throw error;
       }
 
-      const fechaInscripcion = parseFechaCalendario(datos.fechaInscripcion || fechaHoyCalendarioMexico());
-      const fechaInicioPago = parseFechaCalendario(datos.fechaInicioPago || fechaInscripcion);
-      if (!fechaInscripcion || !fechaInicioPago) {
-        const error = new Error("Fecha de inscripción inválida");
-        error.status = 400;
-        throw error;
-      }
-
       nuevaInscripcion = new Inscripcion({
+        idempotencyScope: idempotencyScope || undefined,
+        idempotencyKey: idempotencyKey || undefined,
+        requestFingerprint: idempotencyKey ? requestFingerprint : undefined,
         idAlumno: datos.idAlumno.trim(),
         nombreAlumno: alumno.nombreAlumno || datos.nombreAlumno || "",
         grupoId: datos.grupoId.trim(),
         modalidad: datos.modalidad || "Presencial",
-        montoMensualidad:
-          datos.montoMensualidad || grupo.precioMensualidad || 0,
+        montoMensualidad: datos.montoMensualidad || grupo.precioMensualidad || 0,
         diaPago: datos.diaPago || 5,
-        fechaInicioPago,
+        fechaInicioPago: fechaInicioPagoSolicitud,
         comentarios: datos.comentarios || "",
-        fechaInscripcion,
+        fechaInscripcion: fechaInscripcionSolicitud,
         estatus: "Activa",
       });
 
@@ -316,8 +344,19 @@ router.post("/", requireRole("admin"), async (req, res) => {
       ok: true,
       mensaje: "Inscripción creada y cargos sincronizados de forma atómica.",
       inscripcion: nuevaInscripcion,
+      replayed: false,
     });
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await Inscripcion.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        cache.flushAll();
+        return res.status(200).json({ ok: true, mensaje: "La inscripción ya había sido creada.", inscripcion: existente, replayed: true });
+      }
+    }
     console.error("Error POST /inscripciones:", error);
     if (error.code === 11000) {
       return res.status(409).json({ error: "El alumno ya está inscrito en este grupo" });
