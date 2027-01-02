@@ -1030,3 +1030,17 @@ Se agregó `server/routes/profesores.integration.test.js` al CI. Comprueba solic
 CI del head `dcc4c207056d01f348d1416466c1dbb128b80230`: Push run `53247951269` (1370) y Pull Request run `53247955667` (1371), ambos **success**. Pasaron la prueba nueva, el resto de pruebas, sintaxis backend, build frontend, smoke visual responsivo y auditorías de dependencias.
 
 No se modificaron registros ni índices de MongoDB Atlas y no se desplegó Render. El índice queda para la liberación coordinada. PR #5 permanece Draft y sin merge.
+
+## 32. Idempotencia de altas de cursos regulares y usuarios — 2 de enero de 2027
+
+Se completó la revisión de las altas restantes del catálogo académico:
+- `POST /cursos`: el frontend conserva una clave durante reintentos; el backend calcula una huella SHA-256 de nombre, precio, duración, nivel, categoría y estatus. El mismo intento recupera el curso original. La validación de nombre duplicado sigue vigente para claves distintas.
+- `POST /usuarios`: el frontend conserva la clave; el backend calcula HMAC-SHA256 con el secreto JWT e incluye usuario, contraseña, nombre, rol y profesor vinculado. No se almacena un hash simple de la contraseña en la huella. El replay devuelve el usuario sin contraseña ni tokens de restablecimiento.
+- Índices sparse controlados: `uniq_curso_idempotency_scope_key` y `uniq_usuario_idempotency_scope_key`. Se conservan los índices de negocio existentes (`idCurso` y `usuario` únicos).
+- El alta de profesor ya tiene su propia protección y HMAC, documentada en la sección 31.
+
+Se agregó `server/routes/cursosUsuarios.integration.test.js` al CI. Comprueba reintentos concurrentes, un solo curso/usuario, conflicto de payload divergente y las restricciones de nombre de curso y username.
+
+CI del head `163f60039750fc64c2fc7f8cb7043e2dd23e7dc1`: Push run `53248653384` (1393) y Pull Request run `53248657332` (1394), ambos **success**. Pasaron todas las pruebas, sintaxis backend, build frontend, smoke visual responsivo y auditorías de dependencias.
+
+No se modificaron registros ni índices de MongoDB Atlas y no se desplegó Render. Los índices quedan para la liberación coordinada. PR #5 permanece Draft y sin merge.
