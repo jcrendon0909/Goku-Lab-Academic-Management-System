@@ -685,6 +685,199 @@ router.post("/", async (req, res) => {
 });
 
 // ============================================================
+// POST /:abonoId/aplicar-saldo – APLICAR CRÉDITO YA RECIBIDO
+// No crea otro abono ni reconoce un segundo ingreso.
+// ============================================================
+router.post("/:abonoId/aplicar-saldo", async (req, res) => {
+  let session;
+  try {
+    const abonoId = String(req.params.abonoId || "").trim();
+    const idempotencyKey = String(req.get("Idempotency-Key") || "").trim();
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "Falta una clave Idempotency-Key válida." });
+    }
+
+    const idempotencyScope = `${String(req.user?.usuario || "admin")}:POST:/abonos/${abonoId}/aplicar-saldo`;
+    const requestFingerprint = createHash("sha256")
+      .update(JSON.stringify({ abonoId, operation: "apply-existing-credit-v1" }))
+      .digest("hex");
+
+    session = await mongoose.startSession();
+    let respuesta;
+
+    await session.withTransaction(async () => {
+      const abono = await Abono.findOne({
+        abonoId,
+        activo: { $ne: false },
+      }).session(session);
+      if (!abono) {
+        const error = new Error("No se encontró un movimiento de abono activo para aplicar crédito.");
+        error.status = 404;
+        throw error;
+      }
+
+      const operaciones = abono.operacionesCredito || [];
+      const operacionExistente = operaciones.find((operacion) =>
+        operacion.idempotencyScope === idempotencyScope &&
+        operacion.idempotencyKey === idempotencyKey
+      );
+      if (operacionExistente) {
+        if (operacionExistente.requestFingerprint !== requestFingerprint) {
+          const error = new Error("La clave ya se utilizó con otra operación.");
+          error.status = 409;
+          throw error;
+        }
+        respuesta = {
+          ok: true,
+          message: "La aplicación de crédito ya había sido procesada.",
+          abonoId,
+          aplicaciones: operacionExistente.aplicaciones || [],
+          montoAplicado: Number(operacionExistente.montoAplicado) || 0,
+          saldoNoAplicado: Number(operacionExistente.saldoNuevo) || 0,
+          replayed: true,
+        };
+        return;
+      }
+
+      if (abono.esquemaAplicacion !== "periodos") {
+        const error = new Error("Este movimiento histórico no tiene aplicaciones por periodo; requiere conciliación antes de usar su saldo.");
+        error.status = 409;
+        throw error;
+      }
+
+      const saldoAnteriorCentavos = Math.max(0, Math.round((Number(abono.saldoNoAplicado) || 0) * 100));
+      if (saldoAnteriorCentavos <= 0) {
+        const error = new Error("Este movimiento no tiene crédito disponible sin aplicar.");
+        error.status = 409;
+        throw error;
+      }
+
+      const pagoOrigen = await Pago.findOne({ pagoId: abono.pagoId }).session(session);
+      if (!pagoOrigen?.fechaInicioPago || pagoOrigen.tipoPago === "adelantado") {
+        const error = new Error("No se puede identificar un periodo mensual válido para aplicar este crédito.");
+        error.status = 409;
+        throw error;
+      }
+
+      const siguientePendiente = await Pago.findOne({
+        idAlumno: abono.idAlumno,
+        grupoId: abono.grupoId,
+        fechaInicioPago: { $gte: pagoOrigen.fechaInicioPago },
+        activo: { $ne: false },
+        estatus: { $in: ["Pendiente", "Parcial"] },
+        tipoPago: { $ne: "adelantado" },
+      }).sort({ fechaInicioPago: 1 }).session(session);
+      const pagoAncla = siguientePendiente || pagoOrigen;
+
+      const resultado = await calcularAplicacionesAbono({
+        idAlumno: abono.idAlumno,
+        grupoId: abono.grupoId,
+        pagoAncla,
+        montoCentavos: saldoAnteriorCentavos,
+        descuentoPorcentaje: 0,
+        session,
+      });
+      const nuevasAplicaciones = resultado.aplicaciones || [];
+      const montoAplicadoCentavos = Math.min(
+        saldoAnteriorCentavos,
+        nuevasAplicaciones.reduce(
+          (total, aplicacion) => total + Math.round((Number(aplicacion.montoAplicado) || 0) * 100),
+          0
+        )
+      );
+      if (montoAplicadoCentavos <= 0) {
+        const error = new Error("No hay mensualidades abiertas donde aplicar este crédito. El saldo permanece intacto.");
+        error.status = 409;
+        throw error;
+      }
+
+      const saldoNuevoCentavos = saldoAnteriorCentavos - montoAplicadoCentavos;
+      const aplicacionesPorPago = new Map();
+      for (const aplicacion of abono.aplicaciones || []) {
+        const id = String(aplicacion.pagoId);
+        aplicacionesPorPago.set(id, {
+          pagoId: id,
+          montoAplicado: Math.round((Number(aplicacion.montoAplicado) || 0) * 100),
+          descuentoPorcentaje: Number(aplicacion.descuentoPorcentaje) || 0,
+        });
+      }
+      for (const aplicacion of nuevasAplicaciones) {
+        const id = String(aplicacion.pagoId);
+        const existente = aplicacionesPorPago.get(id) || {
+          pagoId: id,
+          montoAplicado: 0,
+          descuentoPorcentaje: 0,
+        };
+        existente.montoAplicado += Math.round((Number(aplicacion.montoAplicado) || 0) * 100);
+        existente.descuentoPorcentaje = Math.max(
+          existente.descuentoPorcentaje,
+          Number(aplicacion.descuentoPorcentaje) || 0
+        );
+        aplicacionesPorPago.set(id, existente);
+      }
+
+      abono.aplicaciones = [...aplicacionesPorPago.values()].map((aplicacion) => ({
+        ...aplicacion,
+        montoAplicado: aplicacion.montoAplicado / 100,
+      }));
+      abono.saldoNoAplicado = saldoNuevoCentavos / 100;
+      const usuario = req.user?.usuario || "admin";
+      const fechaOperacion = new Date();
+      const registroOperacion = {
+        idempotencyScope,
+        idempotencyKey,
+        requestFingerprint,
+        fecha: fechaOperacion,
+        usuario,
+        aplicaciones: nuevasAplicaciones,
+        montoAplicado: montoAplicadoCentavos / 100,
+        saldoAnterior: saldoAnteriorCentavos / 100,
+        saldoNuevo: saldoNuevoCentavos / 100,
+      };
+      abono.operacionesCredito.push(registroOperacion);
+      abono.historialModificaciones = abono.historialModificaciones || [];
+      abono.historialModificaciones.push({
+        fecha: fechaOperacion,
+        usuario,
+        cambios: {
+          aplicacionCredito: {
+            montoAplicado: montoAplicadoCentavos / 100,
+            saldoAnterior: saldoAnteriorCentavos / 100,
+            saldoNuevo: saldoNuevoCentavos / 100,
+            aplicaciones: nuevasAplicaciones,
+            nota: "Aplicación de crédito previamente recibido; no genera un ingreso nuevo.",
+          },
+        },
+      });
+      await abono.save({ session });
+
+      const periodosRecalculados = [...new Set(nuevasAplicaciones.map((aplicacion) => String(aplicacion.pagoId)))];
+      for (const pagoId of periodosRecalculados) {
+        await recalcularPagoDesdeAbonos(pagoId, { session });
+      }
+
+      respuesta = {
+        ok: true,
+        message: "Crédito aplicado a mensualidades pendientes sin registrar un ingreso adicional.",
+        abonoId,
+        aplicaciones: nuevasAplicaciones,
+        montoAplicado: montoAplicadoCentavos / 100,
+        saldoNoAplicado: saldoNuevoCentavos / 100,
+        replayed: false,
+      };
+    });
+
+    cache.flushAll();
+    return res.status(200).json(respuesta);
+  } catch (error) {
+    console.error("❌ Error al aplicar crédito existente:", error);
+    return res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    if (session) await session.endSession();
+  }
+});
+
+// ============================================================
 // PUT /:abonoId – EDITAR ABONO
 // ============================================================
 router.put("/:abonoId", async (req, res) => {
