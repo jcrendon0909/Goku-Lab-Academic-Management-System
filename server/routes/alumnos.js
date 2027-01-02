@@ -1,5 +1,6 @@
 import express from "express";
 import mongoose from "mongoose";
+import { createHash } from "node:crypto";
 import { requireRole } from "../middleware/auth.js";
 import Alumno from "../models/Alumno.js";
 import Inscripcion from "../models/Inscripcion.js";
@@ -92,27 +93,61 @@ router.get("/", async (req, res) => {
 
 // POST / - Crear un alumno
 router.post("/", requireRole("admin"), async (req, res) => {
+  let idempotencyScope = "";
+  let idempotencyKey = "";
+  let requestFingerprint = "";
   try {
-    const { nombreAlumno, telefono, tutor, observaciones, email, fechaNacimiento, descuento, notasInternas } = req.body;
-    if (!nombreAlumno) {
+    const body = req.body || {};
+    const { nombreAlumno, telefono, tutor, observaciones, email, fechaNacimiento, descuento, notasInternas } = body;
+    idempotencyKey = String(req.get("Idempotency-Key") || body.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    if (typeof nombreAlumno !== "string" || !nombreAlumno.trim()) {
       return res.status(400).json({ error: "El nombre es obligatorio" });
+    }
+    const datos = {
+      nombreAlumno: nombreAlumno.trim(),
+      telefono: String(telefono || ""),
+      tutor: String(tutor || ""),
+      observaciones: String(observaciones || ""),
+      email: String(email || ""),
+      fechaNacimiento: fechaNacimiento ? String(fechaNacimiento) : "",
+      descuento: Number(descuento || 0),
+      notasInternas: String(notasInternas || ""),
+    };
+    requestFingerprint = createHash("sha256").update(JSON.stringify(datos)).digest("hex");
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/alumnos`
+      : "";
+    if (idempotencyKey) {
+      const existente = await Alumno.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
     }
     const idAlumno = await generarId("alumno");
     const nuevoAlumno = new Alumno({
+      ...datos,
       idAlumno,
-      nombreAlumno,
-      telefono: telefono || "",
-      tutor: tutor || "",
-      observaciones: observaciones || "",
       estatus: "Activo",
-      email: email || "",
-      fechaNacimiento: fechaNacimiento || null,
-      descuento: descuento || 0,
-      notasInternas: notasInternas || "",
+      ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
     });
     await nuevoAlumno.save();
-    res.status(201).json(nuevoAlumno);
+    return res.status(201).json({ ...nuevoAlumno.toObject(), replayed: false });
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await Alumno.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
     console.error("❌ POST /alumnos:", error);
     res.status(500).json({ error: error.message });
   }
