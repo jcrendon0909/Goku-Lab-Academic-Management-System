@@ -9,6 +9,8 @@ const inscripcionVeranoSchema = new mongoose.Schema({
   fechaPago: { type: Date, default: undefined },
   // Cuando es true, los ingresos provienen exclusivamente de PagoExperience.
   usaHistorialPagos: { type: Boolean, default: false },
+  // Serializa altas concurrentes de pagos del libro Experiences por inscripción.
+  pagoExperienceLockVersion: { type: Number, default: 0 },
   montoPagoHistoricoSnapshot: { type: Number, default: undefined },
   fechaPagoHistoricoSnapshot: { type: Date, default: undefined },
   // Importe total acordado opcional; sin este dato no se calcula saldo pendiente.
