@@ -557,3 +557,34 @@ Este apartado prevalece sobre los cortes históricos anteriores cuando exista di
 
 ### Criterio de cierre
 La auditoría de código y las pruebas automatizadas están aprobadas para el head indicado. La auditoría integral **no está cerrada para liberación productiva** hasta resolver o aceptar explícitamente los siete pendientes anteriores. Cualquier validación posterior debe actualizar este apartado con evidencia, commit, ejecución o decisión concreta.
+
+
+---
+
+## 11. Continuación: idempotencia de abonos — 1 de enero de 2027
+
+### Implementación añadida en la rama
+- `POST /abonos` ahora exige una cabecera `Idempotency-Key` válida.
+- La clave se limita al administrador autenticado y a la operación `POST:/abonos`.
+- Se calcula una huella SHA-256 de los datos financieros normalizados. Reutilizar la misma clave con importes, alumno, grupo, fecha, método, descuento o tarifa diferentes devuelve `409`; no ejecuta una segunda operación.
+- `abonos` conserva `idempotencyScope`, `idempotencyKey` y `requestFingerprint` junto con el movimiento financiero, dentro de la misma transacción.
+- Índice MongoDB único y sparse `uniq_abono_idempotency_scope_key`; los documentos históricos sin clave quedan fuera del índice.
+- La conexión de MongoDB crea/verifica el índice antes de que el servidor HTTP comience a escuchar. Si el índice no se puede asegurar, el servicio no inicia.
+- Dos solicitudes concurrentes con la misma clave compiten en el índice único. La solicitud perdedora recupera el abono ya confirmado; una repetición idéntica devuelve el mismo movimiento y una repetición con contenido distinto devuelve conflicto.
+- La interfaz genera una clave por contenido exacto del formulario y la reutiliza al reintentar el mismo envío. Si cambian los datos, se genera una clave nueva.
+- El cliente envía la clave en `Idempotency-Key`; el servidor ya no acepta POST de abonos sin ella.
+
+### Pruebas añadidas
+- La prueba de integración usa MongoDB replica set temporal y crea los índices antes de ejecutar.
+- Se agregaron escenarios de dos solicitudes concurrentes con la misma clave, verificación de un solo documento y rechazo de reutilización de clave con un monto diferente.
+- CI amplía la revisión de sintaxis para incluir `server/config/db.js`.
+
+### Estado de verificación
+- Commit de implementación actual al momento de este corte: `a5ddb545cef5738e091ce174a66c34e9ab7f3491` (la secuencia de cambios incluye los commits intermedios de modelo, conexión, backend, UI y pruebas).
+- La PR #5 permanece abierta, Draft y mergeable; no se fusionó ni desplegó.
+- La nueva suite de idempotencia todavía **no tiene ejecución CI asociada visible** en GitHub. No afirmar que las pruebas concurrentes ya pasaron hasta que Actions ejecute este head.
+- La creación del índice se ejecutará al arrancar el backend cuando esta rama se despliegue. No se ha creado el índice en Atlas de producción ni se ha escrito ningún documento en esa base.
+- La clave permanece asociada al movimiento, sin TTL; se conserva para que una repetición tardía no pueda duplicar un ingreso histórico. La colección crece solo con movimientos nuevos y la huella no contiene datos personales en claro.
+
+### Criterio
+La idempotencia de solicitudes del formulario queda implementada en código, pero pendiente de CI en el head final y de validación en entorno aislado antes de liberar. No se considera probada en producción.
