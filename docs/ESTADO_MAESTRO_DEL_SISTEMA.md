@@ -430,3 +430,34 @@ Agosto sí coincide: `abonos` suma **$43,500** (38 movimientos, 27 positivos y 1
 No se debe reemplazar la cifra histórica de $55,400 sin revisar el origen de la conciliación previa y el respaldo de origen. Tampoco se debe sumar una diferencia de $12,000 sin identificar el movimiento que la respalda. La cifra de Experiences de julio ($71,203) es independiente y se mantiene conciliada por `fechaPago` explícita o, para los documentos históricos sin ese campo, `createdAt` como respaldo.
 
 **Acción pendiente:** localizar el origen documental de los $12,000 y determinar si el reporte anterior incluyó una fuente o movimientos que no están en este snapshot. No se modificó código ni datos para forzar la coincidencia.
+
+
+## 24. Experiences: inscripciones marcadas con libro de pagos sin movimientos
+
+Se identificaron **11 inscripciones** con `usaHistorialPagos: true` pero sin movimientos en `pagoexperiences` en el snapshot. El usuario confirmó que esa colección no existe en Atlas. Las 11 conservan `montoPagoHistoricoSnapshot` o el importe original `montoPago`; algunas también conservan `fechaPagoHistoricoSnapshot` o `fechaPago`.
+
+Importe histórico sin movimiento asociado: **$33,600**, distribuido por fecha efectiva disponible o, cuando falta, por `createdAt` como último respaldo:
+
+| Mes | Registros | Importe |
+|---|---:|---:|
+| Junio 2026 | 2 | $1,000 |
+| Julio 2026 | 5 | $18,800 |
+| Agosto 2026 | 2 | $4,800 |
+| Septiembre 2026 | 1 | $8,500 |
+| Diciembre 2026 | 1 | $500 |
+| **Total** | **11** | **$33,600** |
+
+El reporte anterior filtraba incondicionalmente `usaHistorialPagos: true`, aun cuando no existiera ningún movimiento en `PagoExperience`. También las vistas de inscripción y rentabilidad del curso interpretaban esos casos como $0. Esto podía omitir ingresos históricos y mostrar un saldo pendiente incorrecto.
+
+**Corrección implementada en la rama de auditoría:**
+- Si existe cualquier movimiento de `PagoExperience` para una inscripción, el libro de movimientos es la única fuente; nunca se suma de nuevo el snapshot.
+- Si no existe ningún movimiento, se recupera el importe histórico desde `montoPagoHistoricoSnapshot` y, si no existe, desde `montoPago`.
+- Para la fecha se prioriza `fechaPagoHistoricoSnapshot`, después `fechaPago` y finalmente `createdAt`.
+- La consulta de reportes incluye inscripciones marcadas para historial, pero solo usa el fallback cuando no hay movimiento asociado.
+- Las vistas de inscripción y rentabilidad recuperan el importe histórico y exponen `historialPagosIncompleto` para identificar el estado de datos.
+
+Pruebas unitarias añadidas para el fallback, prioridad de snapshots, ausencia de doble conteo y libro existente con saldo cero. CI en ejecución al documentar este hallazgo.
+
+La diferencia previa de **$12,000** entre la conciliación regular de julio ($55,400) y el respaldo actual ($43,400) coincide exactamente con la inscripción Experience ALU169 / CV-2026-002 de $12,000. Es probable que se haya clasificado como ingreso regular en la conciliación anterior, aunque pertenece al programa especial; se deja como explicación probable, no como hecho demostrado. Con el fallback, los ingresos Experience históricos vuelven a considerarse en el reporte sin duplicarlos si aparecen movimientos reales.
+
+No se alteraron documentos ni se migraron movimientos en MongoDB. El cambio solo modifica el tratamiento de reportes y vistas cuando falta el libro asociado.
