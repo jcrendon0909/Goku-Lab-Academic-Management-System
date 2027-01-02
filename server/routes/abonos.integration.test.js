@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import mongoose from "mongoose";
 import { once } from "node:events";
+import { randomUUID } from "node:crypto";
 import abonosRoutes from "./abonos.js";
 import pagosRoutes from "./pagos.js";
 import Pago from "../models/Pago.js";
@@ -17,6 +18,7 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
   skip: !mongoUri,
 }, async () => {
   await mongoose.connect(mongoUri);
+  await Abono.createIndexes();
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -72,10 +74,13 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     return { idAlumno, grupoId, pagoId };
   };
 
-  const postAbono = async (fixture, payload) => {
+  const postAbono = async (fixture, payload, idempotencyKey = randomUUID()) => {
     const response = await fetch(baseUrl, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
       body: JSON.stringify({
         ...fixture,
         nombreAlumno: "Alumno de integración",
@@ -85,12 +90,38 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
       }),
     });
     const body = await response.json();
-    assert.equal(response.status, 201, JSON.stringify(body));
+    assert.ok([200, 201].includes(response.status), JSON.stringify(body));
     return body;
   };
 
   try {
     await limpiar();
+
+    // Dos solicitudes simultáneas con la misma clave producen un solo movimiento.
+    const idempotente = await preparar("IDEM");
+    const claveIdempotente = randomUUID();
+    const [primerIntento, reintento] = await Promise.all([
+      postAbono(idempotente, { montoAbono: 1500 }, claveIdempotente),
+      postAbono(idempotente, { montoAbono: 1500 }, claveIdempotente),
+    ]);
+    assert.equal(primerIntento.abono.abonoId, reintento.abono.abonoId);
+    assert.equal(await Abono.countDocuments({ idAlumno: idempotente.idAlumno }), 1);
+    assert.ok(primerIntento.replayed || reintento.replayed,
+      "una de las solicitudes concurrentes debe recuperar el movimiento existente");
+
+    const conflicto = await fetch(baseUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json", "Idempotency-Key": claveIdempotente },
+      body: JSON.stringify({
+        ...idempotente,
+        nombreAlumno: "Alumno de integración",
+        metodoAbono: "Efectivo",
+        fechaAbono: "2027-01-15",
+        montoAbono: 1000,
+      }),
+    });
+    assert.equal(conflicto.status, 409, await conflicto.text());
+    assert.equal(await Abono.countDocuments({ idAlumno: idempotente.idAlumno }), 1);
 
     // Un solo movimiento de $3,000 cubre enero y febrero, sin duplicar el ingreso.
     const dosMeses = await preparar("DOS");
