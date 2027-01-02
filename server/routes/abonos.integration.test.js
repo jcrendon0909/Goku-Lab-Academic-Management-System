@@ -144,13 +144,15 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
       { method: "POST", headers: { "Idempotency-Key": claveAplicarCredito } }
     );
     const primeraAplicacion = await aplicarCredito();
-    assert.equal(primeraAplicacion.status, 200, await primeraAplicacion.text());
-    const primeraAplicacionBody = await (await fetch(
-      `${baseUrl}/${abonoConCredito.abono.abonoId}/aplicar-saldo`,
-      { method: "POST", headers: { "Idempotency-Key": claveAplicarCredito } }
-    )).json();
-    assert.equal(primeraAplicacionBody.replayed, true);
+    assert.equal(primeraAplicacion.status, 200);
+    const primeraAplicacionBody = await primeraAplicacion.json();
+    assert.equal(primeraAplicacionBody.replayed, false);
     assert.equal(primeraAplicacionBody.montoAplicado, 1500);
+    const reintentoAplicacion = await aplicarCredito();
+    assert.equal(reintentoAplicacion.status, 200);
+    const reintentoAplicacionBody = await reintentoAplicacion.json();
+    assert.equal(reintentoAplicacionBody.replayed, true);
+    assert.equal(reintentoAplicacionBody.montoAplicado, 1500);
     const creditoPersistido = await Abono.findOne({ abonoId: abonoConCredito.abono.abonoId });
     assert.equal(creditoPersistido.montoAbono, 3000);
     assert.equal(creditoPersistido.saldoNoAplicado, 0);
