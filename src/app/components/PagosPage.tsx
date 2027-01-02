@@ -150,7 +150,8 @@ export function PagosPage() {
         nombreAlumno: string,
         nuevoMontoMensual?: number,
         esDescuento?: boolean,
-        descuentoPorcentaje?: number
+        descuentoPorcentaje?: number,
+        idempotencyKey: string
     ) => {
         if (registrarAbonoEnCurso.current) return;
         registrarAbonoEnCurso.current = true;
@@ -165,7 +166,8 @@ export function PagosPage() {
                 grupoId,
                 nuevoMontoMensual: nuevoMontoMensual || null,
                 esDescuento: esDescuento || false,
-                descuentoPorcentaje: descuentoPorcentaje || 0
+                descuentoPorcentaje: descuentoPorcentaje || 0,
+                idempotencyKey
             });
             const saldoNoAplicado = Number(resultado?.saldoNoAplicado) || 0;
             const periodosCubiertos = Array.isArray(resultado?.aplicaciones) ? resultado.aplicaciones.length : 0;
