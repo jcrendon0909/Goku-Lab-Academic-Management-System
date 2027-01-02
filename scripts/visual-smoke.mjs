@@ -70,9 +70,20 @@ try {
       heading: document.querySelector("h1")?.textContent?.trim(),
       width: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
+      sidebarDisplay: getComputedStyle(document.querySelector("aside")).display,
     }));
     assert.ok(dashboard.heading?.includes("Panel de Control"), `Dashboard no cargó: ${JSON.stringify(dashboard)}`);
     assert.ok(dashboard.scrollWidth <= dashboard.width + 1, `Dashboard desborda en ${viewport.name}`);
+    if (viewport.width < 768) {
+      assert.equal(dashboard.sidebarDisplay, "none", "El menú lateral debe iniciar cerrado en móvil");
+      await page.click('button[aria-label="Abrir menú"]');
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("aside")).display !== "none");
+      await page.screenshot({ path: `${outputDir}/dashboard-mobile-menu-open.png`, fullPage: true });
+      await page.click('aside a[href="/dashboard"]');
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("aside")).display === "none");
+    } else {
+      assert.notEqual(dashboard.sidebarDisplay, "none", "El menú lateral debe permanecer visible en escritorio");
+    }
     await page.screenshot({ path: `${outputDir}/dashboard-${viewport.name}.png`, fullPage: true });
 
     await Promise.all([
