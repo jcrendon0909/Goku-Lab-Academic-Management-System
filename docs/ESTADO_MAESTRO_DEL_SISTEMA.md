@@ -588,3 +588,29 @@ La auditoría de código y las pruebas automatizadas están aprobadas para el he
 
 ### Criterio
 La idempotencia de solicitudes del formulario queda implementada en código, pero pendiente de CI en el head final y de validación en entorno aislado antes de liberar. No se considera probada en producción.
+
+
+---
+
+## 12. Créditos no aplicados: flujo de aplicación posterior
+
+### Implementación en la rama
+- Nuevo endpoint administrativo `POST /abonos/:abonoId/aplicar-saldo`.
+- Solo acepta movimientos activos del nuevo esquema `periodos`; los anticipos históricos y los movimientos legacy requieren conciliación y no se reinterpretan.
+- El sistema busca la primera mensualidad pendiente desde el periodo de origen y distribuye el crédito en orden cronológico. Si la inscripción continúa activa, puede generar los periodos futuros necesarios, respetando `fechaFin` y el límite de seguridad de 120 periodos.
+- La aplicación se agrega al mismo documento de `Abono`; no crea un movimiento nuevo, no cambia `montoAbono` y no reconoce otro ingreso.
+- El saldo disponible se reduce en centavos; las aplicaciones por periodo se consolidan por `pagoId`, se recalculan los cargos afectados y se conserva historial de modificación.
+- Se registra cada operación de aplicación con su clave idempotente, huella, usuario, fecha, importes anterior/nuevo y detalle de aplicaciones. Repetir la misma clave devuelve el resultado original.
+- La interfaz de cobranza muestra el botón **Aplicar a mensualidades** junto al crédito disponible. Reintentos conservan la misma clave; una nueva acción genera otra clave.
+- Se preservan los descuentos ya asociados a cada periodo al recalcular aplicaciones de crédito; aplicar un saldo no concede un descuento adicional.
+
+### Pruebas añadidas
+- Se amplió la prueba de integración con un caso donde un abono cubre el periodo inicial y deja un excedente; después se extiende la fecha fin de la inscripción y el crédito se aplica al siguiente periodo.
+- Se comprueba que permanece un solo documento de abono, el importe original no cambia, las dos mensualidades quedan pagadas, la repetición devuelve el resultado previo y el total de efectivo reconocido no aumenta.
+- Esta prueba comparte el entorno MongoDB replica set desechable del workflow CI.
+
+### Estado
+- El flujo está implementado en la rama, pero no se ha ejecutado en producción ni contra Atlas productivo.
+- La suite de integración ampliada todavía requiere ejecución CI en el head actualizado. No afirmar que ya pasó.
+- Los créditos legacy que no tengan `esquemaAplicacion: "periodos"` permanecen bloqueados de forma deliberada.
+
