@@ -5,6 +5,7 @@ import CursoVerano from "../models/CursoVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
 import PagoExperience from "../models/PagoExperience.js";
+import { resolverTotalPagadoExperience } from "../utils/ingresosExperience.js";
 import { parseFechaCalendario } from "../utils/fechasCalendario.js";
 import Profesor from "../models/Profesor.js";
 import Counter from "../models/Counter.js";
@@ -224,12 +225,16 @@ router.get("/:id/inscripciones", async (req, res) => {
     res.json(inscripciones.map((ins) => {
       const movimientos = pagosPorInscripcion.get(String(ins._id)) || [];
       const usaHistorialPagos = ins.usaHistorialPagos || movimientos.length > 0;
-      const totalPagado = usaHistorialPagos
-        ? movimientos.filter((pago) => pago.activo !== false).reduce((sum, pago) => sum + (pago.montoPago || 0), 0)
-        : (ins.montoPago || 0);
+      const pagosPorId = movimientos.length
+        ? new Map([[String(ins._id), movimientos
+          .filter((pago) => pago.activo !== false)
+          .reduce((sum, pago) => sum + (pago.montoPago || 0), 0)]])
+        : new Map();
+      const totalPagado = resolverTotalPagadoExperience(ins, pagosPorId);
       return {
         ...ins,
         usaHistorialPagos,
+        historialPagosIncompleto: ins.usaHistorialPagos === true && movimientos.length === 0,
         pagos: movimientos,
         totalPagado,
         saldoPendiente: Number.isFinite(ins.montoTotal) ? Math.max(0, ins.montoTotal - totalPagado) : null,
@@ -550,7 +555,10 @@ router.get("/:id/rentabilidad", async (req, res) => {
 
     // Esta vista es operativa: la nómina real se registra exclusivamente en Pago Profesores.
     // No estimamos costos a partir de la asignación para evitar presentarlos como egresos contables.
-    const ingresos = inscripciones.reduce((sum, ins) => sum + ((ins.usaHistorialPagos || pagosPorInscripcion.has(String(ins._id))) ? (pagosPorInscripcion.get(String(ins._id)) || 0) : (ins.montoPago || 0)), 0);
+    const ingresos = inscripciones.reduce(
+      (sum, ins) => sum + resolverTotalPagadoExperience(ins, pagosPorInscripcion),
+      0
+    );
     const resumenAsignaciones = asignaciones.map(asig => {
       const dias = Array.isArray(asig.dias) ? asig.dias : [];
       return {
@@ -574,7 +582,8 @@ router.get("/:id/rentabilidad", async (req, res) => {
         inscripciones: inscripciones.map(ins => ({
           id: ins._id,
           alumno: ins.nombreAlumno || ins.idAlumno || 'Sin nombre',
-          monto: (ins.usaHistorialPagos || pagosPorInscripcion.has(String(ins._id))) ? (pagosPorInscripcion.get(String(ins._id)) || 0) : ins.montoPago,
+          monto: resolverTotalPagadoExperience(ins, pagosPorInscripcion),
+          historialPagosIncompleto: ins.usaHistorialPagos === true && !pagosPorInscripcion.has(String(ins._id)),
           semanas: ins.semanasPagadas,
           fechaInicio: ins.fechaInicio,
           fechaFin: ins.fechaFin
