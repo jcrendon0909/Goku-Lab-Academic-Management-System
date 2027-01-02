@@ -23,6 +23,7 @@ export function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const user = JSON.parse(localStorage.getItem('user') || '{}');
   const rol = user.rol || '';
 
@@ -91,10 +92,13 @@ export function Layout() {
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden font-sans">
       {/* SIDEBAR (Barra Lateral) */}
-      <aside className={`bg-white border-r border-gray-200 flex flex-col transition-all duration-300 flex-shrink-0 ${isCollapsed ? 'w-20' : 'w-64'}`}>
+      {isMobileMenuOpen && (
+        <button type="button" aria-label="Cerrar menú" className="fixed inset-0 z-20 bg-gray-900/40 md:hidden" onClick={() => setIsMobileMenuOpen(false)} />
+      )}
+      <aside className={`bg-white border-r border-gray-200 flex-col transition-all duration-300 flex-shrink-0 ${isMobileMenuOpen ? 'fixed inset-y-0 left-0 z-30 flex w-64 shadow-xl md:static md:shadow-none' : 'hidden md:flex'} ${isCollapsed ? 'md:w-20' : 'md:w-64'}`}>
         {/* Logo */}
         <div className="h-16 flex items-center justify-between px-4 border-b border-gray-100 flex-shrink-0">
-          <Link to="/dashboard" className="flex items-center gap-2 overflow-hidden">
+          <Link to="/dashboard" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-2 overflow-hidden">
             <div className="w-8 h-8 bg-gradient-to-br from-[#26AAA3] to-[#67A934] rounded-lg flex items-center justify-center flex-shrink-0 shadow-md">
               <span className="text-white text-lg font-bold">G</span>
             </div>
@@ -134,6 +138,7 @@ export function Layout() {
                       <Link
                         key={item.path}
                         to={item.path}
+                        onClick={() => setIsMobileMenuOpen(false)}
                         title={isCollapsed ? item.label : undefined}
                         className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${
                           isActive 
@@ -160,7 +165,7 @@ export function Layout() {
         {/* Top Bar */}
         <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 flex-shrink-0 z-10 shadow-sm">
           <div className="flex items-center gap-4">
-            <button className="md:hidden text-gray-500"><Menu /></button>
+            <button type="button" aria-label="Abrir menú" aria-expanded={isMobileMenuOpen} onClick={() => setIsMobileMenuOpen(true)} className="md:hidden text-gray-500 p-2 rounded-lg hover:bg-gray-100"><Menu /></button>
             <h2 className="text-lg font-bold text-gray-800 hidden sm:block">
               {navGroups.flatMap(g => g.items).find(i => location.pathname.startsWith(i.path))?.label || 'Panel Principal'}
             </h2>
