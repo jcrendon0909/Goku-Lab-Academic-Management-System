@@ -957,3 +957,32 @@ Se agregó `server/routes/reagendaciones.integration.test.js` al CI. La prueba u
 CI del head `8f1753c730059cd1f1c05f1d820c04fe18b3a545`: Push run `53246101802` (1302) y Pull Request run `53246106786` (1303), ambos **success**. Pasaron la prueba de integración nueva, el resto de pruebas, sintaxis backend, build frontend, smoke visual responsivo y auditorías de dependencias.
 
 No se modificaron registros ni índices de MongoDB Atlas y no se desplegó Render. El índice se creará únicamente en la liberación coordinada. PR #5 permanece Draft y sin merge.
+
+## 28. Idempotencia de altas de alumnos, grupos e inscripciones — 2 de enero de 2027
+
+Se protegieron las tres altas que componen el flujo de inscripción desde el formulario, donde un fallo de red después de completar un paso podía provocar que al reintentar se creara otro alumno o grupo.
+
+### Alumnos
+- `POST /alumnos` acepta `Idempotency-Key`, calcula una huella SHA-256 de los campos del alumno y devuelve el registro original ante el mismo intento.
+- La misma clave con datos diferentes responde `409 IDEMPOTENCY_KEY_REUSED`.
+- Índice único sparse `uniq_alumno_idempotency_scope_key`, creado explícitamente al conectar el backend.
+- El frontend del formulario de inscripción conserva la clave por payload durante los reintentos.
+
+### Grupos
+- `POST /grupos` aplica el mismo patrón, con huella de curso, horario, profesor, capacidad, estado y fecha explícita de creación.
+- Los valores de fecha por defecto no cambian la huella entre reintentos.
+- Índice único sparse `uniq_grupo_idempotency_scope_key`.
+- Tanto `GruposPage` como el paso de creación de grupo en `InscripcionForm` conservan y reutilizan la clave.
+
+### Inscripciones
+- `POST /inscripciones` conserva la transacción que crea la inscripción y sincroniza los cargos mensuales.
+- El replay se comprueba antes de volver a validar grupo/alumno y, ante concurrencia, el índice único permite recuperar la inscripción ya confirmada.
+- La huella cubre alumno, grupo, modalidad, mensualidad, día de pago, comentarios y fechas explícitas; los valores de fecha por defecto no provocan falsos conflictos en reintentos.
+- Índice único sparse `uniq_inscripcion_idempotency_scope_key`. Se mantiene también la restricción de negocio única por alumno y grupo.
+- El formulario conserva claves independientes para alumno, grupo e inscripción. Si falla un paso posterior, el reintento recupera los registros creados previamente y no vuelve a crear cargos.
+
+Se agregó `server/routes/altasAcademicas.integration.test.js` al CI. La prueba cubre reintentos concurrentes para alumno, grupo e inscripción, conflictos por reutilización de clave con datos diferentes y que el replay de inscripción no incremente la cantidad de cargos sincronizados.
+
+CI del head `87987d7a9cb05f44235cf09c25d49e4dd6d98093`: Push run `53246650181` (1329) y Pull Request run `53246651564` (1330), ambos **success**. Pasaron las pruebas de integración, el resto de pruebas, sintaxis backend, build frontend, smoke visual responsivo y auditorías de dependencias.
+
+No se modificaron documentos ni índices de MongoDB Atlas y no se desplegó Render. Los índices se crearán al liberar el backend de forma coordinada. PR #5 permanece Draft y sin merge.
