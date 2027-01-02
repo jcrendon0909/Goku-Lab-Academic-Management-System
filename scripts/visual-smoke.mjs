@@ -32,7 +32,62 @@ try {
     assert.ok(layout.scrollWidth <= layout.width + 1, `Desbordamiento horizontal en ${viewport.name}: ${JSON.stringify(layout)}`);
     assert.deepEqual(pageErrors, [], `Errores JavaScript en ${viewport.name}`);
     await page.screenshot({ path: `${outputDir}/login-${viewport.name}.png`, fullPage: true });
-    console.log(`Visual smoke OK ${viewport.name}: ${JSON.stringify(layout)}`);
+
+    // Autenticación sintética y API totalmente simulada: nunca contactar producción.
+    await page.evaluate(() => {
+      localStorage.setItem("token", "visual-smoke-token");
+      localStorage.setItem("user", JSON.stringify({
+        rol: "admin",
+        usuario: "visual-smoke",
+        nombreCompleto: "Administrador de prueba"
+      }));
+    });
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if (url.hostname === "goku-lab-academic-management-system.onrender.com") {
+        let payload = {};
+        if (url.pathname.endsWith("/calendario")) payload = { clasesBase: [] };
+        if (url.pathname.includes("/pagos/lista-completa")) {
+          payload = { data: [], pagination: { pages: 0, total: 0 }, totales: { totalPorRecolectar: 0, totalRecolectado: 0 } };
+        }
+        request.respond({
+          status: 200,
+          contentType: "application/json",
+          headers: { "access-control-allow-origin": "*" },
+          body: JSON.stringify(payload)
+        });
+      } else {
+        request.continue();
+      }
+    });
+
+    await page.goto(`${baseUrl}/dashboard`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("h1", { timeout: 15000 });
+    const dashboard = await page.evaluate(() => ({
+      heading: document.querySelector("h1")?.textContent?.trim(),
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    assert.ok(dashboard.heading?.includes("Panel de Control"), `Dashboard no cargó: ${JSON.stringify(dashboard)}`);
+    assert.ok(dashboard.scrollWidth <= dashboard.width + 1, `Dashboard desborda en ${viewport.name}`);
+    await page.screenshot({ path: `${outputDir}/dashboard-${viewport.name}.png`, fullPage: true });
+
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes("/pagos/lista-completa") && response.status() === 200, { timeout: 15000 }),
+      page.goto(`${baseUrl}/pagos`, { waitUntil: "domcontentloaded" })
+    ]);
+    const pagos = await page.evaluate(() => ({
+      hasNavigation: [...document.querySelectorAll("a")].some(a => a.textContent?.includes("Pagos Alumnos")),
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      text: document.body.innerText.slice(0, 1600),
+    }));
+    assert.ok(pagos.hasNavigation, `No aparece navegación de Pagos en ${viewport.name}`);
+    assert.ok(pagos.scrollWidth <= pagos.width + 1, `Pagos desborda en ${viewport.name}`);
+    await page.screenshot({ path: `${outputDir}/pagos-${viewport.name}.png`, fullPage: true });
+    assert.deepEqual(pageErrors, [], `Errores JavaScript en rutas autenticadas ${viewport.name}`);
+    console.log(`Visual smoke OK ${viewport.name}: login, dashboard y pagos ${JSON.stringify({ dashboard, pagos: { hasNavigation: pagos.hasNavigation, width: pagos.width, scrollWidth: pagos.scrollWidth } })}`);
     await page.close();
   }
 } finally {
