@@ -73,6 +73,7 @@ import Pago from "./models/Pago.js";
 import Abono from "./models/Abono.js";
 import Alumno from "./models/Alumno.js";
 import { parseFechaCalendario, rangoDiaCalendario, fechaHoyCalendarioMexico } from "./utils/fechasCalendario.js";
+import { calcularAbonadoPorPago } from "./utils/calcularAbonadoPorPago.js";
 console.log("  ✅ WhatsApp y Cron importados");
 
 // ============================================================
@@ -274,17 +275,20 @@ cron.schedule("0 8 * * *", async () => {
 
     const idsPagos = pagosPendientes.map((pago) => pago.pagoId);
     const abonosActivos = idsPagos.length
-      ? await Abono.find({ pagoId: { $in: idsPagos }, activo: { $ne: false } })
-          .select("pagoId montoAbono")
+      ? await Abono.find({
+          activo: { $ne: false },
+          $or: [
+            { pagoId: { $in: idsPagos } },
+            { "aplicaciones.pagoId": { $in: idsPagos } },
+          ],
+        })
+          .select("pagoId montoAbono esquemaAplicacion aplicaciones activo")
           .lean()
       : [];
-    const abonadoPorPago = new Map();
-    for (const abono of abonosActivos) {
-      abonadoPorPago.set(
-        abono.pagoId,
-        (abonadoPorPago.get(abono.pagoId) || 0) + (Number(abono.montoAbono) || 0)
-      );
-    }
+    // Los abonos nuevos pueden cubrir cargos posteriores al pago de origen.
+    // El recordatorio debe calcular el saldo con las aplicaciones reales, no
+    // asignar todo el efectivo al pagoId ancla.
+    const abonadoPorPago = calcularAbonadoPorPago(abonosActivos);
 
     console.log("📋 Encontrados " + pagosPendientes.length + " cargos pendientes o parciales para hoy.");
     for (const pago of pagosPendientes) {
