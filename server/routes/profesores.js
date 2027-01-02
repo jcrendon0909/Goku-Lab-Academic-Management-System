@@ -70,6 +70,7 @@ router.get("/:id", async (req, res) => {
 router.post("/", requireRole("admin"), async (req, res) => {
   const session = await mongoose.startSession();
   let nuevoProfesor;
+  let replayed = false;
   let idempotencyKey = "";
   let idempotencyScope = "";
   let requestFingerprint = "";
@@ -139,6 +140,20 @@ router.post("/", requireRole("admin"), async (req, res) => {
     const passwordHash = crearUsuario ? await bcrypt.hash(password, 10) : null;
 
     await session.withTransaction(async () => {
+      if (idempotencyKey) {
+        const profesorExistente = await Profesor.findOne({ idempotencyScope, idempotencyKey }).session(session);
+        if (profesorExistente) {
+          if (profesorExistente.requestFingerprint !== requestFingerprint) {
+            const error = new Error("La clave ya se utilizó con datos diferentes.");
+            error.status = 409;
+            error.code = "IDEMPOTENCY_KEY_REUSED";
+            throw error;
+          }
+          nuevoProfesor = profesorExistente;
+          replayed = true;
+          return;
+        }
+      }
       if (crearUsuario) {
         const usuarioExistente = await Usuario.findOne({ usuario: usuarioNormalizado }).session(session);
         if (usuarioExistente) {
@@ -175,7 +190,7 @@ router.post("/", requireRole("admin"), async (req, res) => {
       }
     });
 
-    return res.status(201).json({ ...nuevoProfesor.toObject(), replayed: false });
+    return res.status(replayed ? 200 : 201).json({ ...nuevoProfesor.toObject(), replayed });
   } catch (error) {
     if (error?.code === 11000 && idempotencyKey) {
       const existente = await Profesor.findOne({ idempotencyScope, idempotencyKey }).lean();
