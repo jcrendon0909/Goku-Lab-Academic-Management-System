@@ -922,3 +922,20 @@ Se agregó `server/routes/pagosProfesores.integration.test.js` y se incorporó a
 CI del head funcional `7122b437678ad2a997e1c8c33445ffde6dafb9af`: Push run `53244022477` (1280) y Pull Request run `53244026724` (1281), ambos **success**. Pasaron la integración de nómina con MongoDB replica set temporal, la integración de Experiences, el resto de pruebas, build frontend, smoke visual responsivo y auditorías de dependencias.
 
 No se alteraron pagos históricos, no se escribieron documentos en MongoDB Atlas y no se desplegó Render. El índice nuevo queda para la liberación coordinada del backend; PR #5 permanece Draft y sin merge.
+
+## 25. Idempotencia de altas de gastos — 2 de enero de 2027
+
+La ruta `POST /gastos` no distinguía reintentos de red de altas nuevas. Se agregó protección sin introducir reglas que bloqueen gastos legítimos similares:
+
+- El frontend crea una clave estable por payload y la conserva durante reintentos.
+- El backend calcula una huella SHA-256 de categoría, concepto, monto, fecha efectiva, comprobante y observaciones.
+- Repetir la misma clave y huella devuelve el gasto original; reutilizarla con datos distintos responde `409 IDEMPOTENCY_KEY_REUSED`.
+- El índice único sparse `uniq_gasto_idempotency_scope_key` garantiza la unicidad ante concurrencia. Los documentos históricos sin clave no entran en ese índice.
+- La respuesta mantiene la forma original del documento de gasto y agrega `replayed`, para conservar compatibilidad con consumidores existentes.
+- Las rutas PUT y DELETE no se modificaron.
+
+Se agregó `server/routes/gastos.integration.test.js` al CI. La prueba ejecuta dos altas simultáneas con la misma clave, verifica que se conserve un solo gasto, prueba el conflicto de payload y confirma que un segundo gasto legítimo con clave distinta sí se registra.
+
+El CI del head funcional `b136ab27f6d7c9a307819aeaf040df9a27676ded`, Pull Request run `53245124266` (1289), terminó **success**. Incluyó integración de gastos, abonos, Experiences y nómina; pruebas restantes, sintaxis, build frontend, smoke visual responsivo y auditorías de dependencias. El Push run `53245120229` (1288) estaba todavía en ejecución al documentar este estado.
+
+No se modificaron gastos históricos, no se escribieron documentos en Atlas y no se desplegó Render. El índice se crea únicamente al iniciar el backend en la liberación coordinada. PR #5 permanece Draft y sin merge.
