@@ -1,6 +1,9 @@
 import mongoose from "mongoose";
 
 const profesorSchema = new mongoose.Schema({
+  idempotencyScope: { type: String, default: undefined },
+  idempotencyKey: { type: String, default: undefined },
+  requestFingerprint: { type: String, default: undefined },
   idProfesor: { type: String, required: true, unique: true },
   nombre: { type: String, required: true },
   telefono: { type: String, default: "" },
@@ -16,5 +19,7 @@ const profesorSchema = new mongoose.Schema({
   timestamps: true,
   collection: 'profesores' // 👈 FORZAR EL NOMBRE DE LA COLECCIÓN
 });
+
+profesorSchema.index({ idempotencyScope: 1, idempotencyKey: 1 }, { unique: true, sparse: true, name: 'uniq_profesor_idempotency_scope_key' });
 
 export default mongoose.model('Profesor', profesorSchema);
