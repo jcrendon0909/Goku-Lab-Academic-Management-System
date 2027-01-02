@@ -9,6 +9,7 @@ import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import { calcularResumenCargo } from "../utils/resumenCargo.js";
 import { calcularTotalesCobranza } from "../utils/totalesCobranza.js";
+import { ESTADOS_INSCRIPCION_CERRADA } from "../utils/estadosInscripcion.js";
 
 const router = express.Router();
 
@@ -26,7 +27,7 @@ export async function sincronizarPagosDesdeInscripciones({ session = null } = {}
     estatus: { $in: ["Activa", "activa", "ACTIVA"] },
   }).session(session).lean();
   const inscripcionesCerradas = await Inscripcion.find({
-    estatus: { $in: ["Baja", "baja", "Finalizada", "finalizada"] },
+    estatus: { $in: ESTADOS_INSCRIPCION_CERRADA },
   }).session(session).lean();
 
   // Reconciliar cargos futuros de inscripciones cerradas, sin tocar movimientos con abonos.
