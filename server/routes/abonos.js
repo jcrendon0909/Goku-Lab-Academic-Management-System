@@ -393,6 +393,10 @@ router.post("/", async (req, res) => {
         error: "Falta una clave Idempotency-Key válida para proteger el registro contra reintentos duplicados.",
       });
     }
+    if (req.body?.confirmarPosibleDuplicado !== undefined &&
+        typeof req.body.confirmarPosibleDuplicado !== "boolean") {
+      return res.status(400).json({ error: "La confirmación de posible duplicado debe ser verdadera o falsa." });
+    }
     idempotencyScope = `${String(req.user?.usuario || "admin")}:POST:/abonos`;
 
     if (
