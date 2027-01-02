@@ -266,9 +266,9 @@ router.post("/", requireRole("admin"), async (req, res) => {
     modalidad: String(datosSolicitud.modalidad || "Presencial"),
     montoMensualidad: Number(datosSolicitud.montoMensualidad || 0),
     diaPago: Number(datosSolicitud.diaPago || 5),
-    fechaInicioPago: fechaInicioPagoSolicitud.toISOString(),
+    fechaInicioPago: datosSolicitud.fechaInicioPago ? fechaInicioPagoSolicitud.toISOString() : "",
     comentarios: String(datosSolicitud.comentarios || ""),
-    fechaInscripcion: fechaInscripcionSolicitud.toISOString(),
+    fechaInscripcion: datosSolicitud.fechaInscripcion ? fechaInscripcionSolicitud.toISOString() : "",
   };
   const requestFingerprint = createHash("sha256").update(JSON.stringify(datosFingerprint)).digest("hex");
   const idempotencyScope = idempotencyKey
