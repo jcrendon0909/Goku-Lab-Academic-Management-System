@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { fechaHoyMexico } from '../../utils/fechas';
 
@@ -13,10 +13,10 @@ interface RegisterPaymentModalProps {
         idAlumno: string,
         grupoId: string,
         nombreAlumno: string,
+        idempotencyKey: string,
         nuevoMontoMensual?: number,
         esDescuento?: boolean,
         descuentoPorcentaje?: number,
-        idempotencyKey: string,
     ) => void | Promise<void>;
 }
 
@@ -29,9 +29,8 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
     const [cambiarTarifa, setCambiarTarifa] = useState<boolean>(false);
     const [nuevoMonto, setNuevoMonto] = useState<number | string>(payment.montoOriginal ?? payment.montoTotal ?? 0);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    // Se conserva durante los reintentos del mismo formulario para que un timeout
-    // no cree un segundo movimiento financiero.
-    const [idempotencyKey] = useState(() => crypto.randomUUID());
+    // Reutiliza la misma clave solo cuando se reintenta exactamente la misma operación.
+    const idempotencyKeys = useRef(new Map<string, string>());
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -58,6 +57,23 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
             return;
         }
 
+        const huellaOperacion = JSON.stringify({
+            pagoId,
+            montoAbono,
+            metodo,
+            fechaAbono,
+            idAlumno: payment.idAlumno,
+            grupoId: payment.grupoId,
+            nuevoMontoMensual: tarifaFutura ?? null,
+            esDescuento,
+            descuentoPorcentaje: esDescuento && montoAbono > 0 ? descuentoPorcentaje : 0,
+        });
+        let idempotencyKey = idempotencyKeys.current.get(huellaOperacion);
+        if (!idempotencyKey) {
+            idempotencyKey = crypto.randomUUID();
+            idempotencyKeys.current.set(huellaOperacion, idempotencyKey);
+        }
+
         setIsSubmitting(true);
         try {
             await onConfirm(
@@ -68,10 +84,10 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
                 payment.idAlumno,
                 payment.grupoId,
                 payment.nombreAlumno,
+                idempotencyKey,
                 tarifaFutura,
                 esDescuento,
                 esDescuento && montoAbono > 0 ? descuentoPorcentaje : 0,
-                idempotencyKey,
             );
         } finally {
             setIsSubmitting(false);
