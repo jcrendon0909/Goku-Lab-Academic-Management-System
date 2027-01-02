@@ -246,7 +246,7 @@ export function CursoVeranoDetalle() {
       let resultado = await enviarPago(false);
       if (resultado.response.status === 409 && resultado.data.code === 'POSSIBLE_DUPLICATE') {
         const similar = resultado.data.possibleDuplicate || {};
-        const fechaSimilar = similar.fechaPago ? new Date(similar.fechaPago).toLocaleDateString('es-MX') : 'fecha no disponible';
+        const fechaSimilar = similar.fechaPago ? formatearFechaDisplay(similar.fechaPago) : 'fecha no disponible';
         const confirmar = confirm(
           `Se encontró un pago muy similar de $${Number(similar.montoPago || 0).toLocaleString('es-MX')} del ${fechaSimilar} (${similar.metodoPago || 'método no indicado'}). ¿Confirmas que se trata de un segundo cobro real?`
         );
