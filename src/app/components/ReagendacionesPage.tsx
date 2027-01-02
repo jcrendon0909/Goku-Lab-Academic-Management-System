@@ -235,7 +235,7 @@ export function ReagendacionesPage() {
 
         {/* Tabla de reagendaciones */}
         <div className="bg-white/20 backdrop-blur-md rounded-2xl overflow-hidden border border-white/20 shadow-xl flex-1 flex flex-col min-h-0">
-          <div className="gl-table-scroll flex-1">
+          <div className="gl-table-scroll gl-table-scroll--contained flex-1">
             <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900">
