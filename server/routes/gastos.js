@@ -65,17 +65,17 @@ router.post("/", async (req, res) => {
     const derivado = mesAnioDesdeFecha(fechaObj);
     const datos = { categoria, concepto: concepto.trim(), monto: montoNumero, fecha: fechaObj.toISOString(), comprobante: String(comprobante || ""), observaciones: String(observaciones || "") };
     requestFingerprint = createHash("sha256").update(JSON.stringify(datos)).digest("hex");
-    idempotencyScope = idempotencyKey ? `${String(req.user?.usuario || req.user?.id || "admin")}:POST:/gastos` : "";
+    idempotencyScope = idempotencyKey ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/gastos` : "";
     if (idempotencyKey) {
       const existente = await Gasto.findOne({ idempotencyScope, idempotencyKey }).lean();
       if (existente) {
         if (existente.requestFingerprint !== requestFingerprint) return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
-        return res.status(200).json({ gasto: existente, replayed: true });
+        return res.status(200).json({ ...existente, replayed: true });
       }
     }
     const nuevoGasto = new Gasto({ ...datos, fecha: fechaObj, mes: derivado.mes, anio: derivado.anio, activo: true, creadoPor: req.user?.usuario || "admin", ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}) });
     await nuevoGasto.save();
-    return res.status(201).json({ gasto: nuevoGasto, replayed: false });
+    return res.status(201).json({ ...nuevoGasto.toObject(), replayed: false });
   } catch (error) {
     if (error?.code === 11000 && idempotencyKey) {
       const existente = await Gasto.findOne({ idempotencyScope, idempotencyKey }).lean();

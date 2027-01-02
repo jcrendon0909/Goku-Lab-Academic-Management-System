@@ -17,7 +17,7 @@ test("gastos: replay concurrente y conflicto de payload", { skip: !mongoUri }, a
     await Gasto.deleteMany({ creadoPor: "test-expenses" }); const key = randomUUID();
     const [first, retry] = await Promise.all([send(key), send(key)]);
     assert.ok([200, 201].includes(first.response.status), JSON.stringify(first.body)); assert.ok([200, 201].includes(retry.response.status), JSON.stringify(retry.body));
-    assert.equal(first.body.gasto?._id, retry.body.gasto?._id); assert.equal(await Gasto.countDocuments({ creadoPor: "test-expenses" }), 1);
+    assert.equal(first.body._id, retry.body._id); assert.equal(await Gasto.countDocuments({ creadoPor: "test-expenses" }), 1);
     const conflict = await send(key, { ...payload, monto: 999 }); assert.equal(conflict.response.status, 409); assert.equal(conflict.body.code, "IDEMPOTENCY_KEY_REUSED");
     assert.equal(await Gasto.countDocuments({ creadoPor: "test-expenses" }), 1);
     const distinct = await send(randomUUID(), { ...payload, concepto: "Otro gasto legítimo" }); assert.equal(distinct.response.status, 201); assert.equal(await Gasto.countDocuments({ creadoPor: "test-expenses" }), 2);
