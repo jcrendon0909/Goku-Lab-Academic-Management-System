@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { nextSortState, sortRows, type SortState } from "../utils/tableSorting";
+import { SortableTableHead } from "./ui/SortableTableHead";
 import {
   getProfesores,
   crearProfesor,
@@ -24,6 +26,9 @@ export function MaestrosPage() {
   const [usuarios, setUsuarios] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [busqueda, setBusqueda] = useState("");
+  const [filtroEstatus, setFiltroEstatus] = useState<"Activo" | "Inactivo" | "Todos">("Todos");
+  const [sortConfig, setSortConfig] = useState<SortState | null>({ key: "nombre", direction: "asc" });
 
   const [nombre, setNombre] = useState("");
   const [fechaNacimiento, setFechaNacimiento] = useState("");
@@ -69,6 +74,27 @@ export function MaestrosPage() {
       console.error("Error al cargar usuarios:", error);
     }
   };
+
+  const profesoresVisibles = useMemo(() => {
+    const termino = busqueda.trim().toLocaleLowerCase("es-MX");
+    const filtrados = profesores.filter((prof) => {
+      const coincideEstatus = filtroEstatus === "Todos" || prof.estatus === filtroEstatus;
+      const usuarioProf = obtenerUsuarioDeProfesor(prof.idProfesor) || "";
+      const coincideBusqueda = !termino || [
+        prof.idProfesor,
+        prof.nombre,
+        usuarioProf,
+        prof.tipoPago === "fijo_mensual" ? "fijo mensual" : "por hora",
+      ].some((valor) => String(valor || "").toLocaleLowerCase("es-MX").includes(termino));
+      return coincideEstatus && coincideBusqueda;
+    });
+    return sortRows(filtrados, sortConfig, (prof, key) => {
+      if (key === "usuario") return obtenerUsuarioDeProfesor(prof.idProfesor) || "";
+      if (key === "salario") return prof.tipoPago === "fijo_mensual" ? prof.salarioMensual || 0 : prof.salarioPorHora || 0;
+      if (key === "tipoPago") return prof.tipoPago === "fijo_mensual" ? "Fijo Mensual" : "Por Hora";
+      return (prof as unknown as Record<string, unknown>)[key];
+    });
+  }, [profesores, usuarios, busqueda, filtroEstatus, sortConfig]);
 
   const obtenerUsuarioDeProfesor = (idProfesor: string) => {
     const usuarioEncontrado = usuarios.find((u) => u.idProfesor === idProfesor);
@@ -252,22 +278,44 @@ export function MaestrosPage() {
         </button>
       </form>
 
-      <div className="overflow-x-auto">
-        <table className="min-w-full bg-white border">
-          <thead>
-            <tr className="bg-gray-100">
-              <th className="p-2 border">ID</th>
-              <th className="p-2 border">Nombre</th>
-              <th className="p-2 border">Fecha Nac.</th>
-              <th className="p-2 border">Tipo Pago</th>
-              <th className="p-2 border">Salario</th>
-              <th className="p-2 border">Usuario</th>
-              <th className="p-2 border">Estatus</th>
-              <th className="p-2 border">Acciones</th>
+      <div className="gl-filter-toolbar mb-4 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
+        <input
+          type="search"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder="Buscar por ID, nombre o usuario..."
+          aria-label="Buscar maestros"
+          className="gl-filter-control w-full sm:max-w-md"
+        />
+        <select
+          value={filtroEstatus}
+          onChange={(e) => setFiltroEstatus(e.target.value as "Activo" | "Inactivo" | "Todos")}
+          aria-label="Filtrar maestros por estatus"
+          className="gl-filter-control w-full sm:w-auto"
+        >
+          <option value="Todos">Todos los estatus</option>
+          <option value="Activo">Activos</option>
+          <option value="Inactivo">Inactivos</option>
+        </select>
+        <span className="ml-auto text-sm text-gray-500">{profesoresVisibles.length} de {profesores.length} maestros</span>
+      </div>
+
+      <div className="gl-table-scroll rounded-xl border border-gray-200 bg-white shadow-sm">
+        <table className="gl-data-table text-sm">
+          <thead className="bg-gray-100">
+            <tr>
+              <SortableTableHead label="ID" sortKey="idProfesor" sortState={sortConfig} onSort={(key) => setSortConfig((current) => nextSortState(current, key))} className="p-2 text-left" />
+              <SortableTableHead label="Nombre" sortKey="nombre" sortState={sortConfig} onSort={(key) => setSortConfig((current) => nextSortState(current, key))} className="p-2 text-left" />
+              <SortableTableHead label="Fecha Nac." sortKey="fechaNacimiento" sortState={sortConfig} onSort={(key) => setSortConfig((current) => nextSortState(current, key))} className="p-2 text-left" />
+              <SortableTableHead label="Tipo Pago" sortKey="tipoPago" sortState={sortConfig} onSort={(key) => setSortConfig((current) => nextSortState(current, key))} className="p-2 text-left" />
+              <SortableTableHead label="Salario" sortKey="salario" sortState={sortConfig} onSort={(key) => setSortConfig((current) => nextSortState(current, key))} align="right" className="p-2 text-right" />
+              <SortableTableHead label="Usuario" sortKey="usuario" sortState={sortConfig} onSort={(key) => setSortConfig((current) => nextSortState(current, key))} className="p-2 text-left" />
+              <SortableTableHead label="Estatus" sortKey="estatus" sortState={sortConfig} onSort={(key) => setSortConfig((current) => nextSortState(current, key))} className="p-2 text-left" />
+              <th className="p-2 text-right">Acciones</th>
             </tr>
           </thead>
           <tbody>
-            {profesores.map((prof) => {
+            {profesoresVisibles.map((prof) => {
               const usuarioProf = obtenerUsuarioDeProfesor(prof.idProfesor);
               return (
                 <tr key={prof.idProfesor} className="border-t">
