@@ -904,3 +904,21 @@ CI Push run `53243115773` (1272) y Pull Request run `53243120189` (1273): ambos 
 - No se modificó MongoDB Atlas ni se desplegó el backend de auditoría a Render.
 - El índice nuevo se creará en Atlas solo durante la liberación coordinada, al iniciar el backend actualizado; no se ejecutó `syncIndexes()` global.
 - PR #5 permanece Draft y sin merge.
+
+## 24. Idempotencia y protección de pagos a profesores — 2 de enero de 2027
+
+La revisión del endpoint `POST /pagos-profesores` encontró que la interfaz bloqueaba dobles clics, pero el servidor no distinguía reintentos de red de nuevas operaciones. El hallazgo era relevante ante los pares de pagos docentes aparentemente duplicados documentados en la sección de anomalías históricas.
+
+Corrección incorporada en la rama de auditoría:
+- El endpoint acepta `Idempotency-Key`, calcula una huella SHA-256 del payload y devuelve el pago original al repetir la misma clave con los mismos datos.
+- Una clave reutilizada con un payload distinto responde `409 IDEMPOTENCY_KEY_REUSED`.
+- El índice único sparse `uniq_pagoprofesor_idempotency_scope_key` se crea explícitamente al conectar el backend; los pagos históricos sin clave quedan fuera del índice.
+- Un contador de bloqueo en el documento del profesor serializa altas concurrentes para ese profesor dentro de una transacción.
+- Pagos muy similares del mismo profesor, fecha, horas, importe, método y observaciones, creados dentro de 120 segundos, generan `409 POSSIBLE_DUPLICATE`. El administrador puede confirmar que se trata de un segundo pago real.
+- El frontend conserva la clave para el payload durante el intento, la reutiliza al reintentar y al confirmar un segundo pago; al cambiar los datos se usa otra clave. Las ediciones existentes siguen usando PATCH.
+
+Se agregó `server/routes/pagosProfesores.integration.test.js` y se incorporó al CI. La prueba cubre replay concurrente con la misma clave, rechazo de payload divergente, dos solicitudes con claves distintas, confirmación explícita y compatibilidad legacy sin clave.
+
+CI del head funcional `7122b437678ad2a997e1c8c33445ffde6dafb9af`: Push run `53244022477` (1280) y Pull Request run `53244026724` (1281), ambos **success**. Pasaron la integración de nómina con MongoDB replica set temporal, la integración de Experiences, el resto de pruebas, build frontend, smoke visual responsivo y auditorías de dependencias.
+
+No se alteraron pagos históricos, no se escribieron documentos en MongoDB Atlas y no se desplegó Render. El índice nuevo queda para la liberación coordinada del backend; PR #5 permanece Draft y sin merge.
