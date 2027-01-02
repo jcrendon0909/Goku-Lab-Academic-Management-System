@@ -679,3 +679,31 @@ La clave idempotente evita repetir la misma operación cuando se conserva la cla
 - Preview persistente de rama: `https://audit-correcciones-integrida.goku-lab-academic-management-system.pages.dev`.
 - CI Push run `53233902144` (1172) y PR run `53233906326` (1173): ambos **success**.
 - La vista previa está aislada del backend de producción. La inspección visual de pantallas autenticadas sigue pendiente porque no hay backend de staging disponible y el navegador de esta sesión no puede abrir el dominio `pages.dev`.
+
+
+---
+
+## 16. Revisión visual responsive y correcciones finales — 2 de enero de 2027
+
+Head funcional verificado: `7b850d0b38ed9a263625d65cb7e841d0fb07f201`.
+
+### Correcciones derivadas de capturas reales
+- El menú lateral estaba siempre visible en móvil y el botón hamburguesa no tenía acción. Ahora se oculta por defecto debajo de `md`, se abre como drawer con overlay y se cierra al elegir una ruta o tocar fuera.
+- La pantalla de Pagos colocaba identidad y pestañas en una sola fila. En móvil se apilan, las pestañas ocupan el ancho disponible y los filtros se organizan en una columna.
+- El Dashboard contenía cifras y novedades de ejemplo presentadas como reales (`$155,321`, `248` alumnos, `87.9%` cobranza, grupos y avisos estáticos). Se retiraron esas métricas para no inducir decisiones financieras con datos inventados; se sustituyeron por accesos a módulos y reportes.
+- La pantalla de Pagos conserva el diseño de escritorio y adapta el encabezado para tablet/móvil.
+
+### Evidencia de pruebas visuales
+- Chromium/Puppeteer ejecutó login, dashboard y Pagos a `1440×900` y `390×844`.
+- El test autentica con una sesión sintética y simula las respuestas API localmente; no usa credenciales ni contacta Render/MongoDB productivos.
+- Se validó apertura/cierre del menú móvil, presencia de elementos principales, ausencia de errores JavaScript, ausencia de overflow horizontal y carga simulada de la lista de Pagos sin mensaje de error.
+- Capturas adjuntas como artefacto GitHub Actions: `visual-smoke-screenshots`, run `53235182802`.
+- CI Push run `53235182802` (1193): **success**.
+- CI Pull Request run `53235186697` (1194): **success**.
+- Cloudflare Pages preview del head: `https://ad44bec4.goku-lab-academic-management-system.pages.dev`, **success**.
+
+### Límites de esta revisión
+- Las capturas de Pagos usan respuesta API vacía simulada: verifican layout/estados vacíos, no saldos reales ni comportamiento financiero en producción.
+- Las pantallas autenticadas restantes y sus tablas aún requieren staging aislado para una revisión visual completa. No se debe conectar este preview al backend productivo.
+- El inventario real de índices de Atlas sigue pendiente de una consulta read-only `listIndexes()`; el respaldo temporal verifica 13 índices únicos, pero no sustituye la lectura de producción.
+- No se modificó MongoDB Atlas ni se desplegó backend a Render. PR #5 permanece Draft y sin merge.
