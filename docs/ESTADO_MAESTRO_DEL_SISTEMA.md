@@ -361,3 +361,55 @@ La revisión no se considera cerrada: aún falta completar el rastreo de todos l
 - Preview frontend exitoso más reciente confirmado: commit `8aa0947`, `https://86c334ad.goku-lab-academic-management-system.pages.dev`. Esta iteración de validación de salarios y cuentas es backend.
 - No se desplegó este backend a Render ni se modificó MongoDB.
 
+
+
+## 21. Conciliación de saldos históricos de alumnos — snapshot de auditoría
+
+Fuente: exportaciones JSON del repositorio privado `auditoria-pagos`, restauradas en MongoDB temporal y verificadas (20 colecciones, 3,414 documentos; ObjectId/fechas BSON preservados; 13 índices únicos). No es una lectura en vivo de Atlas.
+
+Se encontraron siete alumnos con `alumnos.saldoAFavor > 0`, por un total de **$11,178**:
+
+| Alumno | Saldo registrado | Evidencia en movimientos | Resultado |
+|---|---:|---|---|
+| ALU005 | $1,800 | $3,400 en abonos positivos; tres cargos marcados Pagado ($10,200), dos con abonos históricos de $0 | No conciliado |
+| ALU027 | $1,350 | $12,150 en abonos positivos y $12,150 asociados a nueve cargos pagados; además hay un cargo activo pendiente | No conciliado |
+| ALU028 | $1,350 | Mismo patrón de ALU027: $12,150 recibidos y nueve cargos pagados; un cargo activo pendiente | No conciliado |
+| ALU033 | $2,150 | $12,150 en abonos positivos; cargos pagados por importe nominal de $13,750, con descuentos históricos y movimientos corregidos | No conciliado |
+| ALU062 | $2,150 | Un abono de $3,950 frente a un cargo pagado de $1,800; diferencia exacta de $2,150 | Coincidencia aritmética; confirmar aplicación histórica |
+| ALU066 | $878 | $12,078 en abonos positivos frente a $11,200 en cargos activos pagados; diferencia exacta de $878. Existe un abono promocional de $938 cuyo texto refiere febrero | Coincidencia aritmética; confirmar promoción/aplicación |
+| ALU076 | $1,500 | $9,000 en abonos positivos y $9,000 en cargos pagados; el registro conserva dos cargos activos pendientes | No conciliado |
+
+Los importes de ALU062 y ALU066 coinciden aritméticamente con el excedente entre abonos positivos y cargos pagados, pero eso no prueba por sí solo que el excedente siga disponible ni que no se haya aplicado por otro mecanismo. Los otros cinco saldos no se reconstruyen de forma fiable a partir de los movimientos exportados.
+
+**No modificar ni consumir estos saldos automáticamente.** El campo `saldoAFavor` del alumno no tiene un libro auxiliar que identifique origen, fecha, aplicación y saldo remanente. Se requiere conciliación documental antes de cualquier ajuste. No se escribieron datos en Atlas.
+
+## 22. Conciliación de nómina y consistencia de reportes
+
+En el snapshot hay 173 pagos docentes activos, por un total de **$277,925**:
+- Por hora: 133 registros, $157,925.
+- Fijo mensual: 40 registros, $120,000.
+
+Distribución según `createdAt` (mes de captura, regla contable acordada):
+
+| Mes de captura | Registros | Importe |
+|---|---:|---:|
+| Julio 2026 | 13 | $20,850 |
+| Agosto 2026 | 4 | $10,200 |
+| Septiembre 2026 | 4 | $12,000 |
+| Octubre 2026 | 116 | $178,875 |
+| Diciembre 2026 | 36 | $56,000 |
+| **Total** | **173** | **$277,925** |
+
+En 165 de los 173 registros, el mes de `fecha` (periodo de trabajo editable) difiere del mes de `createdAt`. Octubre concentra 116 capturas, la mayoría de movimientos cuyo campo `fecha` corresponde a meses anteriores. Por ello, el pico de octubre refleja la fecha de captura en el sistema y no demuestra por sí solo que todas las transferencias bancarias ocurrieran en octubre. La regla acordada para los reportes es reconocer el gasto en el mes de captura.
+
+Se mantiene un par de pagos activos de PROF003 por $3,000 cada uno, con misma fecha, método y observación, creados con 1 minuto 44 segundos de diferencia. Es una duplicidad aparente pendiente de comprobante; no se anuló. Otros pagos del mismo profesor e importe corresponden a semanas distintas y no se deben clasificar como duplicados solo por compartir importe.
+
+Revisión estática de `server/routes/reportes.js`:
+- Ingreso regular: `Abono.fechaAbono`, una vez por movimiento.
+- Experiences nuevo: `fechaPago`; los registros históricos sin `fechaPago` usan `createdAt` como respaldo, no como prueba de fecha bancaria.
+- Nómina en rentabilidad por profesor, rentabilidad global y utilidad mensual: `createdAt`, conforme a la regla acordada.
+- Los importes de asignaciones de profesores en Experiences distribuyen ingreso, pero no generan costo salarial adicional.
+
+Los tres reportes aplican la misma regla de nómina. La conciliación julio/agosto de cursos regulares y Experiences ya documentada se conserva como antecedente, con la limitación de fecha histórica indicada para Experiences.
+
+**Estado:** conciliación de reglas y código completada sobre la rama; saldos históricos y posible duplicidad de PROF003 permanecen sin ajuste, sujetos a comprobantes. Sin merge, sin despliegue de backend y sin escrituras en MongoDB Atlas.
