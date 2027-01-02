@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { SortableTableHead } from './ui/SortableTableHead';
 import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 import { Link } from 'react-router-dom';
@@ -28,6 +28,7 @@ export function AdminUsuarios() {
   const [sortState, setSortState] = useState<SortState | null>({ key: 'usuario', direction: 'asc' });
   const usuariosOrdenados = useMemo(() => sortRows(usuarios, sortState), [usuarios, sortState]);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
+  const crearUsuarioKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [editando, setEditando] = useState<Usuario | null>(null);
 
   const [formUsuario, setFormUsuario] = useState('');
@@ -80,14 +81,19 @@ export function AdminUsuarios() {
         idProfesor: formIdProfesor || undefined,
       };
 
+      const fingerprint = JSON.stringify(payload);
+      if (!crearUsuarioKeyRef.current || crearUsuarioKeyRef.current.fingerprint !== fingerprint) {
+        crearUsuarioKeyRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const res = await apiFetch('/usuarios', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crearUsuarioKeyRef.current.key },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Error al crear usuario');
       
+      crearUsuarioKeyRef.current = null;
       toast.success('✅ Usuario creado correctamente');
       setMostrarFormulario(false);
       resetForm();
