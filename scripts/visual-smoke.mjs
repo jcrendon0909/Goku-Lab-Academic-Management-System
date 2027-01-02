@@ -52,12 +52,21 @@ try {
         if (url.pathname.includes("/pagos/lista-completa")) {
           payload = { data: [], pagination: { pages: 0, total: 0 }, totales: { totalPorRecolectar: 0, totalRecolectado: 0 } };
         }
-        request.respond({
-          status: 200,
-          contentType: "application/json",
-          headers: { "access-control-allow-origin": "*" },
-          body: JSON.stringify(payload)
-        });
+        const corsHeaders = {
+          "access-control-allow-origin": "*",
+          "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+          "access-control-allow-headers": "Authorization, Content-Type",
+        };
+        if (request.method() === "OPTIONS") {
+          request.respond({ status: 204, headers: corsHeaders, body: "" });
+        } else {
+          request.respond({
+            status: 200,
+            contentType: "application/json",
+            headers: corsHeaders,
+            body: JSON.stringify(payload)
+          });
+        }
       } else {
         request.continue();
       }
@@ -99,6 +108,7 @@ try {
     }));
     assert.ok(pagos.hasNavigation, `No aparece navegación de Pagos en ${viewport.name}`);
     assert.ok(pagos.scrollWidth <= pagos.width + 1, `Pagos desborda en ${viewport.name}`);
+    assert.ok(!pagos.text.includes("Error al cargar pagos"), `Falló la carga simulada de Pagos en ${viewport.name}`);
     await page.screenshot({ path: `${outputDir}/pagos-${viewport.name}.png`, fullPage: true });
     assert.deepEqual(pageErrors, [], `Errores JavaScript en rutas autenticadas ${viewport.name}`);
     console.log(`Visual smoke OK ${viewport.name}: login, dashboard y pagos ${JSON.stringify({ dashboard, pagos: { hasNavigation: pagos.hasNavigation, width: pagos.width, scrollWidth: pagos.scrollWidth } })}`);
