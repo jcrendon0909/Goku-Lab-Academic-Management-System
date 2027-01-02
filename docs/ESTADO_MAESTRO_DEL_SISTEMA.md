@@ -1013,3 +1013,20 @@ Se agregó `server/routes/catalogoVerano.integration.test.js` al CI. Comprueba c
 CI del head `f57e8a92b007d03089a11f62a79fd71d3834cf43`: Push run `53247308428` (1355) y Pull Request run `53247313335` (1356), ambos **success**. Pasaron las pruebas nuevas de inscripción de verano y catálogo, todas las pruebas existentes, sintaxis backend, build frontend, smoke visual responsivo y auditorías de dependencias.
 
 No se modificaron documentos ni índices de Atlas y no se desplegó Render. Los índices se crearán únicamente durante la liberación coordinada. PR #5 permanece Draft y sin merge.
+
+## 31. Idempotencia de alta de profesores — 2 de enero de 2027
+
+La ruta `POST /profesores` crea el registro docente y, opcionalmente, una cuenta de usuario dentro de una transacción. Si la respuesta se perdía y se reintentaba el alta sin crear usuario, podía aparecer un segundo profesor. Con cuenta, el username único evitaba el segundo usuario, pero el reintento podía terminar en conflicto en lugar de recuperar el profesor original.
+
+Corrección incorporada:
+- `ProfesoresPage` conserva una clave por payload durante los reintentos.
+- El backend calcula una huella HMAC-SHA256 con el secreto JWT. Incluye los datos docentes y, cuando se crea una cuenta, el usuario y la contraseña; no almacena un hash simple de la contraseña ni el texto de la contraseña en la huella.
+- El replay se verifica tanto antes de iniciar la transacción como dentro de ella, antes de comprobar el username. Esto cubre el caso concurrente en que la primera solicitud ya creó el usuario y la segunda llega después.
+- Repetir clave y payload devuelve el profesor original; reutilizar la clave con datos distintos responde `409 IDEMPOTENCY_KEY_REUSED`.
+- Índice único sparse `uniq_profesor_idempotency_scope_key`, creado explícitamente al conectar el backend.
+
+Se agregó `server/routes/profesores.integration.test.js` al CI. Comprueba solicitudes concurrentes con cuenta de usuario, un solo profesor y un solo usuario, y rechazo de una contraseña diferente con la misma clave.
+
+CI del head `dcc4c207056d01f348d1416466c1dbb128b80230`: Push run `53247951269` (1370) y Pull Request run `53247955667` (1371), ambos **success**. Pasaron la prueba nueva, el resto de pruebas, sintaxis backend, build frontend, smoke visual responsivo y auditorías de dependencias.
+
+No se modificaron registros ni índices de MongoDB Atlas y no se desplegó Render. El índice queda para la liberación coordinada. PR #5 permanece Draft y sin merge.
