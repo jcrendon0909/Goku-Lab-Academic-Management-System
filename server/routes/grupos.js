@@ -1,4 +1,5 @@
 import express from "express";
+import { createHash } from "node:crypto";
 import { requireRole } from "../middleware/auth.js";
 import Grupo from "../models/Grupo.js";
 import Alumno from "../models/Alumno.js";
@@ -103,48 +104,74 @@ router.get("/con-ocupacion", async (req, res) => {
 
 // ===== POST / (CREAR GRUPO) =====
 router.post("/", requireRole("admin"), async (req, res) => {
+  let idempotencyScope = "";
+  let idempotencyKey = "";
+  let requestFingerprint = "";
   try {
+    const body = req.body || {};
     const {
-      idCurso,
-      nombreCurso,
-      diaClase,
-      horaClase,
-      duracionClase = "2 horas",
-      idProfesor,
-      nombreProfesor,
-      comentario,
-      comentarioGrupo,
-      capacidadMaxima,
-      fechaCreacion,
-      Estatus,
-      estatus,
-    } = req.body;
-
-    const nuevoIdGrupo = await generarId("grupo");
-
-    const nuevoGrupo = new Grupo({
-      IdGrupo: nuevoIdGrupo,
-      idCurso: idCurso || "",
-      nombreCurso: String(nombreCurso).trim(),
-      diaClase: String(diaClase).trim(),
-      horaClase: String(horaClase).trim(),
-      duracionClase: duracionClase || "2 horas",
-      idProfesor: idProfesor || "",
-      nombreProfesor: String(nombreProfesor).trim(),
+      idCurso, nombreCurso, diaClase, horaClase,
+      duracionClase = "2 horas", idProfesor, nombreProfesor,
+      comentario, comentarioGrupo, capacidadMaxima, fechaCreacion,
+      Estatus, estatus,
+    } = body;
+    idempotencyKey = String(req.get("Idempotency-Key") || body.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    if (typeof nombreCurso !== "string" || !nombreCurso.trim() ||
+        typeof diaClase !== "string" || !diaClase.trim() ||
+        typeof horaClase !== "string" || !horaClase.trim()) {
+      return res.status(400).json({ error: "Curso, día y hora son obligatorios." });
+    }
+    const fechaCreacionObj = parseFechaCalendario(fechaCreacion || fechaHoyCalendarioMexico());
+    const datos = {
+      idCurso: String(idCurso || ""),
+      nombreCurso: nombreCurso.trim(),
+      diaClase: diaClase.trim(),
+      horaClase: horaClase.trim(),
+      duracionClase: String(duracionClase || "2 horas"),
+      idProfesor: String(idProfesor || ""),
+      nombreProfesor: String(nombreProfesor || "").trim(),
       comentario: String(comentario ?? comentarioGrupo ?? "").trim(),
       CapacidadMaxima: Number(capacidadMaxima) || 8,
-      Estatus: Estatus || estatus || "Activo",
-      fechaCreacion: parseFechaCalendario(fechaCreacion || fechaHoyCalendarioMexico()),
-    });
+      Estatus: String(Estatus || estatus || "Activo"),
+      fechaCreacion: fechaCreacionObj?.toISOString() || "",
+    };
+    requestFingerprint = createHash("sha256").update(JSON.stringify(datos)).digest("hex");
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/grupos`
+      : "";
+    if (idempotencyKey) {
+      const existente = await Grupo.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
 
-    const guardado = await nuevoGrupo.save();
-    res.status(201).json(guardado);
-  } catch (error) {
-    console.error("ERROR POST GRUPOS:", error);
-    res.status(500).json({
-      error: "Error al crear grupo",
-      detalle: error.message,
+    const nuevoIdGrupo = await generarId("grupo");
+    const nuevoGrupo = new Grupo({
+      ...datos,
+      IdGrupo: nuevoIdGrupo,
+      ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
     });
+    const guardado = await nuevoGrupo.save();
+    return res.status(201).json({ ...guardado.toObject(), replayed: false });
+  } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await Grupo.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
+    console.error("ERROR POST GRUPOS:", error);
+    res.status(500).json({ error: "Error al crear grupo", detalle: error.message });
   }
 });
 
