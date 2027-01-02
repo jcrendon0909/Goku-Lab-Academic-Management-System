@@ -112,7 +112,7 @@ router.post("/", requireRole("admin"), async (req, res) => {
       tutor: String(tutor || ""),
       observaciones: String(observaciones || ""),
       email: String(email || ""),
-      fechaNacimiento: fechaNacimiento ? String(fechaNacimiento) : "",
+      fechaNacimiento: fechaNacimiento ? String(fechaNacimiento) : null,
       descuento: Number(descuento || 0),
       notasInternas: String(notasInternas || ""),
     };
