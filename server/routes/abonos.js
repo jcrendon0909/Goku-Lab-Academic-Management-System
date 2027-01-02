@@ -560,6 +560,9 @@ router.post("/", async (req, res) => {
 
       const nuevoAbono = new Abono({
         abonoId: await generarId("abono"),
+        idempotencyScope,
+        idempotencyKey,
+        requestFingerprint,
         pagoId,
         idAlumno,
         grupoId,
