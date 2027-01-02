@@ -56,3 +56,17 @@ export function construirMovimientosIngresosExperience({
 
   return movimientos;
 }
+
+/**
+ * Una inscripción con importe histórico y sin movimientos requiere confirmación
+ * antes de sustituir el cobro legacy por el nuevo libro de pagos.
+ */
+export function requiereConfirmacionReemplazoHistorico(inscripcion, cantidadMovimientos) {
+  if (Number(cantidadMovimientos) > 0) return false;
+  return Boolean(
+    inscripcion?.usaHistorialPagos === true ||
+    Number(inscripcion?.montoPagoHistoricoSnapshot ?? inscripcion?.montoPago ?? 0) > 0 ||
+    inscripcion?.fechaPagoHistoricoSnapshot ||
+    inscripcion?.fechaPago
+  );
+}
