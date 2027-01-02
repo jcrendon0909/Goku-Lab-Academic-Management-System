@@ -482,6 +482,56 @@ router.post("/", async (req, res) => {
         abortar("El cargo seleccionado no corresponde al alumno y grupo indicados. No se registró ningún movimiento.", 409);
       }
 
+      // Revalidar la clave dentro de la transacción: dos reintentos simultáneos
+      // pueden haber superado juntos la consulta previa al inicio de sesión.
+      const abonoConMismaClave = await Abono.findOne({
+        idempotencyScope,
+        idempotencyKey,
+      }).session(session).lean();
+      if (abonoConMismaClave) {
+        if (abonoConMismaClave.requestFingerprint !== requestFingerprint) {
+          abortar("La clave de esta solicitud ya se utilizó con datos diferentes.", 409);
+        }
+        respuesta = { status: 200, body: respuestaAbonoRepetido(abonoConMismaClave) };
+        return;
+      }
+
+      // Escribe sobre el cargo dentro de la transacción para serializar dos
+      // administradores que intenten registrar el mismo pago casi al mismo tiempo.
+      pagoBase.abonoLockVersion = (Number(pagoBase.abonoLockVersion) || 0) + 1;
+      await pagoBase.save({ session });
+
+      const descuentoPersistido = montoTotal === 0 ? 100 : (esDescuento ? descuentoNumerico : 0);
+      const esDescuentoPersistido = montoTotal === 0 || esDescuento;
+      const posibleDuplicado = await Abono.findOne({
+        pagoId: String(pagoId),
+        idAlumno: String(idAlumno),
+        grupoId: String(grupoId),
+        montoAbono: montoTotal,
+        metodoAbono: metodoAbono || "Efectivo",
+        fechaAbono,
+        esDescuento: esDescuentoPersistido,
+        descuentoPorcentaje: descuentoPersistido,
+        activo: { $ne: false },
+        createdAt: { $gte: new Date(Date.now() - 120000) },
+      }).sort({ createdAt: -1 }).session(session).lean();
+
+      if (posibleDuplicado && req.body?.confirmarPosibleDuplicado !== true) {
+        const error = new Error(
+          `Se detectó un movimiento muy similar registrado hace poco (${posibleDuplicado.abonoId}). Verifica que no sea el mismo pago antes de continuar.`
+        );
+        error.status = 409;
+        error.code = "POSSIBLE_DUPLICATE";
+        error.possibleDuplicate = {
+          abonoId: posibleDuplicado.abonoId,
+          montoAbono: posibleDuplicado.montoAbono,
+          metodoAbono: posibleDuplicado.metodoAbono,
+          fechaAbono: posibleDuplicado.fechaAbono,
+          createdAt: posibleDuplicado.createdAt,
+        };
+        throw error;
+      }
+
           // CASO $0: condonación explícita del 100% para un cargo mensual normal.
       if (montoTotal === 0) {
         const pagoCero = await Pago.findOne({ pagoId }).session(session);
@@ -680,7 +730,11 @@ router.post("/", async (req, res) => {
       }
     }
     console.error("❌ Error al registrar abono:", error);
-    return res.status(error.status || 500).json({ error: error.message });
+    return res.status(error.status || 500).json({
+      error: error.message,
+      ...(error.code ? { code: error.code } : {}),
+      ...(error.possibleDuplicate ? { possibleDuplicate: error.possibleDuplicate } : {}),
+    });
   } finally {
     if (session) await session.endSession();
   }
