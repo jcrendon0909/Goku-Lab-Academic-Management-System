@@ -4,6 +4,7 @@ import PagoExperience from "../models/PagoExperience.js";
 import PagoProfesor from "../models/PagoProfesor.js";
 import Gasto from "../models/Gasto.js";
 import Reagendacion from "../models/Reagendacion.js";
+import Alumno from "../models/Alumno.js";
 
 export const connectDB = async () => {
   try {
@@ -40,6 +41,8 @@ export const connectDB = async () => {
     console.log("Índice de idempotencia de gastos verificado.");
     await Reagendacion.collection.createIndex({ idempotencyScope: 1, idempotencyKey: 1 }, { unique: true, sparse: true, name: "uniq_reagendacion_idempotency_scope_key" });
     console.log("Índice de idempotencia de reagendaciones verificado.");
+    await Alumno.collection.createIndex({ idempotencyScope: 1, idempotencyKey: 1 }, { unique: true, sparse: true, name: "uniq_alumno_idempotency_scope_key" });
+    console.log("Índice de idempotencia de alumnos verificado.");
     
   } catch (error) {
     console.error("Error al conectar MongoDB:", error.message);
