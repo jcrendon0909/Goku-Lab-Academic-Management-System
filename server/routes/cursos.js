@@ -1,4 +1,5 @@
 import express from "express";
+import { createHash } from "node:crypto";
 import { requireRole } from "../middleware/auth.js";
 import Curso from "../models/Curso.js";
 import Grupo from "../models/Grupo.js";
@@ -45,74 +46,73 @@ router.get("/", async (req, res) => {
 // CREAR CURSO
 // ============================================================
 router.post("/", requireRole("admin"), async (req, res) => {
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
-    const nombreCurso = String(
-      req.body?.nombreCurso || req.body?.nombre || ""
-    ).trim();
+    const body = req.body || {};
+    const nombreCurso = String(body.nombreCurso || body.nombre || "").trim();
+    if (!nombreCurso) return res.status(400).json({ error: "El nombre del curso es obligatorio" });
+    const precioMensualidad = body.precioMensualidad !== undefined ? Number(body.precioMensualidad) : 0;
+    const duracionMeses = body.duracionMeses !== undefined ? Number(body.duracionMeses) : 1;
+    const nivel = String(body.nivel || "Básico").trim();
+    const categoria = String(body.categoria || "").trim();
+    const estatus = String(body.estatus || "Activo").trim();
+    if (!Number.isFinite(precioMensualidad) || precioMensualidad < 0) return res.status(400).json({ error: "Precio inválido" });
+    if (!Number.isFinite(duracionMeses) || duracionMeses < 1) return res.status(400).json({ error: "Duración inválida" });
+    if (!["Básico", "Intermedio", "Avanzado"].includes(nivel)) return res.status(400).json({ error: "Nivel inválido" });
+    if (!["Activo", "Inactivo"].includes(estatus)) return res.status(400).json({ error: "Estatus inválido" });
 
-    if (!nombreCurso) {
-      return res
-        .status(400)
-        .json({ error: "El nombre del curso es obligatorio" });
+    idempotencyKey = String(req.get("Idempotency-Key") || body.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    const datos = { nombreCurso, precioMensualidad, duracionMeses, nivel, categoria, estatus };
+    requestFingerprint = createHash("sha256").update(JSON.stringify(datos)).digest("hex");
+    idempotencyScope = idempotencyKey
+      ? String(req.user?.id || req.user?.usuario || "admin") + ":POST:/cursos"
+      : "";
+    if (idempotencyKey) {
+      const existente = await Curso.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
     }
 
-    // Validar duplicados
-    const yaExiste = await Curso.findOne({
-      nombreCurso: new RegExp(
-        `^${nombreCurso.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-        "i"
-      ),
-    });
+    const escapedNombre = nombreCurso.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+    const yaExiste = await Curso.findOne({ nombreCurso: new RegExp("^" + escapedNombre + "$", "i") }).lean();
     if (yaExiste) {
+      if (idempotencyKey) {
+        const replay = await Curso.findOne({ idempotencyScope, idempotencyKey }).lean();
+        if (replay && replay.requestFingerprint === requestFingerprint) {
+          return res.status(200).json({ ...replay, replayed: true });
+        }
+      }
       return res.status(409).json({ error: "Ya existe un curso con ese nombre" });
     }
 
     const idCurso = await generarIdCursoSeguro();
-
-    // Leer campos opcionales del body
-    const precioMensualidad =
-      req.body?.precioMensualidad !== undefined
-        ? Number(req.body.precioMensualidad)
-        : 0;
-    const duracionMeses =
-      req.body?.duracionMeses !== undefined
-        ? Number(req.body.duracionMeses)
-        : 1;
-    const nivel = String(req.body?.nivel || "Básico").trim();
-    const categoria = String(req.body?.categoria || "").trim();
-    const estatus = String(req.body?.estatus || "Activo").trim();
-
-    // Validaciones
-    if (isNaN(precioMensualidad) || precioMensualidad < 0) {
-      return res.status(400).json({ error: "Precio inválido" });
-    }
-    if (isNaN(duracionMeses) || duracionMeses < 1) {
-      return res.status(400).json({ error: "Duración inválida" });
-    }
-    if (!["Básico", "Intermedio", "Avanzado"].includes(nivel)) {
-      return res.status(400).json({ error: "Nivel inválido" });
-    }
-    if (!["Activo", "Inactivo"].includes(estatus)) {
-      return res.status(400).json({ error: "Estatus inválido" });
-    }
-
-    const curso = await Curso.create({
-      idCurso,
-      nombreCurso,
-      precioMensualidad,
-      duracionMeses,
-      nivel,
-      categoria,
-      estatus,
+    const curso = new Curso({
+      idCurso, ...datos,
+      ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
     });
-
-    res.status(201).json(curso);
+    await curso.save();
+    return res.status(201).json({ ...curso.toObject(), replayed: false });
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await Curso.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
     console.error("ERROR POST CURSO:", error);
-    res.status(500).json({
-      error: "Error al crear el curso",
-      detalle: error.message,
-    });
+    res.status(error?.code === 11000 ? 409 : 500).json({ error: error.message || "Error al crear el curso" });
   }
 });
 
