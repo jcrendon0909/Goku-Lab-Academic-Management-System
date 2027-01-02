@@ -168,6 +168,24 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     assert.equal(confirmado.status, 201, await confirmado.text());
     assert.equal(await Abono.countDocuments({ idAlumno: dosSesiones.idAlumno }), 2);
 
+    // Compatibilidad temporal: clientes antiguos sin cabecera siguen registrando;
+    // la detección de movimientos similares sigue activa para protegerlos.
+    const clienteAnterior = await preparar("SINCLAVE");
+    const respuestaClienteAnterior = await fetch(baseUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...clienteAnterior,
+        nombreAlumno: "Alumno de integración",
+        metodoAbono: "Efectivo",
+        fechaAbono: "2027-01-15",
+        montoAbono: 200,
+      }),
+    });
+    assert.equal(respuestaClienteAnterior.status, 201, await respuestaClienteAnterior.text());
+    const abonoClienteAnterior = await Abono.findOne({ idAlumno: clienteAnterior.idAlumno });
+    assert.equal(abonoClienteAnterior.idempotencyKey, undefined);
+
     // El crédito sobrante se aplica después a una mensualidad nueva sin crear otro ingreso.
     const credito = await preparar("CREDITO", "2027-01-15");
     const abonoConCredito = await postAbono(credito, { montoAbono: 3000 });
