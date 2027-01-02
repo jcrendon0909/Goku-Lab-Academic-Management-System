@@ -461,3 +461,11 @@ Pruebas unitarias añadidas para el fallback, prioridad de snapshots, ausencia d
 La diferencia previa de **$12,000** entre la conciliación regular de julio ($55,400) y el respaldo actual ($43,400) coincide exactamente con la inscripción Experience ALU169 / CV-2026-002 de $12,000. Es probable que se haya clasificado como ingreso regular en la conciliación anterior, aunque pertenece al programa especial; se deja como explicación probable, no como hecho demostrado. Con el fallback, los ingresos Experience históricos vuelven a considerarse en el reporte sin duplicarlos si aparecen movimientos reales.
 
 No se alteraron documentos ni se migraron movimientos en MongoDB. El cambio solo modifica el tratamiento de reportes y vistas cuando falta el libro asociado.
+
+
+Resultado esperado de la corrección sobre el snapshot (sujeto a CI):
+- Julio: el reporte previo habría incluido $52,403; con el fallback debe incluir $71,203.
+- Agosto: el reporte previo habría incluido $30,018; con el fallback debe incluir $34,818.
+- Junio: se recuperan $1,000; septiembre, $8,500; diciembre, $500.
+- La recuperación total máxima de registros sin libro es $33,600, pero no se suma si aparece cualquier movimiento asociado a la inscripción.
+- Al comenzar una conversión manual, la pantalla advierte que el historial está incompleto y solicita confirmación. El backend también exige `reemplazarHistorico: true`, incluso cuando el indicador ya estaba marcado, y guarda el snapshot antes de crear el primer movimiento para que un fallo de alta no borre el respaldo histórico.
