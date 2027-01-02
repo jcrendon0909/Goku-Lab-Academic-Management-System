@@ -2,7 +2,7 @@
 import { PaymentRow } from '../components/PaymentRow';
 import { RegisterPaymentModal } from '../components/RegisterPaymentModal';
 import { EditAbonoModal } from '../components/EditAbonoModal';
-import { apiFetch, registrarAbono, editarAbono, anularAbono } from '../../services/api';
+import { apiFetch, registrarAbono, editarAbono, anularAbono, aplicarSaldoAbono } from '../../services/api';
 import { toast } from "sonner";
 import { useSyncDataReload } from '../../utils/dataSync';
 import { fechaHoyMexico } from '../../utils/fechas';
