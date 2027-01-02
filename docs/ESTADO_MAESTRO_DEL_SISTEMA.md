@@ -829,3 +829,23 @@ Ambos flujos completaron correctamente:
 Este CI valida el build, las pruebas y el smoke visual automatizado; no sustituye la revisión visual autenticada de cada pantalla con datos reales ni la validación integral en staging aislado.
 
 La rama continúa en PR #5 Draft y sin merge. No hubo escrituras en MongoDB Atlas ni despliegue de la rama de auditoría a Render.
+
+## 21. Filtros adicionales y smoke visual de tablas — 2 de enero de 2027
+
+Se cerró otra pasada de consistencia sobre los filtros y la verificación automatizada de interfaz:
+
+- **Pasar Lista (`/asistencia`):** el selector de profesor y la fecha comparten ahora el contenedor `gl-filter-toolbar`; los controles ya usan `gl-filter-control`.
+- **Rentabilidad de Profesores (`/reportes/rentabilidad`):** la barra de fechas, búsqueda y selección ahora usa `gl-filter-toolbar`; los controles conservan `gl-filter-control`.
+- **Consulta de Asistencias:** ambas vistas (por fecha y por alumno) usan la barra y controles comunes, preservando el tema oscuro.
+- **Smoke visual:** `scripts/visual-smoke.mjs` ahora valida también las rutas `/maestros` (que monta `ProfesoresPage`) y `/reportes/cobranza`. La API se simula completamente; no se conecta a Render ni a MongoDB productivos.
+- En escritorio (1440×900) y móvil (390×844) se verifica que aparezcan los filtros y las tablas comunes, que la página no desborde horizontalmente y que no existan errores JavaScript. Se guardan capturas de ambas rutas y ambos tamaños.
+- `MaestrosPage.tsx` no está montado por el enrutador; se restauró su contenido original para evitar mantener cambios en un componente sin uso. La ruta real `/maestros` utiliza `ProfesoresPage`, que ya tenía búsqueda, filtro de estatus y ordenamiento.
+
+### Validación del head `95b7ffd`
+
+- CI Push run `53242035250` (1253): **success**.
+- CI Pull Request run `53242040903` (1254): **success**.
+- Los dos flujos completaron pruebas de backend, build frontend, smoke visual responsive y auditorías de dependencias.
+- La inspección automatizada de tablas cubre ahora Pagos, Profesores y Reporte de Cobranza; no sustituye la revisión autenticada de todos los módulos con datos reales.
+
+No se modificó MongoDB Atlas, no se enviaron mensajes y la rama de auditoría no se desplegó a Render. PR #5 sigue Draft y sin merge.
