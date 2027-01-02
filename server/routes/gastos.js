@@ -81,7 +81,7 @@ router.post("/", async (req, res) => {
       const existente = await Gasto.findOne({ idempotencyScope, idempotencyKey }).lean();
       if (existente) {
         if (existente.requestFingerprint !== requestFingerprint) return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
-        return res.status(200).json({ gasto: existente, replayed: true });
+        return res.status(200).json({ ...existente, replayed: true });
       }
     }
     console.error("Error POST /gastos:", error); return res.status(400).json({ error: error.message });
