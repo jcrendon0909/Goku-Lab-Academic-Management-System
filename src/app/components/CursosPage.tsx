@@ -160,6 +160,7 @@ export function CursosPage() {
       }
 
       toast.success(`✅ Curso "${data.nombreCurso}" creado (${data.idCurso})`);
+      crearCursoKeyRef.current = null;
       setShowModalCrear(false);
       // Resetear el formulario
       setNuevoCurso({
@@ -258,7 +259,7 @@ export function CursosPage() {
                 <option value="Inactivo">🔴 Inactivos</option>
               </select>
               <button
-                onClick={() => { crearCursoKeyRef.current = null; setShowModalCrear(true); }}
+                onClick={() => setShowModalCrear(true)}
                 className="px-4 py-1.5 bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900 rounded-full text-sm font-bold hover:scale-105 transition-all shadow-lg hover:shadow-xl flex items-center gap-1.5"
               >
                 <span>✨</span> Crear
