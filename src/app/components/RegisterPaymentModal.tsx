@@ -16,6 +16,7 @@ interface RegisterPaymentModalProps {
         nuevoMontoMensual?: number,
         esDescuento?: boolean,
         descuentoPorcentaje?: number,
+        idempotencyKey: string,
     ) => void | Promise<void>;
 }
 
@@ -28,6 +29,9 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
     const [cambiarTarifa, setCambiarTarifa] = useState<boolean>(false);
     const [nuevoMonto, setNuevoMonto] = useState<number | string>(payment.montoOriginal ?? payment.montoTotal ?? 0);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    // Se conserva durante los reintentos del mismo formulario para que un timeout
+    // no cree un segundo movimiento financiero.
+    const [idempotencyKey] = useState(() => crypto.randomUUID());
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -67,6 +71,7 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
                 tarifaFutura,
                 esDescuento,
                 esDescuento && montoAbono > 0 ? descuentoPorcentaje : 0,
+                idempotencyKey,
             );
         } finally {
             setIsSubmitting(false);
