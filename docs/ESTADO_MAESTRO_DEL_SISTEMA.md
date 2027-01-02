@@ -413,3 +413,20 @@ Revisión estática de `server/routes/reportes.js`:
 Los tres reportes aplican la misma regla de nómina. La conciliación julio/agosto de cursos regulares y Experiences ya documentada se conserva como antecedente, con la limitación de fecha histórica indicada para Experiences.
 
 **Estado:** conciliación de reglas y código completada sobre la rama; saldos históricos y posible duplicidad de PROF003 permanecen sin ajuste, sujetos a comprobantes. Sin merge, sin despliegue de backend y sin escrituras en MongoDB Atlas.
+
+
+## 23. Diferencia detectada en ingresos regulares de julio 2026
+
+Al contrastar la conciliación anterior con los JSON del respaldo restaurado, aparece una diferencia que debe quedar abierta:
+
+- Conciliación previa documentada: julio **$55,400**.
+- Exportación actual de `abonos`, agrupada por `fechaAbono`: 28 movimientos activos positivos, **$43,400**.
+- Exportación actual de `pago`: 28 cargos activos marcados Pagado con `fechaPago` en julio, importe nominal **$43,540**; los descuentos registrados suman $140, por lo que el neto coincide con **$43,400**.
+- Los 28 cargos pagados de julio tienen abono positivo relacionado en el snapshot.
+- Diferencia pendiente entre la conciliación previa y el respaldo actual: **$12,000**. No se encontró en las colecciones `abonos` ni `pago` del respaldo revisado.
+
+Agosto sí coincide: `abonos` suma **$43,500** (38 movimientos, 27 positivos y 11 marcadores de $0). El reporte actual usa `Abono.fechaAbono`, por lo que sobre el snapshot exportado julio resultaría $43,400, no $55,400.
+
+No se debe reemplazar la cifra histórica de $55,400 sin revisar el origen de la conciliación previa y el respaldo de origen. Tampoco se debe sumar una diferencia de $12,000 sin identificar el movimiento que la respalda. La cifra de Experiences de julio ($71,203) es independiente y se mantiene conciliada por `fechaPago` explícita o, para los documentos históricos sin ese campo, `createdAt` como respaldo.
+
+**Acción pendiente:** localizar el origen documental de los $12,000 y determinar si el reporte anterior incluyó una fuente o movimientos que no están en este snapshot. No se modificó código ni datos para forzar la coincidencia.
