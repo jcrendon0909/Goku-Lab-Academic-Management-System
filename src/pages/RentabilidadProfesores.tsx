@@ -165,7 +165,7 @@ export default function RentabilidadProfesores() {
           <p className="text-gray-500 text-sm mt-1">Inteligencia de negocio y rendimiento docente</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 bg-white p-2 rounded-xl border border-gray-200 shadow-sm">
+        <div className="gl-filter-toolbar flex-wrap gap-3 bg-white p-2 rounded-xl border border-gray-200 shadow-sm">
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <Calendar className="h-4 w-4 text-[#26AAA3]" />
