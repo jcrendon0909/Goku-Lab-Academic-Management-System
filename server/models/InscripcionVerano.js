@@ -1,6 +1,9 @@
 import mongoose from "mongoose";
 
 const inscripcionVeranoSchema = new mongoose.Schema({
+  idempotencyScope: { type: String, default: undefined },
+  idempotencyKey: { type: String, default: undefined },
+  requestFingerprint: { type: String, default: undefined },
   idCursoVerano: { type: String, required: true, index: true },
   idAlumno: { type: String, required: true },
   nombreAlumno: { type: String, required: true },
@@ -20,5 +23,7 @@ const inscripcionVeranoSchema = new mongoose.Schema({
   fechaFin: { type: Date, required: true },
   notas: { type: String, default: "" },
 }, { timestamps: true });
+
+inscripcionVeranoSchema.index({ idempotencyScope: 1, idempotencyKey: 1 }, { unique: true, sparse: true, name: 'uniq_inscripcionverano_idempotency_scope_key' });
 
 export default mongoose.model('InscripcionVerano', inscripcionVeranoSchema);
