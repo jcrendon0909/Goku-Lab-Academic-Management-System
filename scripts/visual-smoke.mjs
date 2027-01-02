@@ -12,7 +12,8 @@ try {
     { name: "desktop", width: 1440, height: 900 },
     { name: "mobile", width: 390, height: 844 },
   ]) {
-    const page = await browser.newPage({ viewport });
+    const page = await browser.newPage();
+    await page.setViewport(viewport);
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(error.message));
     const response = await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
@@ -64,6 +65,7 @@ try {
 
     await page.goto(`${baseUrl}/dashboard`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("h1", { timeout: 15000 });
+    await new Promise(resolve => setTimeout(resolve, 700));
     const dashboard = await page.evaluate(() => ({
       heading: document.querySelector("h1")?.textContent?.trim(),
       width: document.documentElement.clientWidth,
@@ -77,6 +79,7 @@ try {
       page.waitForResponse(response => response.url().includes("/pagos/lista-completa") && response.status() === 200, { timeout: 15000 }),
       page.goto(`${baseUrl}/pagos`, { waitUntil: "domcontentloaded" })
     ]);
+    await new Promise(resolve => setTimeout(resolve, 700));
     const pagos = await page.evaluate(() => ({
       hasNavigation: [...document.querySelectorAll("a")].some(a => a.textContent?.includes("Pagos Alumnos")),
       width: document.documentElement.clientWidth,
