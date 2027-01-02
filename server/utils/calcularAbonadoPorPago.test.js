@@ -35,11 +35,12 @@ test("suma aplicaciones posteriores de crédito al mismo periodo sin duplicar el
       pagoId: "P-ENERO",
       montoAbono: 3000,
       esquemaAplicacion: "periodos",
-      aplicaciones: [{ pagoId: "P-FEBRERO", montoAplicado: 2000 }],
+      aplicaciones: [{ pagoId: "P-FEBRERO", montoAplicado: 3000 }],
+      // El historial de operación replica la auditoría; no debe sumarse otra vez.
       operacionesCredito: [{ aplicaciones: [{ pagoId: "P-FEBRERO", montoAplicado: 1000 }] }],
     },
   ]);
-  assert.equal(resultado.get("P-FEBRERO"), 2000);
+  assert.equal(resultado.get("P-FEBRERO"), 3000);
   assert.equal(resultado.has("P-ENERO"), false);
 });
 
