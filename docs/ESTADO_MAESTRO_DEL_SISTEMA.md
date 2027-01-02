@@ -512,3 +512,48 @@ Validación más reciente del PR #5, commit `2c21a70938ca1e892fc5f2220f51aa02819
 - Preview de Cloudflare Pages: **Deploy successful**.
 - PR #5 permanece abierta, Draft y mergeable.
 - Render backend y MongoDB Atlas de producción no se modificaron.
+
+
+---
+
+## 10. Corte consolidado y verificable — 1 de enero de 2027
+
+Este apartado prevalece sobre los cortes históricos anteriores cuando exista diferencia de estado.
+
+### Código y CI
+- PR #5 sigue abierta, en Draft y sin merge. Rama `audit/correcciones-integridad-inscripciones-2026-12-31`.
+- Head verificado: `2f40e4ced6e4301fac18a9e55ef1754ad932889b`.
+- CI de push: run `53223032950`, ejecución 1099, **success**.
+- CI de pull request: run `53223036919`, ejecución 1100, **success**.
+- El job `build-and-test` completó las pruebas de integración con MongoDB replica set desechable, anticipos, calendario, secuencia de IDs, vigencia de inscripciones, autenticación, asignaciones históricas de profesor, asistencia, distribución de pagos, resúmenes, cobranza, nómina por mes de captura, fallback de Experiences, sintaxis backend, build frontend y auditorías de dependencias.
+- La última corrección de nómina usa el mes civil de `America/Mexico_City`; el límite de diciembre 2026 incluye correctamente una captura del 31 de diciembre a las 23:30 locales.
+
+### Producción Render
+- Servicio: `Goku-Lab-Academic-Management-System-backend`.
+- Configuración consultada directamente: rama `main`, Auto Deploy activo.
+- Último deploy observado: `dep-dcrt2ei5c62s73fdu2n0`, estado `live`, commit `5698d14b0710bc252867b3215c810174a3e47ccb`.
+- La rama de auditoría no se ha desplegado a Render. No se han escrito documentos en MongoDB Atlas.
+
+### Respaldo y restauración
+- El repositorio privado `jcrendon0909/auditoria-pagos` conserva 20 exportaciones JSON, 3,414 documentos, con tipos BSON preservados en la restauración temporal.
+- La restauración desechable validó 13 índices únicos y la lectura de las colecciones exportadas.
+- Esto no equivale a un inventario completo de índices no únicos de Atlas ni demuestra que el snapshot coincida con el estado actual del cluster. No hay acceso de lectura al Atlas productivo ni una exportación `listIndexes()` del cluster.
+- El propietario indicó que no puede realizar otro respaldo manual ni crear otra base Atlas. No volver a solicitarlo como requisito operativo inmediato.
+
+### Validaciones de interfaz
+- La revisión estática de componentes, estilos, tablas, filtros, scroll y ordenamiento está documentada en los apartados anteriores.
+- La compilación del frontend pasó en CI.
+- No se ha realizado una revisión visual manual del preview actual: la URL de preview consultada no fue accesible desde la herramienta de navegación disponible y el flujo de GitHub Actions no produjo artefactos de captura. No afirmar validación visual manual.
+- El preview de Cloudflare es solo frontend; la protección de `*.pages.dev` impide que se conecte al backend productivo.
+
+### Pendientes reales que no deben ocultarse
+1. **Atlas:** cotejar el inventario completo de índices reales contra los modelos y el respaldo. Solo se han confirmado los 13 índices únicos reconstruidos en el entorno temporal.
+2. **Visual:** inspeccionar manualmente las pantallas en un navegador con acceso al preview vigente; CI y revisión estática no sustituyen esta validación.
+3. **Idempotencia de red:** la interfaz evita doble clic y el backend ejecuta el registro transaccional, pero todavía no existe una clave idempotente de solicitud que proteja contra reintentos de red o dos sesiones administrativas independientes. No afirmar que el riesgo global de doble registro está resuelto.
+4. **Conciliación histórica:** no modificar automáticamente saldos, abonos de $0, pares duplicados ni nómina duplicada sin recibos o evidencia bancaria. Hallazgos del snapshot: ALU068 hasta $3,000 en abonos aparentemente duplicados; PROF003 hasta $3,000 en pagos fijos aparentemente duplicados; siete saldos a favor por $11,178; 66 abonos activos de $0 relacionados con 59 cargos cuyo nominal bruto suma $85,340; 11 inscripciones Experiences con historial legacy sin libro de movimientos, importe snapshot agregado $33,600. Los cálculos son señales de conciliación, no ajustes autorizados.
+5. **Colecciones heredadas:** los 35 documentos de `pagos`, las diferencias frente a `pago` y los 12 abonos vinculados a cargos inactivos/cancelados del snapshot permanecen sin migración ni eliminación.
+6. **Créditos no aplicados:** `saldoNoAplicado` ya es visible y se conserva por movimiento, pero todavía no existe un flujo administrativo para aplicar posteriormente ese crédito a cargos nuevos sin reconocer un segundo ingreso.
+7. **Liberación:** no fusionar ni desplegar la rama de auditoría mientras no se completen las verificaciones de Atlas, la revisión visual y el procedimiento de liberación/rollback. No probar escrituras contra la base productiva.
+
+### Criterio de cierre
+La auditoría de código y las pruebas automatizadas están aprobadas para el head indicado. La auditoría integral **no está cerrada para liberación productiva** hasta resolver o aceptar explícitamente los siete pendientes anteriores. Cualquier validación posterior debe actualizar este apartado con evidencia, commit, ejecución o decisión concreta.
