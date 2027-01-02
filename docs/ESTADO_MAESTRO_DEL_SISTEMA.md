@@ -939,3 +939,21 @@ Se agregó `server/routes/gastos.integration.test.js` al CI. La prueba ejecuta d
 El CI del head funcional `b136ab27f6d7c9a307819aeaf040df9a27676ded`, Pull Request run `53245124266` (1289), terminó **success**. Incluyó integración de gastos, abonos, Experiences y nómina; pruebas restantes, sintaxis, build frontend, smoke visual responsivo y auditorías de dependencias. El Push run `53245120229` (1288) estaba todavía en ejecución al documentar este estado.
 
 No se modificaron gastos históricos, no se escribieron documentos en Atlas y no se desplegó Render. El índice se crea únicamente al iniciar el backend en la liberación coordinada. PR #5 permanece Draft y sin merge.
+
+## 27. Idempotencia de creación de reagendaciones — 2 de enero de 2027
+
+La ruta `POST /reagendaciones` crea un movimiento y, dentro de la misma transacción, modifica o crea registros de asistencia de origen y destino. La transacción evita estados parciales, pero antes no distinguía un reintento de red de una segunda operación legítima.
+
+Corrección incorporada:
+- El frontend crea una clave estable por payload y la conserva si la solicitud falla o pierde la respuesta; si cambian los datos, genera otra clave.
+- El backend valida `Idempotency-Key`, calcula una huella SHA-256 de alumno, grupos, fechas normalizadas, comentario, tipo y modalidad.
+- Repetir la misma clave y huella devuelve la reagendación original (`replayed: true)) antes de revisar conflictos horarios; así el propio movimiento no bloquea su replay.
+- Reutilizar la clave con datos diferentes responde `409 IDEMPOTENCY_KEY_REUSED`.
+- El índice único sparse `uniq_reagendacion_idempotency_scope_key` se crea explícitamente al conectar MongoDB. No requiere `syncIndexes()` global y excluye los documentos históricos sin clave.
+- La creación de la reagendación y sus dos registros de asistencia permanece dentro de la transacción existente.
+
+Se agregó `server/routes/reagendaciones.integration.test.js` al CI. La prueba utiliza un MongoDB replica set temporal y verifica solicitudes concurrentes con la misma clave, un único movimiento, exactamente dos asistencias, replay y rechazo de payload divergente.
+
+CI del head `8f1753c730059cd1f1c05f1d820c04fe18b3a545`: Push run `53246101802` (1302) y Pull Request run `53246106786` (1303), ambos **success**. Pasaron la prueba de integración nueva, el resto de pruebas, sintaxis backend, build frontend, smoke visual responsivo y auditorías de dependencias.
+
+No se modificaron registros ni índices de MongoDB Atlas y no se desplegó Render. El índice se creará únicamente en la liberación coordinada. PR #5 permanece Draft y sin merge.
