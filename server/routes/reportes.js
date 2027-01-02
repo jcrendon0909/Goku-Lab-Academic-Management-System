@@ -230,7 +230,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
 
     // El gasto de nómina se reconoce en el mes en que se captura el pago.
     // fecha puede reflejar el periodo trabajado y no la fecha de desembolso.
-    const filtroPagosProf = filtroPagoProfesorPorMesCaptura(rangoCalendario.inicio, rangoCalendario.fin);
+    const filtroPagosProf = filtroPagoProfesorPorMesCaptura(anioNum, mesNum);
 
     const pagosProfesores = await PagoProfesor.aggregate([
       { $match: filtroPagosProf },
@@ -438,7 +438,7 @@ router.get("/rentabilidad-global", async (req, res) => {
         categoria: { $ne: "Profesores" },
       }).lean(),
       // Nómina por fecha de captura del movimiento, no por la fecha de trabajo seleccionada.
-      PagoProfesor.find(filtroPagoProfesorPorMesCaptura(rangoPagos.inicio, rangoPagos.fin)).lean(),
+      PagoProfesor.find(filtroPagoProfesorPorMesCaptura(anio, mes)).lean(),
       Profesor.find().lean(),
       Inscripcion.find().lean(),
     ]);
@@ -535,7 +535,7 @@ router.get("/utilidad-mensual", async (req, res) => {
         categoria: { $ne: "Profesores" },
         }).lean(),
         // La nómina se reconoce en el mes de captura del movimiento.
-        PagoProfesor.find(filtroPagoProfesorPorMesCaptura(rangoPagos.inicio, rangoPagos.fin)).lean(),
+        PagoProfesor.find(filtroPagoProfesorPorMesCaptura(anio, mes)).lean(),
       ]);
 
       const ingresosVerano = inscripcionesVerano.reduce(
