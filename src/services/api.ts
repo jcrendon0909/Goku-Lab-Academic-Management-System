@@ -582,10 +582,14 @@ export async function registrarAbono(data: {
   nuevoMontoMensual?: number | null;
   esDescuento?: boolean;
   descuentoPorcentaje?: number;
+  idempotencyKey: string;
 }) {
   const res = await apiFetch("/abonos", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": data.idempotencyKey,
+    },
     body: JSON.stringify(data),
   });
   if (!res.ok) {
