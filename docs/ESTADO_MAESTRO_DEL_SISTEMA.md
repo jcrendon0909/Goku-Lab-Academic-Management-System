@@ -862,3 +862,27 @@ Se cotejaron las declaraciones de índices con las consultas reales de rutas y r
 ### Decisión
 
 El inventario Atlas queda documentado; la migración de índices no se ejecutará en esta fase. La colección `pagoexperiences` tiene solo 23 documentos y `abonos` 560 en el respaldo revisado, por lo que no se presume un problema de rendimiento sin evidencia. La integridad funcional y la conciliación de movimientos tienen prioridad sobre añadir índices redundantes.
+
+## 22. Revisión de integridad del libro de pagos de Experiences — 2 de enero de 2027
+
+Se inspeccionaron `server/routes/cursosVerano.js`, `server/models/PagoExperience.js`, `server/models/InscripcionVerano.js`, `server/routes/reportes.js`, `server/utils/ingresosExperience.js` y `src/app/components/CursoVeranoDetalle.tsx`.
+
+### Comportamientos confirmados
+
+- La creación inicial de una inscripción de verano y su primer movimiento de pago se realiza dentro de una transacción MongoDB.
+- Los pagos posteriores se registran en `PagoExperience`; editar y anular conservan un registro de auditoría en `historialCambios`. La anulación es lógica (`activo=false`), no elimina físicamente el movimiento.
+- La ruta impide eliminar inscripciones que tengan movimientos actuales o históricos, o que conserven un cobro legacy.
+- Los reportes obtienen movimientos activos por `fechaPago` y excluyen el snapshot legacy cuando existe cualquier movimiento asociado a la inscripción. El helper conserva el snapshot solo cuando no hay movimientos, evitando sumar el cobro histórico y el libro a la vez.
+- Las rutas de cursos de verano y reportes están protegidas con `requireRole("admin")`.
+
+### Hallazgo pendiente antes de liberar
+
+El endpoint `POST /inscripciones/:inscripcionId/pagos` no tiene clave de idempotencia ni deduplicación durable en servidor. El frontend usa `guardandoPago` para deshabilitar el botón durante la solicitud, pero esa protección solo cubre la interacción normal de esa pantalla. Un reintento de red, una repetición desde otra sesión o solicitudes concurrentes pueden crear dos movimientos equivalentes y duplicar el ingreso.
+
+**Acción requerida:** implementar idempotencia de extremo a extremo para los movimientos de Experiences (clave estable por intento lógico en frontend, almacenamiento/índice único en backend, replay seguro y rechazo si la misma clave llega con payload diferente), junto con pruebas de reintento y concurrencia. La migración del índice deberá coordinarse con la liberación; no ejecutar `syncIndexes()` global.
+
+### Alcance y seguridad de datos
+
+- No se realizaron cambios en el código de esta revisión ni en MongoDB Atlas.
+- No se ejecutaron pagos de prueba ni se alteraron movimientos reales.
+- El hallazgo se considera pendiente de corrección y validación automatizada; PR #5 permanece Draft, sin merge y sin despliegue a Render.
