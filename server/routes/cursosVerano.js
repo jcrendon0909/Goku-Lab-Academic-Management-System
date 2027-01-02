@@ -64,15 +64,60 @@ router.get("/:id", async (req, res) => {
 });
 
 router.post("/", async (req, res) => {
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
+    const body = req.body || {};
+    idempotencyKey = String(req.get("Idempotency-Key") || body.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    const fechaInicio = parseFechaCalendario(body.fechaInicio);
+    const fechaFin = parseFechaCalendario(body.fechaFin);
+    const datos = {
+      nombre: String(body.nombre || "").trim(),
+      modalidad: String(body.modalidad || "verano"),
+      año: Number(body.año),
+      fechaInicio: fechaInicio?.toISOString() || "",
+      fechaFin: fechaFin?.toISOString() || "",
+      descripcion: String(body.descripcion || ""),
+      estatus: String(body.estatus || "activo"),
+      profesorPrincipal: String(body.profesorPrincipal || ""),
+    };
+    requestFingerprint = createHash("sha256").update(JSON.stringify(datos)).digest("hex");
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/cursos-verano`
+      : "";
+    if (idempotencyKey) {
+      const existente = await CursoVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
     const idCursoVerano = await generarIdCursoVeranoSeguro();
     const nuevoCurso = new CursoVerano({
-      ...req.body,
+      ...datos,
+      fechaInicio,
+      fechaFin,
       idCursoVerano,
+      ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
     });
     await nuevoCurso.save();
-    res.status(201).json(nuevoCurso);
+    return res.status(201).json({ ...nuevoCurso.toObject(), replayed: false });
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await CursoVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
     console.error("❌ POST /cursosVerano:", error);
     res.status(500).json({ error: error.message });
   }
@@ -153,11 +198,65 @@ router.get("/:id/asignaciones", async (req, res) => {
 });
 
 router.post("/asignaciones", async (req, res) => {
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
-    const nuevaAsignacion = new AsignacionProfesorVerano(req.body);
+    const body = req.body || {};
+    idempotencyKey = String(req.get("Idempotency-Key") || body.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    const datos = {
+      idCursoVerano: String(body.idCursoVerano || "").trim(),
+      idProfesor: String(body.idProfesor || "").trim(),
+      nombreProfesor: String(body.nombreProfesor || "").trim(),
+      dias: Array.isArray(body.dias) ? body.dias.map(Number) : [],
+      horasPorDia: Number(body.horasPorDia),
+      costoHora: Number(body.costoHora || 0),
+      semanas: Number(body.semanas),
+    };
+    if (!datos.idCursoVerano || !datos.idProfesor || !datos.dias.length) {
+      return res.status(400).json({ error: "Curso, profesor y días de asignación son obligatorios." });
+    }
+    requestFingerprint = createHash("sha256").update(JSON.stringify(datos)).digest("hex");
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/cursos-verano/asignaciones`
+      : "";
+    if (idempotencyKey) {
+      const existente = await AsignacionProfesorVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
+    const nuevaAsignacion = new AsignacionProfesorVerano({
+      ...datos,
+      ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
+    });
     await nuevaAsignacion.save();
-    res.status(201).json(nuevaAsignacion);
+    return res.status(201).json({ ...nuevaAsignacion.toObject(), replayed: false });
   } catch (error) {
+    if (error?.code === 11000) {
+      if (idempotencyKey) {
+        const existente = await AsignacionProfesorVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+        if (existente) {
+          if (existente.requestFingerprint !== requestFingerprint) {
+            return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+          }
+          return res.status(200).json({ ...existente, replayed: true });
+        }
+      }
+      const asignacionExistente = await AsignacionProfesorVerano.findOne({
+        idCursoVerano: String(req.body?.idCursoVerano || "").trim(),
+        idProfesor: String(req.body?.idProfesor || "").trim(),
+      }).lean();
+      if (asignacionExistente) {
+        return res.status(409).json({ error: "Ya existe una asignación para este profesor en el curso.", code: "ASSIGNMENT_ALREADY_EXISTS" });
+      }
+    }
     console.error("❌ POST /cursosVerano/asignaciones:", error);
     res.status(500).json({ error: error.message });
   }
