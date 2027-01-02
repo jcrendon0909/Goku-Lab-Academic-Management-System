@@ -14,9 +14,9 @@ test("reconoce nómina por el mes civil de captura en Ciudad de México", () => 
   assert.deepEqual(filtro.activo, { $ne: false });
 });
 test("usa límite final exclusivo para evitar doble conteo entre meses", () => {
-  const inicio = new Date("2026-08-01T00:00:00.000Z");
-  const fin = new Date("2026-09-01T00:00:00.000Z");
-  const filtro = filtroPagoProfesorPorMesCaptura(inicio, fin);
-  assert.equal(filtro.createdAt.$gte.toISOString(), "2026-08-01T00:00:00.000Z");
-  assert.equal(filtro.createdAt.$lt.toISOString(), "2026-09-01T00:00:00.000Z");
+  const agosto = filtroPagoProfesorPorMesCaptura(2026, 8);
+  const septiembre = filtroPagoProfesorPorMesCaptura(2026, 9);
+  assert.equal(agosto.createdAt.$gte.toISOString(), "2026-08-01T06:00:00.000Z");
+  assert.equal(agosto.createdAt.$lt.toISOString(), "2026-09-01T06:00:00.000Z");
+  assert.equal(septiembre.createdAt.$gte.getTime(), agosto.createdAt.$lt.getTime());
 });
