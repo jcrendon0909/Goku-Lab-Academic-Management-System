@@ -78,7 +78,8 @@ export function MaestrosPage() {
   const profesoresVisibles = useMemo(() => {
     const termino = busqueda.trim().toLocaleLowerCase("es-MX");
     const filtrados = profesores.filter((prof) => {
-      const coincideEstatus = filtroEstatus === "Todos" || prof.estatus === filtroEstatus;
+      const estatusNormalizado = String(prof.estatus || "").toLocaleLowerCase("es-MX");
+      const coincideEstatus = filtroEstatus === "Todos" || estatusNormalizado === filtroEstatus.toLocaleLowerCase("es-MX");
       const usuarioProf = obtenerUsuarioDeProfesor(prof.idProfesor) || "";
       const coincideBusqueda = !termino || [
         prof.idProfesor,
@@ -315,7 +316,13 @@ export function MaestrosPage() {
             </tr>
           </thead>
           <tbody>
-            {profesoresVisibles.map((prof) => {
+            {profesoresVisibles.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="px-4 py-10 text-center text-sm text-gray-500">
+                  No se encontraron maestros con los filtros seleccionados.
+                </td>
+              </tr>
+            ) : profesoresVisibles.map((prof) => {
               const usuarioProf = obtenerUsuarioDeProfesor(prof.idProfesor);
               return (
                 <tr key={prof.idProfesor} className="border-t">
