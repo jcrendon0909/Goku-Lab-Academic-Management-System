@@ -68,6 +68,7 @@ export function GruposPage() {
   const [grupoEditando, setGrupoEditando] = useState<Grupo | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [showModalCrear, setShowModalCrear] = useState(false);
+  const crearGrupoKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   
   const [nuevoGrupo, setNuevoGrupo] = useState<Partial<Grupo>>({
     nombreCurso: '',
@@ -205,14 +206,19 @@ export function GruposPage() {
         Estatus: nuevoGrupo.Estatus || 'Activo',
       };
 
+      const fingerprint = JSON.stringify(payload);
+      if (!crearGrupoKeyRef.current || crearGrupoKeyRef.current.fingerprint !== fingerprint) {
+        crearGrupoKeyRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const res = await apiFetch('/grupos', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crearGrupoKeyRef.current.key },
         body: JSON.stringify(payload),
       });
 
       if (!res.ok) throw new Error((await res.json()).error || 'Error al crear grupo');
       
+      crearGrupoKeyRef.current = null;
       toast.success('🎉 Grupo creado correctamente');
       setShowModalCrear(false);
       setNuevoGrupo({ nombreCurso: '', diaClase: 'Lunes', horaClase: '10:00', duracionClase: '2 horas', CapacidadMaxima: 20, Estatus: 'Activo' });
