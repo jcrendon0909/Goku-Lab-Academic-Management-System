@@ -208,10 +208,10 @@ export async function getReagendaciones() {
   return res.json();
 }
 
-export async function crearReagendacion(data: any) {
+export async function crearReagendacion(data: any, idempotencyKey?: string) {
   const res = await apiFetch("/reagendaciones", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
     body: JSON.stringify(data),
   });
   const responseData = await res.json();
