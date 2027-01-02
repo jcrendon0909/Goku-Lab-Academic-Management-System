@@ -1,6 +1,9 @@
 import mongoose from "mongoose";
 
 const cursoSchema = new mongoose.Schema({
+  idempotencyScope: { type: String, default: undefined },
+  idempotencyKey: { type: String, default: undefined },
+  requestFingerprint: { type: String, default: undefined },
   idCurso: { type: String, required: true, unique: true, index: true },
   nombreCurso: { type: String, required: true },
   // ===== CAMPOS NUEVOS =====
@@ -12,5 +15,6 @@ const cursoSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 cursoSchema.index({ idCurso: 1, nombreCurso: 1 });
+cursoSchema.index({ idempotencyScope: 1, idempotencyKey: 1 }, { unique: true, sparse: true, name: "uniq_curso_idempotency_scope_key" });
 
 export default mongoose.model("Curso", cursoSchema);
