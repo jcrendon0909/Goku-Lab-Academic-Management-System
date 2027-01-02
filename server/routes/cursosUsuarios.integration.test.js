@@ -25,10 +25,10 @@ test("cursos y usuarios: replay concurrente, conflictos y unicidad de negocio", 
   app.use("/usuarios", usuariosRoutes);
   const server = app.listen(0);
   await once(server, "listening");
-  const base = \`http://127.0.0.1:\${server.address().port}\`;
+  const base = "http://127.0.0.1:" + server.address().port;
   const courseScope = "test-catalog-users:POST:/cursos";
   const userScope = "test-catalog-users:POST:/usuarios";
-  const username = \`test-user-\${randomUUID().slice(0, 8)}\`;
+  const username = "test-user-" + randomUUID().slice(0, 8);
   const send = async (path, key, payload) => {
     const response = await fetch(base + path, {
       method: "POST",
