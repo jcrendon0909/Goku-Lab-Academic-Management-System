@@ -580,7 +580,7 @@ La auditoría de código y las pruebas automatizadas están aprobadas para el he
 - CI amplía la revisión de sintaxis para incluir `server/config/db.js`.
 
 ### Estado de verificación
-- Head de código verificado al momento de este corte: `7aab31d862a727ca5f67a2e1794ff5728805b1ea` (incluye modelo, conexión, backend, UI, pruebas y documentación de control de duplicados).
+- Head funcional verificado en la iteración posterior: `3f6f8de1b9dee10d35fa812885c00f0e5428c99d`; incluye compatibilidad de clientes legacy sin clave y las pruebas correspondientes.
 - La PR #5 permanece abierta, Draft y mergeable; no se fusionó ni desplegó.
 - La nueva suite de idempotencia todavía **no tiene ejecución CI asociada visible** en GitHub. No afirmar que las pruebas concurrentes ya pasaron hasta que Actions ejecute este head.
 - La creación del índice se ejecutará al arrancar el backend cuando esta rama se despliegue. No se ha creado el índice en Atlas de producción ni se ha escrito ningún documento en esa base.
@@ -658,3 +658,16 @@ La clave idempotente evita repetir la misma operación cuando se conserva la cla
 - Aun sin clave, el backend conserva el bloqueo transaccional y la detección de movimientos muy similares por 120 segundos. El replay automático de una respuesta perdida solo está disponible cuando el cliente envía la clave.
 - Esto permite que Cloudflare Pages y Render se actualicen en órdenes distintos sin interrumpir temporalmente el registro de pagos.
 - Prueba de integración: alta sin cabecera en cliente legacy y detección de duplicados entre sesiones; CI del head `3f6f8de1b9dee10d35fa812885c00f0e5428c99d` pendiente al momento de esta anotación.
+
+
+## 15. Cierre de CI y compatibilidad — 2 de enero de 2027
+
+- Head funcional: `3f6f8de1b9dee10d35fa812885c00f0e5428c99d`.
+- CI Push run `53233722716` (1168): **success**.
+- CI Pull Request run `53233726866` (1169): **success**.
+- Head documental posterior: `51d1dd15e7b6695be2a43c76db47f217e2ed67e0`.
+- CI Push run `53233782456` (1170): **success**.
+- CI Pull Request run `53233787148` (1171): **success**.
+- En el head documental también pasan MongoDB temporal, integración de abonos, compatibilidad legacy sin clave, solicitudes concurrentes con claves iguales y distintas, confirmación de posibles duplicados, aplicación de crédito sin doble ingreso, todas las pruebas unitarias, sintaxis, build frontend y auditorías de dependencias.
+- Cloudflare Pages inició el despliegue del head documental `51d1dd1`; el check seguía en progreso al momento de registrar este apartado. El preview anterior del head `d9d5562` ya fue desplegado correctamente en `https://4943def3.goku-lab-academic-management-system.pages.dev`.
+- No se ha fusionado la PR ni desplegado backend a Render; MongoDB Atlas permanece sin escrituras de esta auditoría.
