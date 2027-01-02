@@ -1,14 +1,21 @@
 import express from "express";
+import mongoose from "mongoose";
+import { createHash } from "node:crypto";
+import { requireRole } from "../middleware/auth.js";
 import CursoVerano from "../models/CursoVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
 import PagoExperience from "../models/PagoExperience.js";
+import { resolverTotalPagadoExperience, requiereConfirmacionReemplazoHistorico } from "../utils/ingresosExperience.js";
 import { parseFechaCalendario } from "../utils/fechasCalendario.js";
 import Profesor from "../models/Profesor.js";
 import Counter from "../models/Counter.js";
 import { generarId } from "../utils/generarId.js";
 
 const router = express.Router();
+
+// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
+router.use(requireRole("admin"));
 
 // Asegura que el contador arranque después del último ID ya existente.
 async function generarIdCursoVeranoSeguro() {
@@ -57,15 +64,60 @@ router.get("/:id", async (req, res) => {
 });
 
 router.post("/", async (req, res) => {
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
+    const body = req.body || {};
+    idempotencyKey = String(req.get("Idempotency-Key") || body.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    const fechaInicio = parseFechaCalendario(body.fechaInicio);
+    const fechaFin = parseFechaCalendario(body.fechaFin);
+    const datos = {
+      nombre: String(body.nombre || "").trim(),
+      modalidad: String(body.modalidad || "verano"),
+      año: Number(body.año),
+      fechaInicio: fechaInicio?.toISOString() || "",
+      fechaFin: fechaFin?.toISOString() || "",
+      descripcion: String(body.descripcion || ""),
+      estatus: String(body.estatus || "activo"),
+      profesorPrincipal: String(body.profesorPrincipal || ""),
+    };
+    requestFingerprint = createHash("sha256").update(JSON.stringify(datos)).digest("hex");
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/cursos-verano`
+      : "";
+    if (idempotencyKey) {
+      const existente = await CursoVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
     const idCursoVerano = await generarIdCursoVeranoSeguro();
     const nuevoCurso = new CursoVerano({
-      ...req.body,
+      ...datos,
+      fechaInicio,
+      fechaFin,
       idCursoVerano,
+      ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
     });
     await nuevoCurso.save();
-    res.status(201).json(nuevoCurso);
+    return res.status(201).json({ ...nuevoCurso.toObject(), replayed: false });
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await CursoVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
     console.error("❌ POST /cursosVerano:", error);
     res.status(500).json({ error: error.message });
   }
@@ -111,9 +163,13 @@ router.patch("/:id", async (req, res) => {
 router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const inscripciones = await InscripcionVerano.find({ idCursoVerano: id });
-    if (inscripciones.length > 0) {
-      return res.status(400).json({ error: "No se puede eliminar un curso con alumnos inscritos" });
+    const inscripciones = await InscripcionVerano.countDocuments({ idCursoVerano: id });
+    if (inscripciones > 0) {
+      return res.status(409).json({ error: "No se puede eliminar un curso con alumnos inscritos." });
+    }
+    const asignaciones = await AsignacionProfesorVerano.countDocuments({ idCursoVerano: id });
+    if (asignaciones > 0) {
+      return res.status(409).json({ error: "No se puede eliminar un curso que conserva asignaciones de profesores. Elimina o cierra primero esas asignaciones." });
     }
     const curso = await CursoVerano.findOneAndDelete({ idCursoVerano: id });
     if (!curso) {
@@ -142,11 +198,65 @@ router.get("/:id/asignaciones", async (req, res) => {
 });
 
 router.post("/asignaciones", async (req, res) => {
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
-    const nuevaAsignacion = new AsignacionProfesorVerano(req.body);
+    const body = req.body || {};
+    idempotencyKey = String(req.get("Idempotency-Key") || body.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    const datos = {
+      idCursoVerano: String(body.idCursoVerano || "").trim(),
+      idProfesor: String(body.idProfesor || "").trim(),
+      nombreProfesor: String(body.nombreProfesor || "").trim(),
+      dias: Array.isArray(body.dias) ? body.dias.map(Number) : [],
+      horasPorDia: Number(body.horasPorDia),
+      costoHora: Number(body.costoHora || 0),
+      semanas: Number(body.semanas),
+    };
+    if (!datos.idCursoVerano || !datos.idProfesor || !datos.dias.length) {
+      return res.status(400).json({ error: "Curso, profesor y días de asignación son obligatorios." });
+    }
+    requestFingerprint = createHash("sha256").update(JSON.stringify(datos)).digest("hex");
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/cursos-verano/asignaciones`
+      : "";
+    if (idempotencyKey) {
+      const existente = await AsignacionProfesorVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
+    const nuevaAsignacion = new AsignacionProfesorVerano({
+      ...datos,
+      ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
+    });
     await nuevaAsignacion.save();
-    res.status(201).json(nuevaAsignacion);
+    return res.status(201).json({ ...nuevaAsignacion.toObject(), replayed: false });
   } catch (error) {
+    if (error?.code === 11000) {
+      if (idempotencyKey) {
+        const existente = await AsignacionProfesorVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+        if (existente) {
+          if (existente.requestFingerprint !== requestFingerprint) {
+            return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+          }
+          return res.status(200).json({ ...existente, replayed: true });
+        }
+      }
+      const asignacionExistente = await AsignacionProfesorVerano.findOne({
+        idCursoVerano: String(req.body?.idCursoVerano || "").trim(),
+        idProfesor: String(req.body?.idProfesor || "").trim(),
+      }).lean();
+      if (asignacionExistente) {
+        return res.status(409).json({ error: "Ya existe una asignación para este profesor en el curso.", code: "ASSIGNMENT_ALREADY_EXISTS" });
+      }
+    }
     console.error("❌ POST /cursosVerano/asignaciones:", error);
     res.status(500).json({ error: error.message });
   }
@@ -173,10 +283,19 @@ router.put("/asignaciones/:id", async (req, res) => {
 router.delete("/asignaciones/:id", async (req, res) => {
   try {
     const { id } = req.params;
-    const asignacion = await AsignacionProfesorVerano.findByIdAndDelete(id);
+    const asignacion = await AsignacionProfesorVerano.findById(id);
     if (!asignacion) {
       return res.status(404).json({ error: "Asignación no encontrada" });
     }
+    const inscripciones = await InscripcionVerano.countDocuments({
+      idCursoVerano: asignacion.idCursoVerano,
+    });
+    if (inscripciones > 0) {
+      return res.status(409).json({
+        error: "No se puede eliminar una asignación de profesor mientras existan inscripciones asociadas al curso.",
+      });
+    }
+    await asignacion.deleteOne();
     res.json({ ok: true, mensaje: "Asignación eliminada" });
   } catch (error) {
     console.error("❌ DELETE /cursosVerano/asignaciones/:id:", error);
@@ -206,12 +325,16 @@ router.get("/:id/inscripciones", async (req, res) => {
     res.json(inscripciones.map((ins) => {
       const movimientos = pagosPorInscripcion.get(String(ins._id)) || [];
       const usaHistorialPagos = ins.usaHistorialPagos || movimientos.length > 0;
-      const totalPagado = usaHistorialPagos
-        ? movimientos.filter((pago) => pago.activo !== false).reduce((sum, pago) => sum + (pago.montoPago || 0), 0)
-        : (ins.montoPago || 0);
+      const pagosPorId = movimientos.length
+        ? new Map([[String(ins._id), movimientos
+          .filter((pago) => pago.activo !== false)
+          .reduce((sum, pago) => sum + (pago.montoPago || 0), 0)]])
+        : new Map();
+      const totalPagado = resolverTotalPagadoExperience(ins, pagosPorId);
       return {
         ...ins,
         usaHistorialPagos,
+        historialPagosIncompleto: ins.usaHistorialPagos === true && movimientos.length === 0,
         pagos: movimientos,
         totalPagado,
         saldoPendiente: Number.isFinite(ins.montoTotal) ? Math.max(0, ins.montoTotal - totalPagado) : null,
@@ -224,17 +347,34 @@ router.get("/:id/inscripciones", async (req, res) => {
 });
 
 router.post("/:id/inscripciones", async (req, res) => {
+  const session = await mongoose.startSession();
+  let respuesta;
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
     const { id } = req.params;
-    const { idAlumno, nombreAlumno, montoPago, montoTotal, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body;
+    const { idAlumno, nombreAlumno, montoPago, montoTotal, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body || {};
 
-    if (!idAlumno || !nombreAlumno || !montoPago || !semanasPagadas || !fechaInicio || !fechaFin) {
+    idempotencyKey = String(req.get("Idempotency-Key") || req.body?.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    if (!idAlumno || typeof nombreAlumno !== "string" || !nombreAlumno.trim() ||
+        montoPago === undefined || !fechaInicio || !fechaFin) {
       return res.status(400).json({ error: "Faltan campos obligatorios" });
     }
-
-    const curso = await CursoVerano.findOne({ idCursoVerano: id });
-    if (!curso) {
-      return res.status(404).json({ error: "Curso no encontrado" });
+    const montoPagoNumero = Number(montoPago);
+    const semanasNumero = Number(semanasPagadas);
+    const montoTotalNumero = montoTotal === undefined || montoTotal === "" ? undefined : Number(montoTotal);
+    if (!Number.isFinite(montoPagoNumero) || montoPagoNumero <= 0) {
+      return res.status(400).json({ error: "El monto inicial debe ser un número mayor que cero." });
+    }
+    if (!Number.isInteger(semanasNumero) || semanasNumero < 1 || semanasNumero > 12) {
+      return res.status(400).json({ error: "Las semanas pagadas deben ser un entero entre 1 y 12." });
+    }
+    if (montoTotalNumero !== undefined && (!Number.isFinite(montoTotalNumero) || montoTotalNumero < 0)) {
+      return res.status(400).json({ error: "El monto total acordado es inválido." });
     }
 
     const fechaInicioObj = parseFechaCalendario(fechaInicio);
@@ -244,42 +384,110 @@ router.post("/:id/inscripciones", async (req, res) => {
     }
     const fechaPagoObj = parseFechaCalendario(fechaPago);
     if (!fechaPagoObj) return res.status(400).json({ error: "La fecha de cobro es obligatoria y debe ser válida" });
-    const nuevaInscripcion = new InscripcionVerano({
-      idCursoVerano: id,
-      idAlumno,
-      nombreAlumno: nombreAlumno.trim(),
-      montoPago: parseFloat(montoPago),
-      ...(montoTotal !== undefined && montoTotal !== "" ? { montoTotal: Number(montoTotal) } : {}),
-      fechaPago: fechaPagoObj,
-      semanasPagadas: parseInt(semanasPagadas),
-      fechaInicio: fechaInicioObj,
-      fechaFin: fechaFinObj,
-      notas: notas || ""
-    });
 
-    await nuevaInscripcion.save();
-    try {
-      const pagoInicial = await PagoExperience.create({
+    const fingerprintData = {
+      cursoId: String(id),
+      idAlumno: String(idAlumno).trim(),
+      nombreAlumno: nombreAlumno.trim(),
+      montoPago: montoPagoNumero,
+      montoTotal: montoTotalNumero ?? null,
+      semanasPagadas: semanasNumero,
+      fechaInicio: fechaInicioObj.toISOString(),
+      fechaFin: fechaFinObj.toISOString(),
+      fechaPago: fechaPagoObj.toISOString(),
+      notas: String(notas || ""),
+    };
+    requestFingerprint = createHash("sha256").update(JSON.stringify(fingerprintData)).digest("hex");
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/cursos-verano/${id}/inscripciones`
+      : "";
+
+    const responderReplay = async (inscripcion) => {
+      const pagoInicial = await PagoExperience.findOne({ inscripcionId: inscripcion._id })
+        .sort({ createdAt: 1 }).lean();
+      return res.status(200).json({
+        ...inscripcion,
+        pagos: pagoInicial ? [pagoInicial] : [],
+        totalPagado: Number(pagoInicial?.montoPago) || 0,
+        replayed: true,
+      });
+    };
+
+    if (idempotencyKey) {
+      const existente = await InscripcionVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return await responderReplay(existente);
+      }
+    }
+
+    const curso = await CursoVerano.findOne({ idCursoVerano: id }).session(session);
+    if (!curso) return res.status(404).json({ error: "Curso no encontrado" });
+
+    await session.withTransaction(async () => {
+      const nuevaInscripcion = new InscripcionVerano({
+        ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
+        idCursoVerano: id,
+        idAlumno,
+        nombreAlumno: nombreAlumno.trim(),
+        montoPago: montoPagoNumero,
+        ...(montoTotalNumero !== undefined ? { montoTotal: montoTotalNumero } : {}),
+        fechaPago: fechaPagoObj,
+        semanasPagadas: semanasNumero,
+        fechaInicio: fechaInicioObj,
+        fechaFin: fechaFinObj,
+        notas: String(notas || ""),
+      });
+      await nuevaInscripcion.save({ session });
+
+      const pagoInicial = new PagoExperience({
         inscripcionId: nuevaInscripcion._id,
         idCursoVerano: id,
         idAlumno,
         nombreAlumno: nombreAlumno.trim(),
-        montoPago: parseFloat(montoPago),
+        montoPago: montoPagoNumero,
         fechaPago: fechaPagoObj,
         metodoPago: "Efectivo",
         notas: "Pago inicial registrado al crear la inscripción",
       });
+      await pagoInicial.save({ session });
+
       nuevaInscripcion.usaHistorialPagos = true;
-      await nuevaInscripcion.save();
-      res.status(201).json({ ...nuevaInscripcion.toObject(), pagos: [pagoInicial], totalPagado: pagoInicial.montoPago });
-    } catch (errorPago) {
-      await PagoExperience.deleteMany({ inscripcionId: nuevaInscripcion._id });
-      await InscripcionVerano.deleteOne({ _id: nuevaInscripcion._id });
-      throw errorPago;
-    }
+      await nuevaInscripcion.save({ session });
+      respuesta = {
+        inscripcion: nuevaInscripcion.toObject(),
+        pagoInicial: pagoInicial.toObject(),
+      };
+    });
+
+    return res.status(201).json({
+      ...respuesta.inscripcion,
+      pagos: [respuesta.pagoInicial],
+      totalPagado: respuesta.pagoInicial.montoPago,
+      replayed: false,
+    });
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await InscripcionVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        const pagoInicial = await PagoExperience.findOne({ inscripcionId: existente._id }).sort({ createdAt: 1 }).lean();
+        return res.status(200).json({
+          ...existente,
+          pagos: pagoInicial ? [pagoInicial] : [],
+          totalPagado: Number(pagoInicial?.montoPago) || 0,
+          replayed: true,
+        });
+      }
+    }
     console.error("❌ POST /cursosVerano/:id/inscripciones:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    await session.endSession();
   }
 });
 
@@ -293,17 +501,30 @@ router.put("/inscripciones/:inscripcionId", async (req, res) => {
       return res.status(404).json({ error: "Inscripción no encontrada" });
     }
 
-    if (nombreAlumno !== undefined) inscripcion.nombreAlumno = nombreAlumno.trim();
+    if (nombreAlumno !== undefined) {
+      if (typeof nombreAlumno !== "string" || !nombreAlumno.trim()) {
+        return res.status(400).json({ error: "El nombre del alumno no puede estar vacío." });
+      }
+      inscripcion.nombreAlumno = nombreAlumno.trim();
+    }
     if (montoPago !== undefined && inscripcion.usaHistorialPagos) {
       return res.status(400).json({ error: "Esta inscripción usa historial de pagos. Edita los movimientos, no el monto histórico." });
     }
-    if (montoPago !== undefined) inscripcion.montoPago = parseFloat(montoPago);
+    if (montoPago !== undefined) {
+      const monto = Number(montoPago);
+      if (!Number.isFinite(monto) || monto <= 0) return res.status(400).json({ error: "El monto debe ser un número mayor que cero." });
+      inscripcion.montoPago = monto;
+    }
     if (montoTotal !== undefined) {
       const total = montoTotal === null || montoTotal === "" ? undefined : Number(montoTotal);
       if (total !== undefined && (!Number.isFinite(total) || total < 0)) return res.status(400).json({ error: "Monto total inválido" });
       inscripcion.montoTotal = total;
     }
-    if (semanasPagadas !== undefined) inscripcion.semanasPagadas = parseInt(semanasPagadas);
+    if (semanasPagadas !== undefined) {
+      const semanas = Number(semanasPagadas);
+      if (!Number.isInteger(semanas) || semanas < 1 || semanas > 12) return res.status(400).json({ error: "Las semanas pagadas deben ser un entero entre 1 y 12." });
+      inscripcion.semanasPagadas = semanas;
+    }
     if (fechaPago !== undefined) {
       const parsed = parseFechaCalendario(fechaPago);
       if (!parsed) return res.status(400).json({ error: "Fecha de cobro inválida" });
@@ -336,49 +557,211 @@ router.put("/inscripciones/:inscripcionId", async (req, res) => {
 // HISTORIAL DE PAGOS DE EXPERIENCES
 // ============================================================
 router.post("/inscripciones/:inscripcionId/pagos", async (req, res) => {
+  let session;
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
     const { inscripcionId } = req.params;
-    const { montoPago, fechaPago, metodoPago, referencia, notas, reemplazarHistorico } = req.body;
+    const { montoPago, fechaPago, metodoPago, referencia, notas, reemplazarHistorico, confirmarPosibleDuplicado } = req.body || {};
+
+    idempotencyKey = String(req.get("Idempotency-Key") || req.body?.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    if (reemplazarHistorico !== undefined && typeof reemplazarHistorico !== "boolean") {
+      return res.status(400).json({ error: "La confirmación del historial debe ser verdadera o falsa." });
+    }
+    if (confirmarPosibleDuplicado !== undefined && typeof confirmarPosibleDuplicado !== "boolean") {
+      return res.status(400).json({ error: "La confirmación de posible duplicado debe ser verdadera o falsa." });
+    }
+
     const monto = Number(montoPago);
     const fecha = parseFechaCalendario(fechaPago);
     if (!Number.isFinite(monto) || monto <= 0) return res.status(400).json({ error: "El importe debe ser mayor que cero" });
     if (!fecha) return res.status(400).json({ error: "La fecha efectiva de cobro es obligatoria" });
 
-    const inscripcion = await InscripcionVerano.findById(inscripcionId);
-    if (!inscripcion) return res.status(404).json({ error: "Inscripción no encontrada" });
+    const metodoNormalizado = String(metodoPago || "Efectivo").trim() || "Efectivo";
+    const referenciaNormalizada = String(referencia || "").trim();
+    const notasNormalizadas = String(notas || "").trim();
+    const reemplazar = reemplazarHistorico === true;
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.usuario || "admin")}:POST:/cursos-verano/inscripciones/${inscripcionId}/pagos`
+      : "";
 
-    const movimientosPrevios = await PagoExperience.countDocuments({ inscripcionId: inscripcion._id });
-    const convertirHistorico = !inscripcion.usaHistorialPagos && movimientosPrevios === 0;
-    if (convertirHistorico && reemplazarHistorico !== true) {
-      return res.status(409).json({ error: "Confirma la conversión del cobro histórico antes de registrar pagos separados" });
+    const huellaSolicitud = {
+      inscripcionId: String(inscripcionId),
+      montoPago: monto,
+      fechaPago: fecha.toISOString(),
+      metodoPago: metodoNormalizado,
+      referencia: referenciaNormalizada,
+      notas: notasNormalizadas,
+      reemplazarHistorico: reemplazar,
+    };
+    requestFingerprint = createHash("sha256")
+      .update(JSON.stringify(huellaSolicitud))
+      .digest("hex");
+
+    const pagoExistente = idempotencyKey
+      ? await PagoExperience.findOne({ idempotencyScope, idempotencyKey }).lean()
+      : null;
+    if (pagoExistente) {
+      if (pagoExistente.requestFingerprint !== requestFingerprint) {
+        return res.status(409).json({
+          error: "La clave de esta solicitud ya se utilizó con datos diferentes. Vuelve a iniciar el registro para crear una operación nueva.",
+          code: "IDEMPOTENCY_KEY_REUSED",
+        });
+      }
+      return res.status(200).json({
+        message: "La solicitud ya había sido procesada; se devuelve el movimiento original.",
+        pago: pagoExistente,
+        replayed: true,
+      });
     }
 
-    const pago = await PagoExperience.create({
-      inscripcionId: inscripcion._id,
-      idCursoVerano: inscripcion.idCursoVerano,
-      idAlumno: inscripcion.idAlumno,
-      nombreAlumno: inscripcion.nombreAlumno,
-      montoPago: monto,
-      fechaPago: fecha,
-      metodoPago: String(metodoPago || "Efectivo").trim(),
-      referencia: String(referencia || "").trim(),
-      notas: String(notas || "").trim(),
+    session = await mongoose.startSession();
+    let resultado;
+    await session.withTransaction(async () => {
+      // Serializa las altas de pagos de la misma inscripción, incluso si llegan
+      // desde pestañas/sesiones distintas con claves idempotentes diferentes.
+      const bloqueo = await InscripcionVerano.updateOne(
+        { _id: inscripcionId },
+        { $inc: { pagoExperienceLockVersion: 1 } },
+        { session, timestamps: false }
+      );
+      if (!bloqueo.matchedCount) {
+        const error = new Error("Inscripción no encontrada");
+        error.status = 404;
+        throw error;
+      }
+
+      const inscripcion = await InscripcionVerano.findById(inscripcionId).session(session);
+      if (!inscripcion) {
+        const error = new Error("Inscripción no encontrada");
+        error.status = 404;
+        throw error;
+      }
+
+      const pagoConMismaClave = idempotencyKey
+        ? await PagoExperience.findOne({ idempotencyScope, idempotencyKey }).session(session).lean()
+        : null;
+      if (pagoConMismaClave) {
+        if (pagoConMismaClave.requestFingerprint !== requestFingerprint) {
+          const error = new Error("La clave de esta solicitud ya se utilizó con datos diferentes.");
+          error.status = 409;
+          error.code = "IDEMPOTENCY_KEY_REUSED";
+          throw error;
+        }
+        resultado = { pago: pagoConMismaClave, replayed: true };
+        return;
+      }
+
+      const movimientosPrevios = await PagoExperience.countDocuments({
+        inscripcionId: inscripcion._id,
+      }).session(session);
+      const convertirHistorico = requiereConfirmacionReemplazoHistorico(inscripcion, movimientosPrevios);
+      if (convertirHistorico && !reemplazar) {
+        const error = new Error("Confirma la conversión del cobro histórico antes de registrar pagos separados");
+        error.status = 409;
+        throw error;
+      }
+
+      const fechaLimiteDuplicado = new Date(Date.now() - 120 * 1000);
+      const pagoSimilar = await PagoExperience.findOne({
+        inscripcionId: inscripcion._id,
+        activo: { $ne: false },
+        montoPago: monto,
+        fechaPago: fecha,
+        metodoPago: metodoNormalizado,
+        referencia: referenciaNormalizada,
+        createdAt: { $gte: fechaLimiteDuplicado },
+      }).sort({ createdAt: -1 }).session(session).lean();
+
+      if (pagoSimilar && confirmarPosibleDuplicado !== true) {
+        const error = new Error("Ya existe un movimiento de pago muy similar registrado recientemente.");
+        error.status = 409;
+        error.code = "POSSIBLE_DUPLICATE";
+        error.possibleDuplicate = {
+          pagoId: String(pagoSimilar._id),
+          montoPago: pagoSimilar.montoPago,
+          fechaPago: pagoSimilar.fechaPago,
+          metodoPago: pagoSimilar.metodoPago,
+          referencia: pagoSimilar.referencia,
+          createdAt: pagoSimilar.createdAt,
+        };
+        throw error;
+      }
+
+      if (convertirHistorico) {
+        // Preservar el cobro original antes de crear el primer movimiento. Si el alta
+        // falla, el reporte sigue usando este snapshot mientras el libro permanezca vacío.
+        if (inscripcion.montoPagoHistoricoSnapshot === undefined) {
+          inscripcion.montoPagoHistoricoSnapshot = inscripcion.montoPago;
+        }
+        if (inscripcion.fechaPagoHistoricoSnapshot === undefined) {
+          inscripcion.fechaPagoHistoricoSnapshot = inscripcion.fechaPago;
+        }
+      }
+
+      if (inscripcion.usaHistorialPagos !== true) inscripcion.usaHistorialPagos = true;
+      if (convertirHistorico || inscripcion.isModified("usaHistorialPagos") ||
+          inscripcion.isModified("montoPagoHistoricoSnapshot") ||
+          inscripcion.isModified("fechaPagoHistoricoSnapshot")) {
+        await inscripcion.save({ session });
+      }
+
+      const pago = new PagoExperience({
+        inscripcionId: inscripcion._id,
+        idCursoVerano: inscripcion.idCursoVerano,
+        idAlumno: inscripcion.idAlumno,
+        nombreAlumno: inscripcion.nombreAlumno,
+        montoPago: monto,
+        fechaPago: fecha,
+        metodoPago: metodoNormalizado,
+        referencia: referenciaNormalizada,
+        notas: notasNormalizadas,
+        ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
+      });
+      await pago.save({ session });
+      resultado = { pago: pago.toObject(), replayed: false };
     });
 
-    if (!inscripcion.usaHistorialPagos) {
-      // Guardar el estado después de crear el movimiento. Los reportes también detectan
-      // la existencia del movimiento para evitar doble conteo ante una interrupción.
-      if (inscripcion.montoPagoHistoricoSnapshot === undefined) {
-        inscripcion.montoPagoHistoricoSnapshot = inscripcion.montoPago;
-        inscripcion.fechaPagoHistoricoSnapshot = inscripcion.fechaPago;
-      }
-      inscripcion.usaHistorialPagos = true;
-      await inscripcion.save();
+    if (resultado?.replayed) {
+      return res.status(200).json({
+        message: "La solicitud ya había sido procesada; se devuelve el movimiento original.",
+        pago: resultado.pago,
+        replayed: true,
+      });
     }
-    res.status(201).json(pago);
+    return res.status(201).json(resultado.pago);
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const pagoExistente = await PagoExperience.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (pagoExistente) {
+        if (pagoExistente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({
+            error: "La clave de esta solicitud ya se utilizó con datos diferentes.",
+            code: "IDEMPOTENCY_KEY_REUSED",
+          });
+        }
+        return res.status(200).json({
+          message: "La solicitud ya había sido procesada; se devuelve el movimiento original.",
+          pago: pagoExistente,
+          replayed: true,
+        });
+      }
+    }
+    if (error?.code === "POSSIBLE_DUPLICATE") {
+      return res.status(409).json({
+        error: error.message,
+        code: error.code,
+        possibleDuplicate: error.possibleDuplicate,
+      });
+    }
     console.error("❌ POST pago Experience:", error);
-    res.status(500).json({ error: error.message });
+    return res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    if (session) await session.endSession();
   }
 });
 
@@ -436,12 +819,26 @@ router.delete("/inscripciones/:inscripcionId/pagos/:pagoId", async (req, res) =>
 router.delete("/inscripciones/:inscripcionId", async (req, res) => {
   try {
     const { inscripcionId } = req.params;
-    const tienePagos = await PagoExperience.exists({ inscripcionId });
-    if (tienePagos) return res.status(400).json({ error: "No se puede eliminar una inscripción con historial de pagos. Conserva el registro para proteger la auditoría contable." });
-    const inscripcion = await InscripcionVerano.findByIdAndDelete(inscripcionId);
+    const inscripcion = await InscripcionVerano.findById(inscripcionId);
     if (!inscripcion) {
       return res.status(404).json({ error: "Inscripción no encontrada" });
     }
+
+    const tieneMovimientos = await PagoExperience.exists({ inscripcionId: inscripcion._id });
+    const conservaCobroHistorico =
+      inscripcion.usaHistorialPagos === true ||
+      Number(inscripcion.montoPagoHistoricoSnapshot || 0) > 0 ||
+      Boolean(inscripcion.fechaPagoHistoricoSnapshot) ||
+      (!inscripcion.usaHistorialPagos &&
+        (Number(inscripcion.montoPago || 0) > 0 || Boolean(inscripcion.fechaPago)));
+
+    if (tieneMovimientos || conservaCobroHistorico) {
+      return res.status(409).json({
+        error: "No se puede eliminar una inscripción que conserva pagos actuales o históricos. El registro debe permanecer para proteger la auditoría contable.",
+      });
+    }
+
+    await InscripcionVerano.deleteOne({ _id: inscripcion._id });
     res.json({ ok: true, mensaje: "Inscripción eliminada" });
   } catch (error) {
     console.error("❌ DELETE /cursosVerano/inscripciones/:id:", error);
@@ -482,7 +879,10 @@ router.get("/:id/rentabilidad", async (req, res) => {
 
     // Esta vista es operativa: la nómina real se registra exclusivamente en Pago Profesores.
     // No estimamos costos a partir de la asignación para evitar presentarlos como egresos contables.
-    const ingresos = inscripciones.reduce((sum, ins) => sum + ((ins.usaHistorialPagos || pagosPorInscripcion.has(String(ins._id))) ? (pagosPorInscripcion.get(String(ins._id)) || 0) : (ins.montoPago || 0)), 0);
+    const ingresos = inscripciones.reduce(
+      (sum, ins) => sum + resolverTotalPagadoExperience(ins, pagosPorInscripcion),
+      0
+    );
     const resumenAsignaciones = asignaciones.map(asig => {
       const dias = Array.isArray(asig.dias) ? asig.dias : [];
       return {
@@ -506,7 +906,8 @@ router.get("/:id/rentabilidad", async (req, res) => {
         inscripciones: inscripciones.map(ins => ({
           id: ins._id,
           alumno: ins.nombreAlumno || ins.idAlumno || 'Sin nombre',
-          monto: (ins.usaHistorialPagos || pagosPorInscripcion.has(String(ins._id))) ? (pagosPorInscripcion.get(String(ins._id)) || 0) : ins.montoPago,
+          monto: resolverTotalPagadoExperience(ins, pagosPorInscripcion),
+          historialPagosIncompleto: ins.usaHistorialPagos === true && !pagosPorInscripcion.has(String(ins._id)),
           semanas: ins.semanasPagadas,
           fechaInicio: ins.fechaInicio,
           fechaFin: ins.fechaFin

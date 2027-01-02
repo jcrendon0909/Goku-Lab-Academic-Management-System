@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
@@ -6,6 +6,8 @@ import { ArrowLeft, User, Trash2, Plus, Calendar, Clock, Users, UserPlus } from 
 import { AsignacionProfesorVeranoForm } from './AsignacionProfesorVeranoForm';
 import { InscripcionVeranoForm } from './InscripcionVeranoForm';
 import { formatearFechaDisplay, fechaHoyMexico } from '../../utils/fechas';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 
 interface Asignacion {
   _id: string;
@@ -46,6 +48,7 @@ interface Inscripcion {
   montoTotal?: number;
   saldoPendiente?: number | null;
   usaHistorialPagos?: boolean;
+  historialPagosIncompleto?: boolean;
   pagos?: PagoExperience[];
   fechaPago?: string;
   createdAt?: string;
@@ -62,6 +65,9 @@ export function CursoVeranoDetalle() {
   const [curso, setCurso] = useState<Curso | null>(null);
   const [asignaciones, setAsignaciones] = useState<Asignacion[]>([]);
   const [inscripciones, setInscripciones] = useState<Inscripcion[]>([]);
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'nombreAlumno', direction: 'asc' });
+  const [sortPagosExperience, setSortPagosExperience] = useState<SortState | null>({ key: 'fechaPago', direction: 'desc' });
+  const inscripcionesOrdenadas = useMemo(() => sortRows(inscripciones, sortState), [inscripciones, sortState]);
   const [profesores, setProfesores] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
   const [mostrarFormAsignacion, setMostrarFormAsignacion] = useState(false);
@@ -74,6 +80,7 @@ export function CursoVeranoDetalle() {
   const [pagoReferencia, setPagoReferencia] = useState('');
   const [pagoNotas, setPagoNotas] = useState('');
   const [guardandoPago, setGuardandoPago] = useState(false);
+  const clavesPagoExperienceRef = useRef(new Map<string, string>());
 
   // Estados para edición inline de inscripciones
   const [inscripcionEditando, setInscripcionEditando] = useState<string | null>(null);
@@ -199,27 +206,60 @@ export function CursoVeranoDetalle() {
       toast.error('Captura un importe y una fecha de cobro válidos');
       return;
     }
-    if (!ins.usaHistorialPagos && !confirm(
-      'Este alumno tiene un monto histórico que actualmente se contabiliza como un solo cobro. Al continuar, ese monto dejará de contabilizarse y será sustituido por los pagos reales que registres. ¿Deseas continuar?'
+    if ((!ins.usaHistorialPagos || ins.historialPagosIncompleto) && !confirm(
+      'Esta inscripción conserva un importe histórico, pero no tiene movimientos de pago asociados. Al continuar, el importe histórico dejará de contabilizarse y será sustituido por los pagos reales que registres. Confirma solo si vas a reconstruir el historial de cobros. ¿Deseas continuar?'
     )) return;
+
+    const payload = {
+      montoPago: monto,
+      fechaPago: pagoFecha,
+      metodoPago: String(pagoMetodo || 'Efectivo').trim(),
+      referencia: pagoReferencia.trim(),
+      notas: pagoNotas.trim(),
+      reemplazarHistorico: !ins.usaHistorialPagos || ins.historialPagosIncompleto,
+    };
+    const huellaCliente = JSON.stringify({ inscripcionId: ins._id, ...payload });
+    let idempotencyKey = clavesPagoExperienceRef.current.get(huellaCliente);
+    if (!idempotencyKey) {
+      idempotencyKey = `experience-${crypto.randomUUID()}`;
+      clavesPagoExperienceRef.current.set(huellaCliente, idempotencyKey);
+    }
 
     setGuardandoPago(true);
     try {
-      const res = await apiFetch(`/cursos-verano/inscripciones/${ins._id}/pagos`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          montoPago: monto,
-          fechaPago: pagoFecha,
-          metodoPago: pagoMetodo,
-          referencia: pagoReferencia,
-          notas: pagoNotas,
-          reemplazarHistorico: !ins.usaHistorialPagos,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudo registrar el pago');
-      toast.success('Pago registrado con su fecha efectiva');
+      const enviarPago = async (confirmarDuplicado: boolean) => {
+        const response = await apiFetch(`/cursos-verano/inscripciones/${ins._id}/pagos`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': idempotencyKey,
+          },
+          body: JSON.stringify({
+            ...payload,
+            confirmarPosibleDuplicado: confirmarDuplicado,
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        return { response, data };
+      };
+
+      let resultado = await enviarPago(false);
+      if (resultado.response.status === 409 && resultado.data.code === 'POSSIBLE_DUPLICATE') {
+        const similar = resultado.data.possibleDuplicate || {};
+        const fechaSimilar = similar.fechaPago ? formatearFechaDisplay(similar.fechaPago) : 'fecha no disponible';
+        const confirmar = confirm(
+          `Se encontró un pago muy similar de $${Number(similar.montoPago || 0).toLocaleString('es-MX')} del ${fechaSimilar} (${similar.metodoPago || 'método no indicado'}). ¿Confirmas que se trata de un segundo cobro real?`
+        );
+        if (!confirmar) return;
+        resultado = await enviarPago(true);
+      }
+
+      if (!resultado.response.ok) {
+        throw new Error(resultado.data.error || 'No se pudo registrar el pago');
+      }
+
+      clavesPagoExperienceRef.current.delete(huellaCliente);
+      toast.success(resultado.data.replayed ? 'El pago ya estaba registrado; se recuperó el movimiento existente' : 'Pago registrado con su fecha efectiva');
       setPagoMonto('');
       setPagoReferencia('');
       setPagoNotas('');
@@ -295,7 +335,7 @@ export function CursoVeranoDetalle() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-yellow-50 via-orange-50 to-amber-50 p-4 md:p-6">
+    <div className="min-h-full bg-gradient-to-br from-yellow-50 via-orange-50 to-amber-50 p-4 md:p-6">
       <div className="w-full max-w-5xl mx-auto">
         <Link
           to="/cursos-verano"
@@ -421,21 +461,21 @@ export function CursoVeranoDetalle() {
                 😅 No hay alumnos inscritos aún.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full divide-y divide-gray-200">
+              <div className="gl-table-scroll ">
+                <table className="gl-data-table w-full divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Alumno</th>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Monto</th>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Fecha de cobro</th>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Semanas</th>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Inicio</th>
-                      <th className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase">Fin</th>
+                      <SortableTableHead label="Alumno" sortKey="nombreAlumno" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase" />
+                      <SortableTableHead label="Monto" sortKey="montoPago" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-right text-xs font-bold text-gray-700 uppercase" align="right" />
+                      <SortableTableHead label="Fecha de cobro" sortKey="fechaPago" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase" />
+                      <SortableTableHead label="Semanas" sortKey="semanasPagadas" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase" />
+                      <SortableTableHead label="Inicio" sortKey="fechaInicio" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase" />
+                      <SortableTableHead label="Fin" sortKey="fechaFin" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-2 text-left text-xs font-bold text-gray-700 uppercase" />
                       <th className="px-4 py-2 text-right text-xs font-bold text-gray-700 uppercase">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {inscripciones.map((ins) => {
+                    {inscripcionesOrdenadas.map((ins) => {
                       const esEditando = inscripcionEditando === ins._id;
                       return (
                         <React.Fragment key={ins._id}><tr className="hover:bg-gray-50">
@@ -575,15 +615,26 @@ export function CursoVeranoDetalle() {
                                       Total cobrado: ${Number(ins.totalPagado ?? ins.montoPago).toFixed(2)}
                                       {ins.montoTotal !== undefined ? ` · Saldo: ${Number(ins.saldoPendiente || 0).toFixed(2)}` : ' · Total acordado no definido'}
                                     </p>
+                                    {ins.historialPagosIncompleto && (
+                                      <p className="mt-2 text-xs font-medium text-amber-800">
+                                        No se localizaron movimientos en el libro de pagos. Se conserva el importe histórico; confirma los comprobantes antes de sustituirlo por nuevos movimientos.
+                                      </p>
+                                    )}
                                   </div>
                                   <span className="text-xs text-gray-500">{ins.pagos?.filter((pago) => pago.activo !== false).length || 0} movimiento(s) activo(s)</span>
                                 </div>
                                 {ins.pagos && ins.pagos.length > 0 ? (
-                                  <div className="overflow-x-auto">
-                                    <table className="w-full text-sm">
-                                      <thead><tr className="text-left text-xs text-gray-500"><th className="py-1">Fecha efectiva</th><th>Importe</th><th>Método</th><th>Referencia / notas</th><th>Acciones</th></tr></thead>
+                                  <div className="gl-table-scroll ">
+                                    <table className="gl-data-table w-full text-sm">
+                                      <thead><tr className="text-left text-xs text-gray-500">
+                                        <SortableTableHead label="Fecha efectiva" sortKey="fechaPago" sortState={sortPagosExperience} onSort={(key) => setSortPagosExperience((current) => nextSortState(current, key))} className="py-1" />
+                                        <SortableTableHead label="Importe" sortKey="montoPago" sortState={sortPagosExperience} onSort={(key) => setSortPagosExperience((current) => nextSortState(current, key))} className="py-1 text-right" align="right" />
+                                        <SortableTableHead label="Método" sortKey="metodoPago" sortState={sortPagosExperience} onSort={(key) => setSortPagosExperience((current) => nextSortState(current, key))} className="py-1" />
+                                        <SortableTableHead label="Referencia / notas" sortKey="referencia" sortState={sortPagosExperience} onSort={(key) => setSortPagosExperience((current) => nextSortState(current, key))} className="py-1" />
+                                        <th>Acciones</th>
+                                      </tr></thead>
                                       <tbody>
-                                        {ins.pagos.map((pago) => (
+                                        {sortRows(ins.pagos || [], sortPagosExperience, (pago, key) => key === 'referencia' ? `${pago.referencia || ''} ${pago.notas || ''}` : (pago as any)[key]).map((pago) => (
                                           <tr key={pago._id} className={`border-t border-amber-200 ${pago.activo === false ? "opacity-60" : ""}`}>
                                             <td className="py-2">{formatFechaLocal(pago.fechaPago)}</td>
                                             <td className="font-semibold">${Number(pago.montoPago).toFixed(2)}{pago.activo === false && <span className="ml-2 text-xs text-red-700">Anulado</span>}</td>

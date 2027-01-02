@@ -1,8 +1,10 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { useSyncDataReload } from '../../utils/dataSync';
 import BackgroundVideo from './BackgroundVideo';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
+import { SortableTableHead } from './ui/SortableTableHead';
 
 interface Curso {
   idCurso: string;
@@ -23,6 +25,7 @@ export function CursosPage() {
   const [showModal, setShowModal] = useState(false);
   const [showModalCrear, setShowModalCrear] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const crearCursoKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [nuevoCurso, setNuevoCurso] = useState<Partial<Curso>>({
     nombreCurso: '',
     precioMensualidad: 0,
@@ -34,7 +37,7 @@ export function CursosPage() {
 
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstatus, setFiltroEstatus] = useState<'Activo' | 'Inactivo' | 'Todos'>('Todos');
-  const [sortConfig, setSortConfig] = useState<{ key: keyof Curso; direction: 'asc' | 'desc' } | null>(null);
+  const [sortConfig, setSortConfig] = useState<SortState | null>(null);
 
   const cargarCursos = async () => {
     try {
@@ -132,17 +135,22 @@ export function CursosPage() {
 
     setGuardando(true);
     try {
+      const payload = {
+        nombreCurso: nuevoCurso.nombreCurso.trim(),
+        precioMensualidad: Number(nuevoCurso.precioMensualidad) || 0,
+        duracionMeses: Number(nuevoCurso.duracionMeses) || 1,
+        nivel: nuevoCurso.nivel || 'Básico',
+        categoria: nuevoCurso.categoria || '',
+        estatus: nuevoCurso.estatus || 'Activo',
+      };
+      const fingerprint = JSON.stringify(payload);
+      if (!crearCursoKeyRef.current || crearCursoKeyRef.current.fingerprint !== fingerprint) {
+        crearCursoKeyRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const res = await apiFetch('/cursos', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nombreCurso: nuevoCurso.nombreCurso.trim(),
-          precioMensualidad: Number(nuevoCurso.precioMensualidad) || 0,
-          duracionMeses: Number(nuevoCurso.duracionMeses) || 1,
-          nivel: nuevoCurso.nivel || 'Básico',
-          categoria: nuevoCurso.categoria || '',
-          estatus: nuevoCurso.estatus || 'Activo',
-        }),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crearCursoKeyRef.current.key },
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
@@ -152,6 +160,7 @@ export function CursosPage() {
       }
 
       toast.success(`✅ Curso "${data.nombreCurso}" creado (${data.idCurso})`);
+      crearCursoKeyRef.current = null;
       setShowModalCrear(false);
       // Resetear el formulario
       setNuevoCurso({
@@ -170,19 +179,6 @@ export function CursosPage() {
     }
   };
 
-  const requestSort = (key: keyof Curso) => {
-    let direction: 'asc' | 'desc' = 'asc';
-    if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
-      direction = 'desc';
-    }
-    setSortConfig({ key, direction });
-  };
-
-  const getSortIcon = (key: keyof Curso) => {
-    if (!sortConfig || sortConfig.key !== key) return '⇅';
-    return sortConfig.direction === 'asc' ? '↑' : '↓';
-  };
-
   const cursosFiltrados = useMemo(() => {
     let resultado = [...cursos];
 
@@ -199,28 +195,14 @@ export function CursosPage() {
       );
     }
 
-    if (sortConfig) {
-      resultado.sort((a, b) => {
-        let aVal: any = a[sortConfig.key];
-        let bVal: any = b[sortConfig.key];
-        if (aVal === undefined || aVal === null) aVal = '';
-        if (bVal === undefined || bVal === null) bVal = '';
-        if (sortConfig.key === 'precioMensualidad' || sortConfig.key === 'duracionMeses') {
-          aVal = Number(aVal);
-          bVal = Number(bVal);
-        }
-        if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
-        if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
-        return 0;
-      });
-    }
+    resultado = sortRows(resultado, sortConfig);
 
     return resultado;
   }, [cursos, filtroEstatus, busqueda, sortConfig]);
 
   if (cargando) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#F8B50E] mx-auto mb-4"></div>
           <p className="text-lg font-bold">🚀 Cargando cursos...</p>
@@ -257,20 +239,20 @@ export function CursosPage() {
                 Gestión de Cursos
               </span>
             </h1>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="gl-filter-toolbar flex-wrap items-center gap-2">
               <div className="relative">
                 <input
                   type="text"
                   placeholder="🔍 Buscar..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  className="border-2 border-white/30 rounded-full px-4 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#F8B50E] focus:border-transparent bg-white/80 backdrop-blur-sm w-32 sm:w-44 transition-all"
+                  className="gl-filter-control w-32 sm:w-44 rounded-full bg-white/80 backdrop-blur-sm"
                 />
               </div>
               <select
                 value={filtroEstatus}
                 onChange={(e) => setFiltroEstatus(e.target.value as any)}
-                className="border-2 border-white/30 rounded-full px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#F8B50E] focus:border-transparent bg-white/80 backdrop-blur-sm cursor-pointer"
+                className="gl-filter-control w-auto rounded-full bg-white/80 backdrop-blur-sm cursor-pointer"
               >
                 <option value="Todos">👥 Todos</option>
                 <option value="Activo">🟢 Activos</option>
@@ -286,49 +268,19 @@ export function CursosPage() {
           </div>
 
           {/* Tabla con scroll */}
-          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-0 h-[60vh]">
-            <div className="overflow-x-auto overflow-y-auto flex-1">
-              <table className="w-full table-auto divide-y divide-gray-200 text-sm">
+          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-[18rem] ">
+            <div className="gl-table-scroll">
+              <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900">
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('idCurso')}>
-                        ID <span className="opacity-70">{getSortIcon('idCurso')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap min-w-[130px]">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('nombreCurso')}>
-                        Nombre <span className="opacity-70">{getSortIcon('nombreCurso')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('precioMensualidad')}>
-                        Precio <span className="opacity-70">{getSortIcon('precioMensualidad')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('duracionMeses')}>
-                        Duración <span className="opacity-70">{getSortIcon('duracionMeses')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('nivel')}>
-                        Nivel <span className="opacity-70">{getSortIcon('nivel')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('categoria')}>
-                        Categoría <span className="opacity-70">{getSortIcon('categoria')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('estatus')}>
-                        Estatus <span className="opacity-70">{getSortIcon('estatus')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">
-                      Acciones
-                    </th>
+                    <SortableTableHead label="ID" sortKey="idCurso" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Nombre" sortKey="nombreCurso" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap min-w-[130px]" />
+                    <SortableTableHead label="Precio" sortKey="precioMensualidad" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Duración" sortKey="duracionMeses" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Nivel" sortKey="nivel" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Categoría" sortKey="categoria" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Estatus" sortKey="estatus" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white/50 divide-y divide-gray-200">

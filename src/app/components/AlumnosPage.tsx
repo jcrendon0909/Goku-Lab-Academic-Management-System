@@ -5,6 +5,8 @@ import { useSyncDataReload } from '../../utils/dataSync';
 import BackgroundVideo from './BackgroundVideo';
 import InscripcionForm from './InscripcionForm';
 import { fechaHoyMexico } from '../../utils/fechas';
+import { sortRows } from '../utils/tableSorting';
+import { SortableTableHead } from './ui/SortableTableHead';
 
 // ----------------------------- INTERFACES -----------------------------
 interface Alumno {
@@ -232,18 +234,18 @@ export function AlumnosPage() {
     }
   };
 
-  // ✅ Eliminar alumno (permanentemente)
+  // Desactivar alumno conservando su historial
   const eliminarAlumno = async (idAlumno: string) => {
-    if (!confirm('¿Eliminar este alumno permanentemente? Esta acción no se puede deshacer.')) return;
+    if (!confirm('¿Desactivar este alumno? Se conservarán sus inscripciones, cargos y abonos históricos.')) return;
     try {
       const res = await apiFetch(`/alumnos/${idAlumno}`, {
         method: 'DELETE',
       });
       if (!res.ok) {
         const error = await res.json();
-        throw new Error(error.error || 'Error al eliminar');
+        throw new Error(error.error || 'Error al desactivar');
       }
-      toast.success('✅ Alumno eliminado correctamente');
+      toast.success('✅ Alumno desactivado correctamente');
       cargarAlumnos();
       setAlumnoExpandido(null);
       setInscripciones(prev => {
@@ -373,10 +375,6 @@ export function AlumnosPage() {
     setSortConfig({ key, direction });
   };
 
-  const getSortIcon = (key: keyof Alumno) => {
-    if (!sortConfig || sortConfig.key !== key) return '⇅';
-    return sortConfig.direction === 'asc' ? '↑' : '↓';
-  };
 
   // ----------------------------- FILTRADO Y ORDEN -----------------------------
   const alumnosFiltrados = alumnos
@@ -387,23 +385,15 @@ export function AlumnosPage() {
     })
     .filter(a => a.nombreAlumno.toLowerCase().includes(busqueda.toLowerCase()));
 
-  const alumnosOrdenados = useMemo(() => {
-    if (!sortConfig) return alumnosFiltrados;
-    const sorted = [...alumnosFiltrados];
-    sorted.sort((a, b) => {
-      const aVal = a[sortConfig.key] ?? '';
-      const bVal = b[sortConfig.key] ?? '';
-      if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
-      if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
-      return 0;
-    });
-    return sorted;
-  }, [alumnosFiltrados, sortConfig]);
+  const alumnosOrdenados = useMemo(
+    () => sortRows(alumnosFiltrados, sortConfig),
+    [alumnosFiltrados, sortConfig]
+  );
 
   // ----------------------------- RENDER -----------------------------
   if (cargando) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#F8B50E] mx-auto mb-4"></div>
           <p className="text-lg font-bold">🚀 Cargando alumnos...</p>
@@ -431,20 +421,20 @@ export function AlumnosPage() {
                 Gestión de Alumnos
               </span>
             </h1>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="gl-filter-toolbar flex-wrap items-center gap-2">
               <div className="relative">
                 <input
                   type="text"
                   placeholder="🔍 Buscar..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  className="border-2 border-white/30 rounded-full px-4 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#F8B50E] focus:border-transparent bg-white/80 backdrop-blur-sm w-32 sm:w-44 transition-all"
+                  className="gl-filter-control w-32 sm:w-44 rounded-full bg-white/80 backdrop-blur-sm"
                 />
               </div>
               <select
                 value={filtroEstatus}
                 onChange={(e) => setFiltroEstatus(e.target.value as any)}
-                className="border-2 border-white/30 rounded-full px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#F8B50E] focus:border-transparent bg-white/80 backdrop-blur-sm cursor-pointer"
+                className="gl-filter-control w-auto rounded-full bg-white/80 backdrop-blur-sm cursor-pointer"
               >
                 <option value="Activo">🟢 Activos</option>
                 <option value="Inactivo">🔴 Inactivos</option>
@@ -460,39 +450,17 @@ export function AlumnosPage() {
           </div>
 
           {/* Tabla */}
-          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-0 h-[60vh]">
-            <div className="overflow-x-auto overflow-y-auto flex-1">
-              <table className="w-full table-auto divide-y divide-gray-200 text-sm">
+          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-[18rem] ">
+            <div className="gl-table-scroll">
+              <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#26AAA3] to-[#67A934] text-white">
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('idAlumno')}>
-                        ID <span className="opacity-70">{getSortIcon('idAlumno')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap min-w-[100px]">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('nombreAlumno')}>
-                        Nombre <span className="opacity-70">{getSortIcon('nombreAlumno')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('telefono')}>
-                        Teléfono <span className="opacity-70">{getSortIcon('telefono')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('estatus')}>
-                        Estatus <span className="opacity-70">{getSortIcon('estatus')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('cursosActivos')}>
-                        Cursos <span className="opacity-70">{getSortIcon('cursosActivos')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">
-                      Acciones
-                    </th>
+                    <SortableTableHead label="ID" sortKey="idAlumno" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Alumno)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Nombre" sortKey="nombreAlumno" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Alumno)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider min-w-[100px]" />
+                    <SortableTableHead label="Teléfono" sortKey="telefono" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Alumno)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Estatus" sortKey="estatus" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Alumno)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Cursos" sortKey="cursosActivos" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Alumno)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white/50 divide-y divide-gray-200">
@@ -591,12 +559,12 @@ export function AlumnosPage() {
                                     🔄
                                   </button>
                                 )}
-                                {/* ✅ Botón Eliminar */}
+                                {/* Botón de desactivación lógica */}
                                 {user.rol === 'admin' && (
                                   <button
                                     onClick={() => eliminarAlumno(alumno.idAlumno)}
                                     className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition-all hover:scale-110 text-sm font-medium"
-                                    title="Eliminar alumno permanentemente"
+                                    title="Desactivar alumno"
                                   >
                                     🗑️
                                   </button>

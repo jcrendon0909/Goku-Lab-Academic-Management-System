@@ -370,7 +370,7 @@ export function AsistenciaPage() {
 
   if (cargando && idProfesor) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <Loader2 className="w-12 h-12 animate-spin mx-auto mb-4" />
           <p className="text-lg font-bold">Cargando grupos...</p>
@@ -405,12 +405,12 @@ export function AsistenciaPage() {
               })}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="gl-filter-toolbar flex-wrap gap-2">
             {isAdmin && (
               <select
                 value={idProfesor}
                 onChange={(e) => setIdProfesor(e.target.value)}
-                className="bg-white/20 backdrop-blur-sm border border-white/20 rounded-full px-3 py-2 text-white text-sm focus:outline-none"
+                className="gl-filter-control gl-filter-control--dark w-auto rounded-full text-sm"
               >
                 <option value="">Seleccionar profesor...</option>
                 {profesores.map((p) => (
@@ -432,7 +432,7 @@ export function AsistenciaPage() {
                 type="date"
                 value={fecha}
                 onChange={(e) => setFecha(e.target.value)}
-                className="bg-transparent text-white text-sm px-2 py-1 focus:outline-none w-32"
+                className="gl-filter-control gl-filter-control--dark w-32 border-0 bg-transparent text-sm"
               />
               <button
                 onClick={() => cambiarFecha(1)}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { Plus, User, Clock } from 'lucide-react';
@@ -34,6 +34,7 @@ export function AsignacionProfesorVeranoForm({
 }: AsignacionProfesorFormProps) {
   const [profesores, setProfesores] = useState<Profesor[]>([]);
   const [cargando, setCargando] = useState(false);
+  const crearAsignacionKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [formData, setFormData] = useState({
     idProfesor: asignacionExistente?.idProfesor || '',
     dias: asignacionExistente?.dias || [],
@@ -97,9 +98,16 @@ export function AsignacionProfesorVeranoForm({
         semanas: formData.semanas,
       };
 
+      const fingerprint = JSON.stringify(payload);
+      if (!asignacionExistente?._id && (!crearAsignacionKeyRef.current || crearAsignacionKeyRef.current.fingerprint !== fingerprint)) {
+        crearAsignacionKeyRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const res = await apiFetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(!asignacionExistente?._id && crearAsignacionKeyRef.current ? { 'Idempotency-Key': crearAsignacionKeyRef.current.key } : {}),
+        },
         body: JSON.stringify(payload),
       });
 
@@ -108,6 +116,7 @@ export function AsignacionProfesorVeranoForm({
         throw new Error(error.error || 'Error al guardar');
       }
 
+      crearAsignacionKeyRef.current = null;
       toast.success(asignacionExistente?._id ? '✅ Asignación actualizada' : '✅ Profesor asignado');
       onSuccess();
     } catch (error: any) {

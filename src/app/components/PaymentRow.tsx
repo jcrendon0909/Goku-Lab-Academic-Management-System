@@ -24,6 +24,8 @@ interface PaymentRowProps {
     onChangePaymentDate: () => void;
     onPrintReceipt?: (mes: any) => void;
     onEditarAbono?: (abono: any) => void;
+    onAnularAbono?: (abono: any) => void;
+    onApplyCredit?: (abono: any) => Promise<void>;
 }
 
 export function PaymentRow({ 
@@ -32,8 +34,11 @@ export function PaymentRow({
     onRegisterPayment, 
     onChangePaymentDate, 
     onPrintReceipt,
-    onEditarAbono
+    onEditarAbono,
+    onAnularAbono,
+    onApplyCredit
 }: PaymentRowProps) {
+    const [aplicandoCreditoId, setAplicandoCreditoId] = React.useState<string | null>(null);
     const isPaid = payment.status === "Pagado" || vista === 'registro';
     const esProgramado = payment.status === "Programado" || payment.cobroProgramado;
     const periodosRaw = payment.periodosMensuales || [];
@@ -42,19 +47,27 @@ export function PaymentRow({
     const [anioHoy, mesHoy] = hoy.split("-").map(Number);
     const totalMesesHoy = anioHoy * 12 + mesHoy - 1;
 
-    const sumMontoReal = periodosRaw.reduce((sum: number, m: any) => {
-        if (!m.vencimiento || m.status === "Programado") return sum;
+    // Los totales deben usar el mismo conjunto de periodos: si se suman
+    // anticipos de meses futuros contra solo cargos vencidos, el resumen muestra
+    // más abonado que total y oculta el adeudo real.
+    const periodosParaTotales = periodosRaw.filter((m: any) => {
+        if (!m.vencimiento) return false;
         const [anioVence, mesVence] = String(m.vencimiento).slice(0, 7).split("-").map(Number);
         const totalMesesVence = anioVence * 12 + mesVence - 1;
-        if (totalMesesVence <= totalMesesHoy) {
-            return sum + (m.monto || 0);
-        }
-        return sum;
-    }, 0);
+        if (vista === "registro") return m.status === "Pagado";
+        if (vista === "proximos") return totalMesesVence > totalMesesHoy;
+        return totalMesesVence <= totalMesesHoy && m.status !== "Programado";
+    });
 
-    const totalGlobalMonto = periodosRaw.length > 0 ? sumMontoReal : (payment.montoTotal || 0);
-    const totalGlobalPagado = periodosRaw.reduce((sum: number, m: any) => sum + (m.pagado || 0), 0) || payment.montoPagado || 0;
-    const totalGlobalAdeudo = Math.max(0, totalGlobalMonto - totalGlobalPagado);
+    const totalGlobalMonto = periodosRaw.length > 0
+        ? periodosParaTotales.reduce((sum: number, m: any) => sum + (Number(m.monto) || 0), 0)
+        : (payment.montoTotal || 0);
+    const totalGlobalPagado = periodosRaw.length > 0
+        ? periodosParaTotales.reduce((sum: number, m: any) => sum + (Number(m.pagado) || 0), 0)
+        : (payment.montoPagado || 0);
+    const totalGlobalAdeudo = periodosRaw.length > 0
+        ? periodosParaTotales.reduce((sum: number, m: any) => sum + (Number(m.saldo) || 0), 0)
+        : Math.max(0, totalGlobalMonto - totalGlobalPagado);
 
     const mesesAMostrar = periodosRaw.filter((m: any) => {
         if (!m.vencimiento) return false;
@@ -75,24 +88,18 @@ export function PaymentRow({
     );
 
     const vencido = !esProgramado && estaVencido(payment.fechaLimite, payment.status);
+    const movimientosConCredito = (payment.movimientosAbono || []).filter(
+        (movimiento: any) => Number(movimiento.saldoNoAplicado) > 0
+    );
+    const saldoDisponible = movimientosConCredito.reduce(
+        (total: number, movimiento: any) => total + Number(movimiento.saldoNoAplicado || 0),
+        0
+    );
 
-    const handleEditarAbono = (mes: any) => {
-        if (!onEditarAbono) return;
-        if (!mes.abonoId && !mes.pagoId) {
-            alert('No se puede editar este abono porque no tiene un identificador');
-            return;
-        }
-        const abono = {
-            abonoId: mes.abonoId || `ABO-${mes.pagoId}`,
-            pagoId: mes.pagoId || payment.pagoId,
-            idAlumno: payment.idAlumno,
-            grupoId: payment.grupoId,
-            nombreAlumno: payment.nombreAlumno,
-            montoAbono: mes.pagado || 0,
-            fechaAbono: mes.fechaPagoReal || mes.vencimiento,
-            metodoAbono: mes.metodoAbono || mes.metodoPago || 'Efectivo',
-            notas: mes.notas || '',
-        };
+    const handleEditarAbono = (abono: any) => {
+        if (!onEditarAbono || !abono?.abonoId) return;
+        // Enviar el movimiento persistido, no construir un abono ficticio
+        // a partir del importe aplicado a una sola mensualidad.
         onEditarAbono(abono);
     };
 
@@ -172,6 +179,49 @@ export function PaymentRow({
                 </div>
             </div>
 
+            {saldoDisponible > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold uppercase tracking-wide text-amber-800">
+                            Crédito disponible sin aplicar
+                        </span>
+                        <span className="text-sm font-black text-amber-900">
+                            ${formatearMonto(saldoDisponible)}
+                        </span>
+                    </div>
+                    <div className="mt-2 space-y-1">
+                        {movimientosConCredito.map((movimiento: any) => (
+                            <div key={movimiento.abonoId} className="flex flex-wrap justify-between gap-2 text-[11px] text-amber-800">
+                                <span>{movimiento.abonoId} · recibido {formatearFecha(movimiento.fechaAbono)}</span>
+                                <div className="flex items-center gap-2">
+                                    <span className="font-semibold">${formatearMonto(movimiento.saldoNoAplicado)}</span>
+                                    {onApplyCredit && (
+                                        <button
+                                            type="button"
+                                            disabled={aplicandoCreditoId === movimiento.abonoId}
+                                            onClick={async () => {
+                                                setAplicandoCreditoId(movimiento.abonoId);
+                                                try {
+                                                    await onApplyCredit(movimiento);
+                                                } finally {
+                                                    setAplicandoCreditoId(null);
+                                                }
+                                            }}
+                                            className="rounded-md border border-amber-300 bg-white px-2 py-1 text-[10px] font-bold text-amber-900 hover:bg-amber-100 disabled:cursor-wait disabled:opacity-60"
+                                        >
+                                            {aplicandoCreditoId === movimiento.abonoId ? "Aplicando..." : "Aplicar a mensualidades"}
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                    <p className="mt-2 text-[10px] text-amber-700">
+                        Este importe ya fue registrado como ingreso; permanece disponible y no se suma nuevamente a la cobranza.
+                    </p>
+                </div>
+            )}
+
             {mesesAMostrar.length > 0 && (
                 <div className="border-t border-gray-100 pt-3">
                     <p className="text-[10px] font-bold text-gray-500 uppercase mb-3">
@@ -197,15 +247,26 @@ export function PaymentRow({
                                             <div className="flex justify-between items-start">
                                                 <div className="font-bold text-gray-900 capitalize text-sm">{mes.nombreMes}</div>
                                                 <div className="flex items-center gap-1">
-                                                    {esPagado && onEditarAbono && (
-                                                        <button
-                                                            onClick={() => handleEditarAbono(mes)}
-                                                            className="text-purple-600 hover:text-purple-800 transition-colors p-1"
-                                                            title="Editar este abono"
-                                                        >
-                                                            ✏️
-                                                        </button>
-                                                    )}
+                                                    {mes.abonosAplicados?.map((abono: any) => (
+                                                        <React.Fragment key={abono.abonoId}>
+                                                            <button
+                                                                onClick={() => handleEditarAbono(abono)}
+                                                                className="text-purple-600 hover:text-purple-800 transition-colors p-1"
+                                                                title={`Editar movimiento ${abono.abonoId}: recibido ${formatearMonto(abono.montoAbono)}; aplicado aquí ${formatearMonto(abono.montoAplicadoPeriodo)}`}
+                                                            >
+                                                                ✏️
+                                                            </button>
+                                                            {onAnularAbono && (
+                                                                <button
+                                                                    onClick={() => onAnularAbono(abono)}
+                                                                    className="text-red-500 hover:text-red-700 transition-colors p-1"
+                                                                    title={`Anular movimiento ${abono.abonoId}; se recalcularán todos los periodos que cubre`}
+                                                                >
+                                                                    ✕
+                                                                </button>
+                                                            )}
+                                                        </React.Fragment>
+                                                    ))}
                                                     {mes.pagado > 0 && onPrintReceipt && (
                                                         <button
                                                             onClick={() => onPrintReceipt(mes)}
@@ -218,6 +279,14 @@ export function PaymentRow({
                                                 </div>
                                             </div>
                                             <div className="text-gray-500 mt-1">Vence: {formatearFecha(mes.vencimiento)}</div>
+                                            {Number(mes.descuentoAplicado) > 0 && (
+                                                <div className="mt-1 text-[10px] text-amber-700">
+                                                    Descuento aplicado: {Number(mes.descuentoAplicado)}%
+                                                    <span className="ml-1 text-gray-500">
+                                                        · Original ${formatearMonto(mes.montoOriginal ?? mes.monto)}
+                                                    </span>
+                                                </div>
+                                            )}
 
                                             <div className="mt-2 flex justify-between items-end border-t pt-2 font-medium">
                                                 <div className="flex flex-col">
@@ -227,6 +296,11 @@ export function PaymentRow({
                                                             💳 {mes.metodoAbono || mes.metodoPago}
                                                         </span>
                                                     )}
+                                                    {mes.abonosAplicados?.map((abono: any) => (
+                                                        <span key={abono.abonoId} className="text-[9px] text-gray-500 mt-0.5">
+                                                            {abono.abonoId}: aplicado {formatearMonto(abono.montoAplicadoPeriodo)} de {formatearMonto(abono.montoAbono)} recibido ({formatearFecha(abono.fechaAbono)})
+                                                        </span>
+                                                    ))}
                                                 </div>
                                                 <span className={esPagado ? "text-emerald-600" : "text-amber-600"}>{mes.status}</span>
                                             </div>

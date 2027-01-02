@@ -251,13 +251,13 @@ export function CalendarioProfesor() {
   };
 
   const handleEliminarReagendacion = async (classData: any) => {
-    if (!confirm('¿Eliminar esta reagendación temporal?')) return;
+    if (!confirm('¿Cancelar esta reagendación temporal? Se conservará el historial y se restaurará la asistencia original cuando sea posible.')) return;
     try {
       const res = await apiFetch(`/reagendaciones/${classData.id}`, {
         method: 'DELETE',
       });
-      if (!res.ok) throw new Error('Error al eliminar reagendación');
-      toast.success('Reagendación eliminada');
+      if (!res.ok) throw new Error('Error al cancelar reagendación');
+      toast.success('Reagendación cancelada');
       await cargarClases();
     } catch (error: any) {
       toast.error(error.message || 'Error al eliminar reagendación');
@@ -310,7 +310,7 @@ export function CalendarioProfesor() {
 
   if (cargando) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#F8B50E] mx-auto mb-4"></div>
           <p className="text-lg font-bold">📅 Cargando tu calendario...</p>
@@ -321,7 +321,7 @@ export function CalendarioProfesor() {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="bg-white/90 backdrop-blur-sm p-8 rounded-2xl shadow-2xl max-w-md text-center">
           <div className="text-5xl mb-4">⚠️</div>
           <p className="text-gray-700">{error}</p>

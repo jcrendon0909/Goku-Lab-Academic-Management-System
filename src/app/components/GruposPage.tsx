@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { apiFetch } from '../../services/api';
+import { fechaHoyMexico } from '../../utils/fechas';
 import { toast } from 'sonner';
 import { useSyncDataReload } from '../../utils/dataSync';
 import { 
@@ -42,6 +43,7 @@ interface Grupo {
   Estatus: string;
   alumnos?: AlumnoInscrito[];
   alumnosInscritos?: number;
+  fechaEfectivaProfesor?: string;
 }
 
 interface CursoAgrupado {
@@ -66,6 +68,7 @@ export function GruposPage() {
   const [grupoEditando, setGrupoEditando] = useState<Grupo | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [showModalCrear, setShowModalCrear] = useState(false);
+  const crearGrupoKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   
   const [nuevoGrupo, setNuevoGrupo] = useState<Partial<Grupo>>({
     nombreCurso: '',
@@ -147,7 +150,7 @@ export function GruposPage() {
 
   const handleEditar = (e: React.MouseEvent, grupo: Grupo) => {
     e.stopPropagation(); // Evita que se abra/cierre el acordeón del grupo
-    setGrupoEditando({ ...grupo });
+    setGrupoEditando({ ...grupo, fechaEfectivaProfesor: fechaHoyMexico() });
     setShowModal(true);
   };
 
@@ -164,7 +167,8 @@ export function GruposPage() {
       };
 
       if (grupoEditando.idCurso) payload.idCurso = grupoEditando.idCurso;
-      if (grupoEditando.idProfesor) payload.idProfesor = grupoEditando.idProfesor;
+      payload.idProfesor = grupoEditando.idProfesor || '';
+      payload.fechaEfectiva = grupoEditando.fechaEfectivaProfesor || fechaHoyMexico();
       if (grupoEditando.nombreCurso) payload.nombreCurso = grupoEditando.nombreCurso;
       if (grupoEditando.nombreProfesor) payload.nombreProfesor = grupoEditando.nombreProfesor;
 
@@ -202,14 +206,19 @@ export function GruposPage() {
         Estatus: nuevoGrupo.Estatus || 'Activo',
       };
 
+      const fingerprint = JSON.stringify(payload);
+      if (!crearGrupoKeyRef.current || crearGrupoKeyRef.current.fingerprint !== fingerprint) {
+        crearGrupoKeyRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const res = await apiFetch('/grupos', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crearGrupoKeyRef.current.key },
         body: JSON.stringify(payload),
       });
 
       if (!res.ok) throw new Error((await res.json()).error || 'Error al crear grupo');
       
+      crearGrupoKeyRef.current = null;
       toast.success('🎉 Grupo creado correctamente');
       setShowModalCrear(false);
       setNuevoGrupo({ nombreCurso: '', diaClase: 'Lunes', horaClase: '10:00', duracionClase: '2 horas', CapacidadMaxima: 20, Estatus: 'Activo' });
@@ -331,7 +340,7 @@ export function GruposPage() {
       </div>
 
       {/* Filtros */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex flex-col md:flex-row gap-4 items-center justify-between">
+      <div className="gl-filter-toolbar bg-white rounded-xl border border-gray-200 shadow-sm p-4 items-center justify-between">
         <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto flex-1">
           <div className="relative flex-1">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -342,14 +351,14 @@ export function GruposPage() {
               placeholder="Buscar alumno, profesor, grupo..."
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3] focus:border-transparent"
+              className="gl-filter-control w-full pl-10 pr-3"
             />
           </div>
           <div className="relative">
             <select
               value={filtroDia}
               onChange={(e) => setFiltroDia(e.target.value)}
-              className="w-full sm:w-48 pl-3 pr-8 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#26AAA3] bg-white appearance-none"
+              className="gl-filter-control w-full sm:w-48 pl-3 pr-8 font-medium appearance-none"
             >
               <option value="Todos">📅 Todos los días</option>
               {DIAS_SEMANA.map(d => (
@@ -620,6 +629,16 @@ export function GruposPage() {
                     <option value="">Seleccionar profesor</option>
                     {profesores.map((p) => <option key={p.idProfesor} value={p.idProfesor}>{p.nombre}</option>)}
                   </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">Fecha efectiva del cambio de profesor</label>
+                  <input
+                    type="date"
+                    value={grupoEditando.fechaEfectivaProfesor || fechaHoyMexico()}
+                    onChange={(e) => setGrupoEditando({ ...grupoEditando, fechaEfectivaProfesor: e.target.value })}
+                    className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">La asignación anterior se conserva hasta esta fecha; la nueva aplica desde ese día. Usa hoy o una fecha pasada.</p>
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1">Nombre del Profesor (Manual)</label>

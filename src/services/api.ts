@@ -3,16 +3,17 @@ import { notifyDataChanged } from "../utils/dataSync";
 // ============================================================
 // CONFIGURACIÓN DINÁMICA DE LA URL DEL BACKEND
 // ============================================================
-// Prioridad de resolución (de mayor a menor):
-//   1. localStorage["goku_api_url"]   → override manual del usuario (selector)
-//   2. /config.json                   → valor por defecto editable vía deploy
-//   3. VITE_API_URL (build-time)      → inyectado por Cloudflare Pages
-//   4. http://localhost:4000          → solo en desarrollo
+// Prioridad de resolución:
+//   Desarrollo: override local permitido → VITE_API_URL → localhost:4000.
+//   Producción: override incluido en /config.json → /config.json → endpoint canónico.
+// Los previews *.pages.dev se bloquean antes de resolver cualquier backend.
 // ============================================================
 
 const DEFAULT_API_URL =
   import.meta.env.VITE_API_URL ||
-  (import.meta.env.DEV ? "http://localhost:4000" : "");
+  (import.meta.env.DEV
+    ? "http://localhost:4000"
+    : "https://goku-lab-academic-management-system.onrender.com");
 
 const API_URL_STORAGE_KEY = "goku_api_url";
 
@@ -31,6 +32,22 @@ let cachedApiUrl: string | null = null;
 let cachedConfig: ApiConfig | null = null;
 let apiUrlPromise: Promise<string> | null = null;
 
+// Los previews de Cloudflare son únicamente para revisión visual.
+// No deben consultar ni modificar la base real mientras no exista un backend aislado.
+function esPreviewCloudflare(): boolean {
+  return typeof window !== "undefined" &&
+    (window.location.hostname === "pages.dev" ||
+      window.location.hostname.endsWith(".pages.dev"));
+}
+
+function protegerBackendDeProduccionEnPreview(): void {
+  if (esPreviewCloudflare()) {
+    throw new Error(
+      "Este es un preview visual aislado: el acceso al backend está deshabilitado para proteger los datos de producción."
+    );
+  }
+}
+
 async function loadConfig(): Promise<ApiConfig | null> {
   try {
     const res = await fetch("/config.json", { cache: "no-store" });
@@ -44,16 +61,35 @@ async function loadConfig(): Promise<ApiConfig | null> {
 }
 
 async function resolveApiUrl(): Promise<string> {
+  protegerBackendDeProduccionEnPreview();
   if (cachedApiUrl) return cachedApiUrl;
-
-  const stored = localStorage.getItem(API_URL_STORAGE_KEY);
-  if (stored) {
-    cachedApiUrl = stored;
-    return stored;
-  }
 
   const cfg = await loadConfig();
   cachedConfig = cfg;
+  const stored = localStorage.getItem(API_URL_STORAGE_KEY);
+  const instanciasPermitidas = cfg?.instances || [];
+
+  if (stored) {
+    const urlNormalizada = stored.replace(/\/+$/, "");
+    const urlPermitidaPorConfig = instanciasPermitidas.some(
+      (instancia) => instancia.url.replace(/\/+$/, "") === urlNormalizada
+    );
+    const urlLocalPermitida = import.meta.env.DEV &&
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(urlNormalizada);
+    // En desarrollo se permite localhost; en producción solo instancias declaradas.
+    if (urlPermitidaPorConfig || urlLocalPermitida) {
+      cachedApiUrl = stored;
+      return stored;
+    }
+    // Evita conservar endpoints antiguos o no autorizados en el navegador.
+    localStorage.removeItem(API_URL_STORAGE_KEY);
+  }
+
+  // No permitir que /config.json de producción desvíe el entorno local a producción.
+  if (import.meta.env.DEV) {
+    cachedApiUrl = DEFAULT_API_URL;
+    return DEFAULT_API_URL;
+  }
 
   if (cfg?.apiUrl) {
     cachedApiUrl = cfg.apiUrl;
@@ -83,11 +119,12 @@ export async function obtenerConfiguracionApi(): Promise<{
 }> {
   if (!cachedConfig) cachedConfig = await loadConfig();
 
-  const stored = localStorage.getItem(API_URL_STORAGE_KEY);
   const activa = await getApiUrl();
+  const stored = localStorage.getItem(API_URL_STORAGE_KEY);
 
   let origen: "localStorage" | "config.json" | "env" | "default" = "default";
   if (stored) origen = "localStorage";
+  else if (import.meta.env.DEV && DEFAULT_API_URL) origen = "env";
   else if (cachedConfig?.apiUrl) origen = "config.json";
   else if (DEFAULT_API_URL) origen = "env";
 
@@ -171,10 +208,10 @@ export async function getReagendaciones() {
   return res.json();
 }
 
-export async function crearReagendacion(data: any) {
+export async function crearReagendacion(data: any, idempotencyKey?: string) {
   const res = await apiFetch("/reagendaciones", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
     body: JSON.stringify(data),
   });
   const responseData = await res.json();
@@ -545,19 +582,39 @@ export async function registrarAbono(data: {
   nuevoMontoMensual?: number | null;
   esDescuento?: boolean;
   descuentoPorcentaje?: number;
-  mesesCubiertos?: number;
-  aplicaSaldoAFavor?: boolean;
+  idempotencyKey: string;
+  confirmarPosibleDuplicado?: boolean;
 }) {
   const res = await apiFetch("/abonos", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": data.idempotencyKey,
+    },
     body: JSON.stringify(data),
   });
   if (!res.ok) {
-    const error = await res.json();
-    throw new Error(error.error || "Error al registrar el abono");
+    const errorData = await res.json();
+    const error = new Error(errorData.error || "Error al registrar el abono");
+    (error as any).code = errorData.code;
+    (error as any).possibleDuplicate = errorData.possibleDuplicate;
+    throw error;
   }
   const responseData = await res.json();
+  notifyDataChanged({ tipo: "pago" });
+  return responseData;
+}
+
+export async function aplicarSaldoAbono(abonoId: string, idempotencyKey: string) {
+  const res = await apiFetch(`/abonos/${encodeURIComponent(abonoId)}/aplicar-saldo`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    },
+  });
+  const responseData = await res.json();
+  if (!res.ok) throw new Error(responseData.error || "Error al aplicar el crédito disponible");
   notifyDataChanged({ tipo: "pago" });
   return responseData;
 }
@@ -739,18 +796,22 @@ export async function getGastos(filtros?: { mes?: string; anio?: number; categor
   if (filtros?.categoria) params.append('categoria', filtros.categoria);
 
   const res = await apiFetch(`/gastos?${params.toString()}`);
-  if (!res.ok) throw new Error('Error al obtener gastos');
+  if (!res.ok) {
+    const detalle = await res.json().catch(() => ({}));
+    throw new Error(detalle.error || `Error al obtener gastos (HTTP ${res.status})`);
+  }
   return res.json();
 }
 
-export async function crearGasto(data: any) {
+export async function crearGasto(data: any, idempotencyKey: string) {
   const res = await apiFetch('/gastos', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Error al crear gasto');
-  return res.json();
+  const responseData = await res.json().catch(() => ({}));
+  if (!res.ok) { const error = new Error(responseData.error || "Error al crear gasto"); (error as any).code = responseData.code; throw error; }
+  return responseData;
 }
 
 export async function actualizarGasto(id: string, data: any) {
@@ -769,6 +830,21 @@ export async function eliminarGasto(id: string) {
   return res.json();
 }
 
+export async function anularAbono(abonoId: string, motivo: string) {
+  const res = await apiFetch(`/abonos/${abonoId}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ motivo }),
+  });
+  if (!res.ok) {
+    const error = await res.json();
+    throw new Error(error.error || "Error al anular el abono");
+  }
+  const responseData = await res.json();
+  notifyDataChanged({ tipo: "pago" });
+  return responseData;
+}
+
 export async function editarAbono(
   abonoId: string,
   data: {
@@ -776,6 +852,8 @@ export async function editarAbono(
     fechaAbono?: string;
     metodoAbono?: string;
     notas?: string;
+    esDescuento?: boolean;
+    descuentoPorcentaje?: number;
   }
 ) {
   const res = await apiFetch(`/abonos/${abonoId}`, {

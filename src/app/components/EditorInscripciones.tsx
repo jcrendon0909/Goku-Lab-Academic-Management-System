@@ -3,6 +3,8 @@ import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { RefreshCw, Save, Search, Check, X, Edit2 } from 'lucide-react';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, type SortState } from '../utils/tableSorting';
 
 interface Inscripcion {
   _id: string;
@@ -24,8 +26,10 @@ export function EditorInscripciones() {
   const [cargando, setCargando] = useState(true);
   const [pagina, setPagina] = useState(1);
   const [totalPaginas, setTotalPaginas] = useState(1);
+  const [totalRegistros, setTotalRegistros] = useState(0);
   const [filtro, setFiltro] = useState('');
   const [filtroGrupo, setFiltroGrupo] = useState('');
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'nombreAlumno', direction: 'asc' });
   const [editando, setEditando] = useState<Record<string, Partial<Inscripcion>>>({});
 
   const cargarDatos = useCallback(async () => {
@@ -36,18 +40,21 @@ export function EditorInscripciones() {
         limit: '50',
         filtro,
         grupo: filtroGrupo,
+        sort: sortState?.key || 'nombreAlumno',
+        direction: sortState?.direction || 'asc',
       });
       const res = await apiFetch(`/admin/inscripciones?${params.toString()}`);
       if (!res.ok) throw new Error('Error al cargar inscripciones');
       const data = await res.json();
       setInscripciones(data.inscripciones);
+      setTotalRegistros(data.total ?? data.inscripciones.length);
       setTotalPaginas(data.totalPages);
     } catch (error: any) {
       toast.error(error.message || 'Error al cargar');
     } finally {
       setCargando(false);
     }
-  }, [pagina, filtro, filtroGrupo]);
+  }, [pagina, filtro, filtroGrupo, sortState]);
 
   useEffect(() => {
     cargarDatos();
@@ -80,10 +87,12 @@ export function EditorInscripciones() {
           fechaInicioPago: cambios.fechaInicioPago,
           modalidad: cambios.modalidad,
           comentarios: cambios.comentarios,
+          correcto: cambios.correcto,
         }),
       });
-      if (!res.ok) throw new Error('Error al actualizar');
-      toast.success('✅ Actualizado');
+      const resultado = await res.json();
+      if (!res.ok) throw new Error(resultado.error || 'Error al actualizar');
+      toast.success(resultado.mensaje || '✅ Actualizado');
       setEditando(prev => {
         const newState = { ...prev };
         delete newState[id];
@@ -111,6 +120,7 @@ export function EditorInscripciones() {
         fechaInicioPago: cambios.fechaInicioPago,
         modalidad: cambios.modalidad,
         comentarios: cambios.comentarios,
+        correcto: cambios.correcto,
       };
     });
 
@@ -120,9 +130,27 @@ export function EditorInscripciones() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ updates }),
       });
-      if (!res.ok) throw new Error('Error al actualizar');
-      toast.success(`✅ ${updates.length} inscripciones actualizadas`);
-      setEditando({});
+      const resultado = await res.json();
+      if (!res.ok) throw new Error(resultado.error || 'Error al actualizar');
+
+      const exitosos = new Set(
+        (resultado.resultados || []).filter((item: any) => item.ok).map((item: any) => item.id)
+      );
+      setEditando(prev => {
+        const pendientes = { ...prev };
+        exitosos.forEach(id => delete pendientes[id]);
+        return pendientes;
+      });
+
+      if (resultado.fallidos > 0) {
+        const errores = (resultado.resultados || [])
+          .filter((item: any) => !item.ok)
+          .map((item: any) => `${item.id || 'Registro'}: ${item.error}`)
+          .join(' · ');
+        toast.error(`${resultado.mensaje} ${errores}`);
+      } else {
+        toast.success(resultado.mensaje || `✅ ${exitosos.size} inscripciones actualizadas`);
+      }
       cargarDatos();
     } catch (error: any) {
       toast.error(error.message);
@@ -135,7 +163,7 @@ export function EditorInscripciones() {
 
   if (cargando) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#F8B50E] mx-auto mb-4"></div>
           <p className="text-lg font-bold">📋 Cargando inscripciones...</p>
@@ -180,15 +208,15 @@ export function EditorInscripciones() {
         </div>
 
         {/* Filtros */}
-        <div className="bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex flex-wrap items-center gap-3 flex-shrink-0">
+        <div className="gl-filter-toolbar bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex-shrink-0">
           <div className="relative flex-1 min-w-[150px]">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-white/50" />
             <input
               type="text"
               placeholder="Buscar por alumno o ID..."
               value={filtro}
-              onChange={(e) => setFiltro(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl pl-10 pr-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
+              onChange={(e) => { setFiltro(e.target.value); setPagina(1); }}
+              className="gl-filter-control gl-filter-control--dark w-full pl-10 pr-4"
             />
           </div>
           <div className="flex-1 min-w-[120px]">
@@ -196,26 +224,26 @@ export function EditorInscripciones() {
               type="text"
               placeholder="Grupo ID..."
               value={filtroGrupo}
-              onChange={(e) => setFiltroGrupo(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
+              onChange={(e) => { setFiltroGrupo(e.target.value); setPagina(1); }}
+              className="gl-filter-control gl-filter-control--dark w-full px-4"
             />
           </div>
-          <span className="text-white/60 text-sm">{inscripciones.length} inscripciones</span>
+          <span className="text-white/60 text-sm">{totalRegistros} inscripciones</span>
         </div>
 
         {/* Tabla editable */}
         <div className="bg-white/20 backdrop-blur-md rounded-2xl overflow-hidden border border-white/20 shadow-xl flex-1 flex flex-col min-h-0">
-          <div className="overflow-x-auto overflow-y-auto flex-1">
-            <table className="w-full table-auto divide-y divide-white/10 text-sm">
+          <div className="gl-table-scroll gl-table-scroll--contained flex-1 min-h-0">
+            <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900">
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Alumno / Grupo</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Monto</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Día Pago</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Inicio Pago</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Modalidad</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Comentarios</th>
-                  <th className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider">Correcto</th>
+                  <SortableTableHead label="Alumno" sortKey="nombreAlumno" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Monto" sortKey="montoMensualidad" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Día Pago" sortKey="diaPago" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Inicio Pago" sortKey="fechaInicioPago" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Modalidad" sortKey="modalidad" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Comentarios" sortKey="comentarios" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Correcto" sortKey="correcto" sortState={sortState} onSort={(key) => { setSortState((current) => nextSortState(current, key)); setPagina(1); }} className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider" align="center" />
                   <th className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider">Acciones</th>
                 </tr>
               </thead>

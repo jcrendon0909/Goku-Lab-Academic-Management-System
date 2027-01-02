@@ -4,6 +4,8 @@ import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { Search, RefreshCw, Eye, Edit2, Trash2 } from 'lucide-react';
 import { formatearFechaDisplay, formatearFechaHoraMexico } from '../../utils/fechas';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
+import { SortableTableHead } from './ui/SortableTableHead';
 
 interface Inscripcion {
   _id: string;
@@ -29,7 +31,7 @@ export function ConsultaInscripciones() {
   const [filtroAlumno, setFiltroAlumno] = useState('');
   const [filtroGrupo, setFiltroGrupo] = useState('');
   const [filtroEstatus, setFiltroEstatus] = useState('Todos');
-  const [sortConfig, setSortConfig] = useState<{ key: keyof Inscripcion; direction: 'asc' | 'desc' } | null>(null);
+  const [sortConfig, setSortConfig] = useState<SortState | null>(null);
 
   // Editar
   const [editando, setEditando] = useState<Inscripcion | null>(null);
@@ -39,12 +41,10 @@ export function ConsultaInscripciones() {
     diaPago: 1,
     fechaInicioPago: '',
     comentarios: '',
-    estatus: 'Activa',
   });
 
-  // Eliminar
+  // Registrar baja lógica
   const [eliminando, setEliminando] = useState<Inscripcion | null>(null);
-  const [modoBorrado, setModoBorrado] = useState<'pending' | 'full'>('pending');
 
   const [guardando, setGuardando] = useState(false);
 
@@ -76,7 +76,6 @@ export function ConsultaInscripciones() {
         ? new Date(ins.fechaInicioPago).toISOString().slice(0, 10)
         : '',
       comentarios: ins.comentarios || '',
-      estatus: ins.estatus || 'Activa',
     });
   };
 
@@ -85,7 +84,7 @@ export function ConsultaInscripciones() {
     setGuardando(true);
     try {
       const res = await apiFetch(
-        `/inscripciones/${editando.idAlumno}/${editando.grupoId}`,
+        `/admin/inscripciones/${editando._id}`,
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -95,7 +94,6 @@ export function ConsultaInscripciones() {
             diaPago: form.diaPago,
             fechaInicioPago: form.fechaInicioPago,
             comentarios: form.comentarios,
-            estatus: form.estatus,
           }),
         }
       );
@@ -104,10 +102,8 @@ export function ConsultaInscripciones() {
       if (!res.ok) throw new Error(data.error || 'Error al guardar');
 
       let msg = 'Inscripción actualizada';
-      if (data.pagosRegenerados) {
-        msg += ` (${data.pagosRegenerados} pagos regenerados)`;
-      } else if (data.pagosActualizados) {
-        msg += ` (${data.pagosActualizados} pagos actualizados)`;
+      if (data.cargosFuturosActualizados) {
+        msg += ` (${data.cargosFuturosActualizados} cargos futuros actualizados)`;
       }
       toast.success(msg);
       setEditando(null);
@@ -121,7 +117,6 @@ export function ConsultaInscripciones() {
 
   const abrirEliminar = (ins: Inscripcion) => {
     setEliminando(ins);
-    setModoBorrado('pending');
   };
 
   const confirmarEliminar = async () => {
@@ -129,20 +124,21 @@ export function ConsultaInscripciones() {
     setGuardando(true);
     try {
       const res = await apiFetch(
-        `/inscripciones/${eliminando.idAlumno}/${eliminando.grupoId}?mode=${modoBorrado}`,
+        `/inscripciones/${eliminando.idAlumno}/${eliminando.grupoId}`,
         { method: 'DELETE' }
       );
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Error al eliminar');
+      if (!res.ok) throw new Error(data.error || 'Error al registrar la baja');
 
-      toast.success(
-        `Inscripción eliminada · ${data.pagosBorrados || 0} pagos` +
-          (data.abonosBorrados ? ` y ${data.abonosBorrados} abonos` : '')
-      );
+      const detalle = `${data.pagosFuturosCancelados || 0} cargos futuros cancelados`;
+      const revision = data.pagosConAbonosPendientesRevision
+        ? ` · ${data.pagosConAbonosPendientesRevision} cargos con abonos requieren revisión`
+        : '';
+      toast.success(`Baja registrada. ${detalle}${revision}`);
       setEliminando(null);
       cargarInscripciones();
     } catch (error: any) {
-      toast.error(error.message || 'Error al eliminar');
+      toast.error(error.message || 'Error al registrar la baja');
     } finally {
       setGuardando(false);
     }
@@ -173,39 +169,14 @@ export function ConsultaInscripciones() {
     return resultado;
   }, [inscripciones, filtroAlumno, filtroGrupo, filtroEstatus]);
 
-  const inscripcionesOrdenadas = useMemo(() => {
-    if (!sortConfig) return inscripcionesFiltradas;
-    const sorted = [...inscripcionesFiltradas];
-    sorted.sort((a, b) => {
-      let aVal: any = a[sortConfig.key];
-      let bVal: any = b[sortConfig.key];
-      if (aVal === undefined || aVal === null) aVal = '';
-      if (bVal === undefined || bVal === null) bVal = '';
-      if (typeof aVal === 'string') aVal = aVal.toLowerCase();
-      if (typeof bVal === 'string') bVal = bVal.toLowerCase();
-      if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
-      if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
-      return 0;
-    });
-    return sorted;
-  }, [inscripcionesFiltradas, sortConfig]);
-
-  const requestSort = (key: keyof Inscripcion) => {
-    let direction: 'asc' | 'desc' = 'asc';
-    if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
-      direction = 'desc';
-    }
-    setSortConfig({ key, direction });
-  };
-
-  const getSortIcon = (key: keyof Inscripcion) => {
-    if (!sortConfig || sortConfig.key !== key) return '⇅';
-    return sortConfig.direction === 'asc' ? '↑' : '↓';
-  };
+  const inscripcionesOrdenadas = useMemo(
+    () => sortRows(inscripcionesFiltradas, sortConfig),
+    [inscripcionesFiltradas, sortConfig]
+  );
 
   if (cargando) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#26AAA3] mx-auto mb-4"></div>
           <p className="text-lg font-bold">📋 Cargando inscripciones...</p>
@@ -242,7 +213,7 @@ export function ConsultaInscripciones() {
         </div>
 
         {/* Filtros */}
-        <div className="bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex flex-wrap items-center gap-3 flex-shrink-0">
+        <div className="gl-filter-toolbar bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex-shrink-0">
           <div className="relative flex-1 min-w-[150px]">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-white/50" />
             <input
@@ -250,7 +221,7 @@ export function ConsultaInscripciones() {
               placeholder="Buscar por alumno o ID..."
               value={filtroAlumno}
               onChange={(e) => setFiltroAlumno(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl pl-10 pr-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+              className="gl-filter-control gl-filter-control--dark w-full pl-10 pr-4"
             />
           </div>
           <div className="flex-1 min-w-[120px]">
@@ -259,13 +230,13 @@ export function ConsultaInscripciones() {
               placeholder="Grupo ID..."
               value={filtroGrupo}
               onChange={(e) => setFiltroGrupo(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+              className="gl-filter-control gl-filter-control--dark w-full px-4"
             />
           </div>
           <select
             value={filtroEstatus}
             onChange={(e) => setFiltroEstatus(e.target.value)}
-            className="bg-white/10 border border-white/20 rounded-xl px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+            className="gl-filter-control gl-filter-control--dark w-auto"
           >
             <option value="Todos" className="text-gray-900">Todos los estatus</option>
             <option value="Activa" className="text-gray-900">Activas</option>
@@ -280,28 +251,18 @@ export function ConsultaInscripciones() {
 
         {/* Tabla */}
         <div className="bg-white/20 backdrop-blur-md rounded-2xl overflow-hidden border border-white/20 shadow-xl flex-1 flex flex-col min-h-0">
-          <div className="overflow-x-auto overflow-y-auto flex-1">
-            <table className="w-full table-auto divide-y divide-white/10 text-sm">
+          <div className="gl-table-scroll gl-table-scroll--contained flex-1">
+            <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-gradient-to-r from-[#26AAA3] to-[#67A934] text-white">
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('idAlumno')}>
-                    ID Alumno {getSortIcon('idAlumno')}
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('nombreAlumno')}>
-                    Alumno {getSortIcon('nombreAlumno')}
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('grupoId')}>
-                    Grupo {getSortIcon('grupoId')}
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Modalidad</th>
-                  <th className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('montoMensualidad')}>
-                    Monto {getSortIcon('montoMensualidad')}
-                  </th>
-                  <th className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider">Día Pago</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider cursor-pointer hover:bg-white/10" onClick={() => requestSort('fechaInicioPago')}>
-                    Inicio Pago {getSortIcon('fechaInicioPago')}
-                  </th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Estatus</th>
+                  <SortableTableHead label="ID Alumno" sortKey="idAlumno" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Alumno" sortKey="nombreAlumno" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Grupo" sortKey="grupoId" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Modalidad" sortKey="modalidad" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Monto" sortKey="montoMensualidad" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} align="right" className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Día Pago" sortKey="diaPago" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} align="right" className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Inicio Pago" sortKey="fechaInicioPago" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                  <SortableTableHead label="Estatus" sortKey="estatus" sortState={sortConfig} onSort={(key) => setSortConfig((prev) => nextSortState(prev, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
                   <th className="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider">Acciones</th>
                 </tr>
               </thead>
@@ -359,7 +320,7 @@ export function ConsultaInscripciones() {
                           <button
                             onClick={() => abrirEliminar(ins)}
                             className="p-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 transition-all"
-                            title="Eliminar"
+                            title="Dar de baja"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -440,7 +401,7 @@ export function ConsultaInscripciones() {
                   className="w-full border-2 border-gray-200 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-[#26AAA3]"
                 />
                 <p className="text-xs text-orange-600 mt-1">
-                  ⚠️ Si cambias la fecha, se regenerarán los pagos pendientes.
+                  ⚠️ La fecha base solo puede cambiarse si aún no existen cargos. Los vencimientos futuros se editan desde el control de pagos.
                 </p>
               </div>
 
@@ -459,20 +420,8 @@ export function ConsultaInscripciones() {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1">
-                  Estatus
-                </label>
-                <select
-                  value={form.estatus}
-                  onChange={(e) => setForm({ ...form, estatus: e.target.value })}
-                  className="w-full border-2 border-gray-200 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-[#26AAA3]"
-                >
-                  <option value="Activa">Activa</option>
-                  <option value="Inactiva">Inactiva</option>
-                  <option value="Baja">Baja</option>
-                  <option value="Finalizada">Finalizada</option>
-                </select>
+              <div className="rounded-lg bg-blue-50 border border-blue-100 p-3 text-xs text-blue-800">
+                El estatus se administra con las acciones específicas de baja o finalización para conservar el historial.
               </div>
 
               <div>
@@ -517,7 +466,7 @@ export function ConsultaInscripciones() {
                 ⚠️
               </div>
               <h3 className="text-lg font-bold text-gray-900">
-                ¿Eliminar esta inscripción?
+                ¿Dar de baja esta inscripción?
               </h3>
             </div>
 
@@ -529,46 +478,10 @@ export function ConsultaInscripciones() {
               <div className="text-gray-600">${eliminando.montoMensualidad}/mes</div>
             </div>
 
-            <div className="space-y-3 mb-4">
-              <label className="block text-sm font-semibold text-gray-700">
-                Modo de eliminación:
-              </label>
-              <div className="space-y-2">
-                <label className="flex items-start gap-2 cursor-pointer p-2 rounded-lg hover:bg-gray-50">
-                  <input
-                    type="radio"
-                    name="modo"
-                    checked={modoBorrado === 'pending'}
-                    onChange={() => setModoBorrado('pending')}
-                    className="mt-1"
-                  />
-                  <div>
-                    <div className="text-sm font-semibold">Solo pendientes</div>
-                    <div className="text-xs text-gray-500">
-                      Borra la inscripción y los pagos Pendientes/Parciales.
-                      Conserva los pagos pagados.
-                    </div>
-                  </div>
-                </label>
-                <label className="flex items-start gap-2 cursor-pointer p-2 rounded-lg hover:bg-gray-50">
-                  <input
-                    type="radio"
-                    name="modo"
-                    checked={modoBorrado === 'full'}
-                    onChange={() => setModoBorrado('full')}
-                    className="mt-1"
-                  />
-                  <div>
-                    <div className="text-sm font-semibold text-rose-700">
-                      Borrado completo
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      Borra TODO: inscripción, todos los pagos y todos los
-                      abonos de este grupo. No se puede deshacer.
-                    </div>
-                  </div>
-                </label>
-              </div>
+            <div className="rounded-lg bg-amber-50 border border-amber-100 p-3 mb-4 text-sm text-amber-900">
+              La inscripción quedará en estatus Baja. Se conservarán todos los cargos y abonos históricos.
+              Solo se cancelarán cargos futuros pendientes que no tengan abonos. Los cargos futuros con movimientos
+              se conservarán para revisión; no se borrará información contable.
             </div>
 
             <div className="flex justify-end gap-2">
@@ -584,7 +497,7 @@ export function ConsultaInscripciones() {
                 disabled={guardando}
                 className="px-4 py-2 bg-gradient-to-r from-red-500 to-red-600 text-white rounded-lg text-sm font-bold hover:scale-105 transition-all disabled:opacity-50"
               >
-                {guardando ? 'Eliminando...' : 'Sí, eliminar'}
+                {guardando ? 'Registrando baja...' : 'Sí, dar de baja'}
               </button>
             </div>
           </div>

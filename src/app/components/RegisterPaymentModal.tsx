@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { fechaHoyMexico } from '../../utils/fechas';
 
@@ -13,12 +13,11 @@ interface RegisterPaymentModalProps {
         idAlumno: string,
         grupoId: string,
         nombreAlumno: string,
+        idempotencyKey: string,
         nuevoMontoMensual?: number,
         esDescuento?: boolean,
         descuentoPorcentaje?: number,
-        mesesCubiertos?: number,
-        aplicaSaldoAFavor?: boolean
-    ) => void;
+    ) => void | Promise<void>;
 }
 
 export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPaymentModalProps) {
@@ -27,13 +26,15 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
     const [fechaAbono, setFechaAbono] = useState<string>(fechaHoyMexico());
     const [esDescuento, setEsDescuento] = useState<boolean>(false);
     const [descuentoPorcentaje, setDescuentoPorcentaje] = useState<number>(0);
-    const [mesesCubiertos, setMesesCubiertos] = useState<number>(1);
-    const [aplicaSaldoAFavor, setAplicaSaldoAFavor] = useState<boolean>(false);
     const [cambiarTarifa, setCambiarTarifa] = useState<boolean>(false);
-    const [nuevoMonto, setNuevoMonto] = useState<number | string>(payment.montoTotal || 0);
+    const [nuevoMonto, setNuevoMonto] = useState<number | string>(payment.montoOriginal ?? payment.montoTotal ?? 0);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    // Reutiliza la misma clave solo cuando se reintenta exactamente la misma operación.
+    const idempotencyKeys = useRef(new Map<string, string>());
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isSubmitting) return;
 
         const montoAbono = Number(monto);
         // ✅ Permitir 0, pero no valores negativos
@@ -56,20 +57,41 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
             return;
         }
 
-        onConfirm(
+        const huellaOperacion = JSON.stringify({
             pagoId,
             montoAbono,
             metodo,
             fechaAbono,
-            payment.idAlumno,
-            payment.grupoId,
-            payment.nombreAlumno,
-            tarifaFutura,
+            idAlumno: payment.idAlumno,
+            grupoId: payment.grupoId,
+            nuevoMontoMensual: tarifaFutura ?? null,
             esDescuento,
-            esDescuento && montoAbono > 0 ? descuentoPorcentaje : 0,
-            mesesCubiertos,
-            aplicaSaldoAFavor
-        );
+            descuentoPorcentaje: esDescuento && montoAbono > 0 ? descuentoPorcentaje : 0,
+        });
+        let idempotencyKey = idempotencyKeys.current.get(huellaOperacion);
+        if (!idempotencyKey) {
+            idempotencyKey = crypto.randomUUID();
+            idempotencyKeys.current.set(huellaOperacion, idempotencyKey);
+        }
+
+        setIsSubmitting(true);
+        try {
+            await onConfirm(
+                pagoId,
+                montoAbono,
+                metodo,
+                fechaAbono,
+                payment.idAlumno,
+                payment.grupoId,
+                payment.nombreAlumno,
+                idempotencyKey,
+                tarifaFutura,
+                esDescuento,
+                esDescuento && montoAbono > 0 ? descuentoPorcentaje : 0,
+            );
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -166,37 +188,9 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
                             )}
                         </div>
 
-                        <div className="flex items-center gap-3">
-                            <label className="flex items-center gap-2 cursor-pointer group">
-                                <input
-                                    type="checkbox"
-                                    checked={aplicaSaldoAFavor}
-                                    onChange={(e) => setAplicaSaldoAFavor(e.target.checked)}
-                                    className="w-4 h-4 text-green-600 rounded border-gray-300 focus:ring-green-500"
-                                />
-                                <span className="text-xs font-bold text-gray-700 group-hover:text-green-700 transition-colors">
-                                    Genera saldo a favor
-                                </span>
-                            </label>
-                            {aplicaSaldoAFavor && (
-                                <span className="text-[10px] text-green-600 font-medium">
-                                    (El excedente se acumulará para el próximo mes)
-                                </span>
-                            )}
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                            <label className="text-xs font-bold text-gray-700">Meses que cubre este abono:</label>
-                            <select
-                                value={mesesCubiertos}
-                                onChange={(e) => setMesesCubiertos(Number(e.target.value))}
-                                className="bg-gray-50 border border-gray-200 rounded-lg px-2 py-1 text-sm font-bold text-gray-900 focus:outline-none focus:border-cyan-500"
-                            >
-                                {[1, 2, 3, 4, 5, 6].map((n) => (
-                                    <option key={n} value={n}>{n}</option>
-                                ))}
-                            </select>
-                        </div>
+                        <p className="text-xs text-gray-500">
+                            El sistema aplicará automáticamente el abono a las mensualidades pendientes, en orden cronológico.
+                        </p>
                     </div>
 
                     {/* Switch para cambiar tarifa */}
@@ -245,15 +239,17 @@ export function RegisterPaymentModal({ payment, onClose, onConfirm }: RegisterPa
                         <button
                             type="button"
                             onClick={onClose}
+                            disabled={isSubmitting}
                             className="px-5 py-2.5 rounded-xl text-xs font-bold text-gray-500 hover:bg-gray-100 transition-colors"
                         >
                             Cancelar
                         </button>
                         <button
                             type="submit"
-                            className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-cyan-500 hover:bg-cyan-600 shadow-sm shadow-cyan-500/20 transition-all"
+                            disabled={isSubmitting}
+                            className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-cyan-500 hover:bg-cyan-600 shadow-sm shadow-cyan-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            Confirmar Abono
+                            {isSubmitting ? 'Registrando...' : 'Confirmar Abono'}
                         </button>
                     </div>
                 </form>

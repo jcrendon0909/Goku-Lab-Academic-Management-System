@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
@@ -52,6 +52,15 @@ const InscripcionForm: React.FC<InscripcionFormProps> = ({ onClose, onSuccess, a
   const [cargando, setCargando] = useState(false);
   const [paso, setPaso] = useState(1);
   const [crearNuevoGrupo, setCrearNuevoGrupo] = useState(false);
+  const idempotencyKeysRef = useRef<Record<string, { fingerprint: string; key: string }>>({});
+  const obtenerClaveIdempotencia = (paso: string, payload: unknown) => {
+    const fingerprint = JSON.stringify(payload);
+    const actual = idempotencyKeysRef.current[paso];
+    if (!actual || actual.fingerprint !== fingerprint) {
+      idempotencyKeysRef.current[paso] = { fingerprint, key: crypto.randomUUID() };
+    }
+    return idempotencyKeysRef.current[paso].key;
+  };
 
   const { control, handleSubmit, watch, setValue, formState: { errors } } = useForm<InscripcionFormData>({
     defaultValues: {
@@ -152,21 +161,22 @@ const InscripcionForm: React.FC<InscripcionFormProps> = ({ onClose, onSuccess, a
 
       // === PASO 1: Si es alumno NUEVO, lo creamos primero ===
       if (!alumnoInicial) {
+        const alumnoPayload = {
+          nombreAlumno: data.nombreAlumno,
+          telefono: data.telefono || '',
+          email: data.email || '',
+          fechaNacimiento: data.fechaNacimiento || null,
+          tutor: data.tutor || '',
+          descuento: data.descuento || 0,
+          notasInternas: data.notasInternas || '',
+          observaciones: data.observaciones || '',
+          estatus: 'Activo',
+          modalidad: data.modalidad
+        };
         const resAlumno = await apiFetch('/alumnos', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            nombreAlumno: data.nombreAlumno,
-            telefono: data.telefono || '',
-            email: data.email || '',
-            fechaNacimiento: data.fechaNacimiento || null,
-            tutor: data.tutor || '',
-            descuento: data.descuento || 0,
-            notasInternas: data.notasInternas || '',
-            observaciones: data.observaciones || '',
-            estatus: 'Activo',
-            modalidad: data.modalidad
-          })
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': obtenerClaveIdempotencia('alumno', alumnoPayload) },
+          body: JSON.stringify(alumnoPayload)
         });
 
         if (!resAlumno.ok) {
@@ -184,21 +194,22 @@ const InscripcionForm: React.FC<InscripcionFormProps> = ({ onClose, onSuccess, a
         const cursoNombre = cursos.find(c => c.idCurso === data.idCurso)?.nombreCurso || '';
         const profesorNombre = profesores.find(p => p.idProfesor === data.idProfesor)?.nombre || '';
 
+        const grupoPayload = {
+          idCurso: data.idCurso,
+          nombreCurso: cursoNombre,
+          diaClase: data.diaClase,
+          horaClase: data.horaClase,
+          duracionClase: data.duracionClase,
+          idProfesor: data.idProfesor,
+          nombreProfesor: profesorNombre,
+          capacidadMaxima: 20,
+          Estatus: 'Activo',
+          precioMensualidad: data.montoMensualidad
+        };
         const resGrupo = await apiFetch('/grupos', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            idCurso: data.idCurso,
-            nombreCurso: cursoNombre,
-            diaClase: data.diaClase,
-            horaClase: data.horaClase,
-            duracionClase: data.duracionClase,
-            idProfesor: data.idProfesor,
-            nombreProfesor: profesorNombre,
-            capacidadMaxima: 20,
-            Estatus: 'Activo',
-            precioMensualidad: data.montoMensualidad
-          })
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': obtenerClaveIdempotencia('grupo', grupoPayload) },
+          body: JSON.stringify(grupoPayload)
         });
 
         if (!resGrupo.ok) {
@@ -233,7 +244,7 @@ const InscripcionForm: React.FC<InscripcionFormProps> = ({ onClose, onSuccess, a
 
       const res = await apiFetch('/inscripciones', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': obtenerClaveIdempotencia('inscripcion', payload) },
         body: JSON.stringify(payload)
       });
 
@@ -242,6 +253,7 @@ const InscripcionForm: React.FC<InscripcionFormProps> = ({ onClose, onSuccess, a
         throw new Error(error.error || 'Error al crear inscripción');
       }
 
+      idempotencyKeysRef.current = {};
       toast.success('🎉 ¡Inscripción creada correctamente!');
       onSuccess();
       onClose();

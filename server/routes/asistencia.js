@@ -1,4 +1,5 @@
 import express from 'express';
+import { requireRole } from '../middleware/auth.js';
 import mongoose from 'mongoose';
 import Asistencia from '../models/Asistencia.js';
 import SesionClase from '../models/SesionClase.js';
@@ -6,7 +7,10 @@ import Grupo from '../models/Grupo.js';
 import Inscripcion from '../models/Inscripcion.js';
 import Reagendacion from '../models/Reagendacion.js';
 import ClaseCancelada from '../models/ClaseCancelada.js';
-import { fechaHoyCalendarioMexico, horaMexico, fechaCalendarioMexico, rangoDiaMexico } from '../utils/fechasCalendario.js';
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
+import { validarFormatoRegistrosAsistencia } from "../utils/asistenciaValidation.js";
+import { filtroInscripcionVigenteEnFecha } from "../utils/filtroInscripcionVigenteEnFecha.js";
+import { parseFechaCalendario, fechaHoyCalendarioMexico, horaMexico, fechaCalendarioMexico, rangoDiaMexico } from '../utils/fechasCalendario.js';
 
 const router = express.Router();
 
@@ -73,18 +77,143 @@ function calcularHoraFin(horaInicio, duracion) {
  * Regla: inscripción con estatus 'Activa' O ('Finalizada' pero fechaFin >= fecha).
  * También excluye 'Baja' e 'Inactiva'.
  */
+async function puedeAccederGrupo(req, idGrupo, fechaReferencia = fechaHoyCalendarioMexico()) {
+  if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
+  const idProfesor = String(req.user?.idProfesor || "");
+  if (!idProfesor) return false;
+  const grupo = await Grupo.findOne({ IdGrupo: idGrupo }).lean();
+  if (!grupo) return false;
+  const asignacion = obtenerAsignacionProfesorEnFecha(grupo, parseFechaCalendario(fechaReferencia));
+  return Boolean(asignacion && asignacion.idProfesor === idProfesor);
+}
+
+async function puedeAccederSesion(req, sesion) {
+  if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
+  const idProfesor = String(req.user?.idProfesor || "");
+  if (!idProfesor) return false;
+  const profesoresSesion = [
+    sesion.idProfesorTitular,
+    sesion.idProfesorReal,
+  ].filter(Boolean).map(String);
+  // Si la sesión conserva snapshot de profesor, ese registro histórico manda.
+  // No conceder acceso por la asignación actual del grupo cuando contradice el snapshot.
+  if (profesoresSesion.length > 0) return profesoresSesion.includes(idProfesor);
+  return puedeAccederGrupo(req, sesion.idGrupo, sesion.fecha);
+}
+
+async function filtrarAsistenciasAccesibles(req, asistencias) {
+  if (String(req.user?.rol || "").toLowerCase() === "admin") return asistencias;
+
+  const permitidas = [];
+  for (const asistencia of asistencias) {
+    const sesion =
+      asistencia.idSesion && typeof asistencia.idSesion === "object"
+        ? asistencia.idSesion
+        : null;
+    const fecha = asistencia.fecha instanceof Date
+      ? asistencia.fecha.toISOString().slice(0, 10)
+      : String(asistencia.fecha || "").slice(0, 10);
+    const acceso = sesion
+      ? await puedeAccederSesion(req, sesion)
+      : await puedeAccederGrupo(req, asistencia.idGrupo, fecha);
+    if (acceso) permitidas.push(asistencia);
+  }
+  return permitidas;
+}
+
+async function puedeAccederReagendacion(req, reagendacion) {
+  if (String(req.user?.rol || "").toLowerCase() === "admin") return true;
+  const idProfesor = String(req.user?.idProfesor || "");
+  if (!idProfesor) return false;
+
+  if (String(reagendacion.idProfesorOriginal || "") === idProfesor ||
+      String(reagendacion.idProfesorNuevo || "") === idProfesor) {
+    return true;
+  }
+
+  const accesoOrigen = reagendacion.idGrupoOrigen && reagendacion.fechaHoraOriginal
+    ? await puedeAccederGrupo(
+        req,
+        reagendacion.idGrupoOrigen,
+        fechaCalendarioMexico(reagendacion.fechaHoraOriginal)
+      )
+    : false;
+  if (accesoOrigen) return true;
+
+  return Boolean(
+    reagendacion.idGrupoNuevo &&
+    reagendacion.fechaHoraNueva &&
+    await puedeAccederGrupo(
+      req,
+      reagendacion.idGrupoNuevo,
+      fechaCalendarioMexico(reagendacion.fechaHoraNueva)
+    )
+  );
+}
+
 async function alumnosVigentesEnGrupo(idGrupo, fecha) {
   const inscripciones = await Inscripcion.find({
     grupoId: idGrupo,
-    $or: [
-      { estatus: 'Activa' },
-      { estatus: 'Finalizada', fechaFin: { $gte: fecha } },
-    ],
+    ...filtroInscripcionVigenteEnFecha(fecha),
   })
     .lean()
-    .select('idAlumno nombreAlumno modalidad estatus fechaInicioPago fechaFin -_id');
+    .select('idAlumno nombreAlumno modalidad estatus fechaInicioPago fechaInscripcion fechaFin -_id');
 
   return inscripciones;
+}
+
+/**
+ * Valida que cada registro corresponda a un alumno inscrito o a una
+ * reagendación real hacia el grupo/fecha/sesión. Nunca confiar en IDs enviados
+ * por el navegador sin comprobar su relación con la sesión.
+ */
+async function validarAlumnosParaAsistencia(registros, { idGrupo, fecha, idSesion = null }) {
+  const errorFormato = validarFormatoRegistrosAsistencia(registros);
+  if (errorFormato) return errorFormato;
+  const regulares = [];
+  const reagendados = [];
+
+  for (const registro of registros) {
+    const idAlumno = String(registro.idAlumno).trim();
+    const tipoRegistro = registro.tipoRegistro || 'regular';
+    if (tipoRegistro === 'regular') {
+      regulares.push(idAlumno);
+    } else {
+      reagendados.push({ idAlumno, idReagendacion: String(registro.idReagendacion).trim() });
+    }
+  }
+
+  const fechaDia = fecha instanceof Date ? fecha : parseFechaUTC(String(fecha).slice(0, 10));
+  if (Number.isNaN(fechaDia.getTime())) return 'La fecha de asistencia no es válida.';
+  if (regulares.length) {
+    const inscripciones = await Inscripcion.find({
+      idAlumno: { $in: regulares },
+      grupoId: idGrupo,
+      ...filtroInscripcionVigenteEnFecha(fechaDia),
+    }).select('idAlumno').lean();
+    const permitidos = new Set(inscripciones.map((inscripcion) => String(inscripcion.idAlumno)));
+    if (regulares.some((idAlumno) => !permitidos.has(idAlumno))) {
+      return 'La lista incluye alumnos que no tienen una inscripción vigente en este grupo para la fecha indicada.';
+    }
+  }
+
+  const fechaStr = fechaDia.toISOString().slice(0, 10);
+  const rangoDestino = rangoDiaMexico(new Date(`${fechaStr}T12:00:00.000Z`));
+  for (const registro of reagendados) {
+    const reagendacion = await Reagendacion.findOne({
+      ReagendacionId: registro.idReagendacion,
+      idAlumno: registro.idAlumno,
+      idGrupoNuevo: idGrupo,
+      fechaHoraNueva: { $gte: rangoDestino.inicio, $lt: rangoDestino.fin },
+      estatus: 'reagendado',
+      ...(idSesion ? { idSesionDestino: idSesion } : {}),
+    }).select('ReagendacionId').lean();
+    if (!reagendacion) {
+      return 'La lista incluye una reagendación que no corresponde a este alumno, grupo, fecha o sesión.';
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -93,6 +222,9 @@ async function alumnosVigentesEnGrupo(idGrupo, fecha) {
  */
 async function obtenerOCrearSesion(grupo, fechaStr) {
   const fecha = parseFechaUTC(fechaStr);
+  const asignacionProfesor = obtenerAsignacionProfesorEnFecha(grupo, fecha);
+  const idProfesorTitular = asignacionProfesor?.idProfesor || "";
+  const nombreProfesorTitular = asignacionProfesor?.nombreProfesor || "";
   const horaInicio = grupo.horaClase || '';
   const horaFin = calcularHoraFin(horaInicio, grupo.duracionClase);
 
@@ -112,10 +244,10 @@ async function obtenerOCrearSesion(grupo, fechaStr) {
     horaInicio,
     horaFin,
     duracionClase: grupo.duracionClase || '1:30 hr',
-    idProfesorTitular: grupo.idProfesor || '',
-    nombreProfesorTitular: grupo.nombreProfesor || '',
-    idProfesorReal: grupo.idProfesor || '',
-    nombreProfesorReal: grupo.nombreProfesor || '',
+    idProfesorTitular,
+    nombreProfesorTitular,
+    idProfesorReal: idProfesorTitular,
+    nombreProfesorReal: nombreProfesorTitular,
     estado: 'programada',
   });
 
@@ -180,6 +312,10 @@ router.get('/profesor/:idProfesor', async (req, res) => {
     if (!idProfesor) {
       return res.status(400).json({ error: 'ID de profesor requerido' });
     }
+    if (String(req.user?.rol || "").toLowerCase() !== "admin" &&
+        String(req.user?.idProfesor || "") !== String(idProfesor)) {
+      return res.status(403).json({ error: "Solo puedes consultar tu propia asistencia." });
+    }
     if (!fecha) {
       fecha = fechaHoyCalendarioMexico();
     }
@@ -188,11 +324,14 @@ router.get('/profesor/:idProfesor', async (req, res) => {
     const diaSemana = getDiaSemanaCapitalizado(fecha);
 
     // 1. Grupos activos del profesor que dan clase ese día
-    const grupos = await Grupo.find({
-      idProfesor,
+    const gruposCandidatos = await Grupo.find({
       Estatus: 'Activo',
       diaClase: diaSemana,
     }).lean();
+    const fechaConsulta = parseFechaCalendario(fecha);
+    const grupos = gruposCandidatos.filter((grupo) =>
+      obtenerAsignacionProfesorEnFecha(grupo, fechaConsulta)?.idProfesor === String(idProfesor)
+    );
 
     // 2. Para cada grupo: alumnos vigentes + asistencias + estado de sesión
     const gruposConAlumnos = await Promise.all(
@@ -297,21 +436,83 @@ router.get('/profesor/:idProfesor', async (req, res) => {
 // Guarda asistencias en lote (compatibilidad con frontend actual).
 // Internamente también actualiza la SesionClase correspondiente.
 // ============================================================
-router.post('/guardar', async (req, res) => {
+router.post('/guardar', requireRole("admin", "profesor"), async (req, res) => {
   try {
-    const { asistencias, estadoSesion, observaciones, registradoPor } = req.body;
+    const { asistencias, estadoSesion, observaciones } = req.body;
 
     if (!asistencias || !Array.isArray(asistencias) || asistencias.length === 0) {
       return res.status(400).json({ error: 'No se enviaron asistencias' });
     }
 
-    // Agrupar por (idGrupo, fecha) para actualizar la sesión
+    for (const asistencia of asistencias) {
+      if (!asistencia || !asistencia.idGrupo || !asistencia.fecha) {
+        return res.status(400).json({ error: "Cada asistencia debe incluir grupo y fecha." });
+      }
+      const fechaTexto = String(asistencia.fecha);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaTexto)) {
+        return res.status(400).json({ error: "Una de las fechas de asistencia no es válida." });
+      }
+      const fecha = parseFechaUTC(fechaTexto);
+      if (Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== fechaTexto) {
+        return res.status(400).json({ error: "Una de las fechas de asistencia no es válida." });
+      }
+    }
+
+    // Un profesor solo puede registrar asistencia en grupos donde está asignado
+    // como titular o como profesor real de la sesión.
+    if (String(req.user?.rol || "").toLowerCase() !== "admin") {
+      for (const asistencia of asistencias) {
+        const fecha = parseFechaUTC(asistencia.fecha);
+        const sesion = await SesionClase.findOne({
+          idGrupo: asistencia.idGrupo,
+          fecha,
+        }).lean();
+        // Si ya existe una sesión, su asignación histórica/snapshot es la autoridad.
+        // La asignación actual del grupo no debe permitir sobrescribir la asistencia de otro profesor.
+        const accesoPermitido = sesion
+          ? await puedeAccederSesion(req, sesion)
+          : await puedeAccederGrupo(req, asistencia.idGrupo, asistencia.fecha);
+        if (!accesoPermitido) {
+          return res.status(403).json({
+            error: "No tienes permisos para registrar asistencia en el grupo " + asistencia.idGrupo,
+          });
+        }
+      }
+    }
+
+    const gruposParaValidar = new Map();
+    for (const asistencia of asistencias) {
+      if (!asistencia?.idGrupo || !asistencia?.fecha) {
+        return res.status(400).json({ error: "Cada asistencia debe incluir grupo y fecha." });
+      }
+      const fecha = parseFechaUTC(asistencia.fecha);
+      if (Number.isNaN(fecha.getTime())) {
+        return res.status(400).json({ error: "Una de las fechas de asistencia no es válida." });
+      }
+      const llave = String(asistencia.idGrupo) + "::" + fecha.toISOString().slice(0, 10);
+      if (!gruposParaValidar.has(llave)) gruposParaValidar.set(llave, { idGrupo: asistencia.idGrupo, fecha });
+    }
+    for (const { idGrupo, fecha } of gruposParaValidar.values()) {
+      const registros = asistencias.filter((a) =>
+        String(a.idGrupo) === String(idGrupo) && parseFechaUTC(a.fecha).getTime() === fecha.getTime()
+      );
+      const errorValidacion = await validarAlumnosParaAsistencia(registros, { idGrupo, fecha });
+      if (errorValidacion) return res.status(400).json({ error: errorValidacion });
+    }
+
+    if (estadoSesion !== undefined && !['programada', 'dada', 'cancelada', 'no_asistio'].includes(estadoSesion)) {
+      return res.status(400).json({ error: 'Estado de sesión inválido.' });
+    }
+
+    // Agrupar por (grupo, fecha) para actualizar la sesión
     const gruposFechas = new Set();
     asistencias.forEach((a) => {
       gruposFechas.add(`${a.idGrupo}::${a.fecha}`);
     });
 
     // 1. Upsert de asistencias
+    const esAdmin = String(req.user?.rol || "").toLowerCase() === "admin";
+    const usuarioRegistro = req.user?.usuario || "admin";
     const ops = asistencias.map((a) => ({
       updateOne: {
         filter: {
@@ -322,7 +523,9 @@ router.post('/guardar', async (req, res) => {
         },
         update: {
           $set: {
-            idProfesor: a.idProfesor,
+            // La identidad del profesor y el usuario que registra provienen del JWT,
+            // no de campos manipulables del payload enviado por el navegador.
+            idProfesor: esAdmin ? (a.idProfesor || "") : String(req.user?.idProfesor || ""),
             estado: a.estado || 'ausente',
             comentario: a.comentario || '',
             horaInicio: a.horaInicio || '',
@@ -330,7 +533,7 @@ router.post('/guardar', async (req, res) => {
             tipoRegistro: a.tipoRegistro || 'regular',
             idGrupoRegular: a.idGrupoRegular || a.idGrupo,
             idReagendacion: a.idReagendacion || '',
-            registradoPor: registradoPor || '',
+            registradoPor: usuarioRegistro,
             updatedAt: new Date(),
           },
           $setOnInsert: {
@@ -357,6 +560,7 @@ router.post('/guardar', async (req, res) => {
         idGrupo,
         fecha: { $gte: inicio, $lte: fin },
         tipoRegistro: 'regular',
+        estado: { $ne: "cancelado" },
       }).lean();
 
       const totalPresentes = asistenciasDelDia.filter((a) => a.estado === 'presente').length;
@@ -374,9 +578,10 @@ router.post('/guardar', async (req, res) => {
       } else if (sesion.estado === 'programada') {
         sesion.estado = 'dada';
       }
+      if (sesion.estado === 'cancelada') sesion.canceladoPor = req.user?.usuario || "";
 
       if (observaciones !== undefined) sesion.observaciones = observaciones;
-      if (registradoPor) sesion.registradoPor = registradoPor;
+      sesion.registradoPor = req.user?.usuario || "";
 
       await sesion.save();
 
@@ -419,10 +624,11 @@ router.get('/alumno/:idAlumno', async (req, res) => {
     }
     if (tipoRegistro) filtro.tipoRegistro = tipoRegistro;
 
-    const asistencias = await Asistencia.find(filtro)
+    const registros = await Asistencia.find(filtro)
       .sort({ fecha: -1 })
-      .populate('idSesion', 'estado idProfesorReal nombreProfesorReal')
+      .populate('idSesion', 'estado idProfesorTitular idProfesorReal idGrupo fecha nombreProfesorReal')
       .lean();
+    const asistencias = await filtrarAsistenciasAccesibles(req, registros);
 
     res.json(asistencias);
   } catch (error) {
@@ -445,6 +651,16 @@ router.get('/sesion', async (req, res) => {
     const grupo = await Grupo.findOne({ IdGrupo: idGrupo }).lean();
     if (!grupo) {
       return res.status(404).json({ error: `Grupo no encontrado: ${idGrupo}` });
+    }
+    const sesionExistente = await SesionClase.findOne({
+      idGrupo,
+      fecha: { $gte: rangoDiaUTC(fecha).inicio, $lt: rangoDiaUTC(fecha).fin },
+    }).lean();
+    const accesoPermitido = sesionExistente
+      ? await puedeAccederSesion(req, sesionExistente)
+      : await puedeAccederGrupo(req, idGrupo, fecha);
+    if (!accesoPermitido) {
+      return res.status(403).json({ error: "No tienes permisos para consultar esta sesión o grupo." });
     }
 
     const sesion = await obtenerOCrearSesion(grupo, fecha);
@@ -477,6 +693,9 @@ router.get('/sesion/:id', async (req, res) => {
     if (!sesion) {
       return res.status(404).json({ error: 'Sesión no encontrada' });
     }
+    if (!(await puedeAccederSesion(req, sesion))) {
+      return res.status(403).json({ error: "No tienes permisos para consultar esta sesión." });
+    }
 
     const grupo = await Grupo.findOne({ IdGrupo: sesion.idGrupo }).lean();
     const inscripciones = await alumnosVigentesEnGrupo(sesion.idGrupo, sesion.fecha);
@@ -489,7 +708,7 @@ router.get('/sesion/:id', async (req, res) => {
 
     const asistMap = {};
     asistencias.forEach((a) => {
-      asistMap[a.idAlumno] = a;
+      asistMap[`${a.idAlumno}::${a.tipoRegistro || 'regular'}`] = a;
     });
 
     // Alumnos regulares + alumnos en reagendación hacia esta sesión
@@ -503,8 +722,8 @@ router.get('/sesion/:id', async (req, res) => {
       nombreAlumno: ins.nombreAlumno,
       modalidad: ins.modalidad,
       tipoRegistro: 'regular',
-      estado: asistMap[ins.idAlumno]?.estado || 'ausente',
-      comentario: asistMap[ins.idAlumno]?.comentario || '',
+      estado: asistMap[`${ins.idAlumno}::regular`]?.estado || 'ausente',
+      comentario: asistMap[`${ins.idAlumno}::regular`]?.comentario || '',
     }));
 
     for (const reag of reagendacionesHacia) {
@@ -514,8 +733,8 @@ router.get('/sesion/:id', async (req, res) => {
         modalidad: reag.modalidad || 'Presencial',
         tipoRegistro: 'reagendacion',
         idReagendacion: reag.ReagendacionId,
-        estado: asistMap[reag.idAlumno]?.estado || 'pendiente',
-        comentario: asistMap[reag.idAlumno]?.comentario || '',
+        estado: asistMap[`${reag.idAlumno}::reagendacion`]?.estado || 'pendiente',
+        comentario: asistMap[`${reag.idAlumno}::reagendacion`]?.comentario || '',
       });
     }
 
@@ -530,18 +749,36 @@ router.get('/sesion/:id', async (req, res) => {
 // PUT /sesion/:id/lista
 // Guarda la lista completa de una sesión (reemplaza lo existente).
 // ============================================================
-router.put('/sesion/:id/lista', async (req, res) => {
+router.put('/sesion/:id/lista', requireRole("admin", "profesor"), async (req, res) => {
   try {
     const { id } = req.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ error: 'ID de sesión inválido' });
     }
 
-    const { alumnos, estadoSesion, observaciones, registradoPor } = req.body;
+    const { alumnos, estadoSesion, observaciones } = req.body;
 
     const sesion = await SesionClase.findById(id);
     if (!sesion) {
       return res.status(404).json({ error: 'Sesión no encontrada' });
+    }
+    if (!(await puedeAccederSesion(req, sesion))) {
+      return res.status(403).json({ error: "No tienes permisos para modificar esta sesión." });
+    }
+    if (estadoSesion !== undefined && !['programada', 'dada', 'cancelada', 'no_asistio'].includes(estadoSesion)) {
+      return res.status(400).json({ error: 'Estado de sesión inválido.' });
+    }
+
+    if (alumnos !== undefined) {
+      if (!Array.isArray(alumnos)) {
+        return res.status(400).json({ error: "La lista de alumnos no es válida." });
+      }
+      const errorValidacion = await validarAlumnosParaAsistencia(alumnos, {
+        idGrupo: sesion.idGrupo,
+        fecha: sesion.fecha,
+        idSesion: sesion._id,
+      });
+      if (errorValidacion) return res.status(400).json({ error: errorValidacion });
     }
 
     const fechaStr = sesion.fecha.toISOString().split('T')[0];
@@ -554,6 +791,7 @@ router.put('/sesion/:id/lista', async (req, res) => {
           filter: {
             idAlumno: a.idAlumno,
             idSesion: sesion._id,
+            tipoRegistro: a.tipoRegistro || 'regular',
           },
           update: {
             $set: {
@@ -567,7 +805,7 @@ router.put('/sesion/:id/lista', async (req, res) => {
               tipoRegistro: a.tipoRegistro || 'regular',
               idGrupoRegular: a.idGrupoRegular || sesion.idGrupo,
               idReagendacion: a.idReagendacion || '',
-              registradoPor: registradoPor || '',
+              registradoPor: req.user?.usuario || "",
               updatedAt: new Date(),
             },
             $setOnInsert: { createdAt: new Date() },
@@ -605,8 +843,9 @@ router.put('/sesion/:id/lista', async (req, res) => {
     } else if (sesion.estado === 'programada') {
       sesion.estado = 'dada';
     }
+    if (sesion.estado === 'cancelada') sesion.canceladoPor = req.user?.usuario || "";
     if (observaciones !== undefined) sesion.observaciones = observaciones;
-    if (registradoPor) sesion.registradoPor = registradoPor;
+    sesion.registradoPor = req.user?.usuario || "";
 
     await sesion.save();
 
@@ -624,10 +863,10 @@ router.put('/sesion/:id/lista', async (req, res) => {
 // PATCH /sesion/:id/estado
 // Cambia el estado de la sesión (dada / cancelada / no_asistio).
 // ============================================================
-router.patch('/sesion/:id/estado', async (req, res) => {
+router.patch('/sesion/:id/estado', requireRole("admin", "profesor"), async (req, res) => {
   try {
     const { id } = req.params;
-    const { estado, motivo, canceladoPor, observaciones, registradoPor } = req.body;
+    const { estado, motivo, observaciones } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({ error: 'ID de sesión inválido' });
@@ -638,17 +877,20 @@ router.patch('/sesion/:id/estado', async (req, res) => {
 
     const sesion = await SesionClase.findById(id);
     if (!sesion) return res.status(404).json({ error: 'Sesión no encontrada' });
+    if (!(await puedeAccederSesion(req, sesion))) {
+      return res.status(403).json({ error: "No tienes permisos para modificar esta sesión." });
+    }
 
     sesion.estado = estado;
     if (motivo !== undefined) sesion.motivo = motivo;
-    if (canceladoPor !== undefined) sesion.canceladoPor = canceladoPor;
+    if (estado === 'cancelada') sesion.canceladoPor = req.user?.usuario || ''; 
     if (observaciones !== undefined) sesion.observaciones = observaciones;
-    if (registradoPor) sesion.registradoPor = registradoPor;
+    sesion.registradoPor = req.user?.usuario || ''; 
 
     await sesion.save();
 
     // Puente con el sistema viejo (calendario y notificaciones)
-    await sincronizarClaseCancelada(sesion, motivo, canceladoPor);
+    await sincronizarClaseCancelada(sesion, motivo, sesion.canceladoPor);
 
     res.json({ ok: true, sesion });
   } catch (error) {
@@ -662,7 +904,7 @@ router.patch('/sesion/:id/estado', async (req, res) => {
 // Cambia el profesor REAL de UNA sesión (sustituto de un día).
 // No afecta al Grupo.
 // ============================================================
-router.patch('/sesion/:id/sustituto', async (req, res) => {
+router.patch('/sesion/:id/sustituto', requireRole("admin"), async (req, res) => {
   try {
     const { id } = req.params;
     const { idProfesorReal, nombreProfesorReal, motivoSustitucion } = req.body;
@@ -698,6 +940,9 @@ router.get('/grupo/:grupoId', async (req, res) => {
   try {
     const { grupoId } = req.params;
     const { desde, hasta, estado } = req.query;
+    if (!(await puedeAccederGrupo(req, grupoId))) {
+      return res.status(403).json({ error: "No tienes permisos para consultar este grupo." });
+    }
 
     const filtro = { idGrupo: grupoId };
     if (desde || hasta) {
@@ -731,15 +976,23 @@ router.get('/reportes/alumno/:idAlumno', async (req, res) => {
       if (hasta) filtro.fecha.$lte = rangoDiaUTC(hasta).fin;
     }
 
-    const asistencias = await Asistencia.find(filtro)
+    const registros = await Asistencia.find(filtro)
       .sort({ fecha: -1 })
-      .populate('idSesion', 'estado idProfesorReal nombreProfesorReal esSustitucion')
+      .populate('idSesion', 'estado idProfesorTitular idProfesorReal idGrupo fecha nombreProfesorReal esSustitucion')
       .lean();
+    const asistencias = await filtrarAsistenciasAccesibles(req, registros);
 
-    // Traer reagendaciones del alumno para enriquecer
-    const reagendaciones = await Reagendacion.find({ idAlumno })
+    // Traer solo reagendaciones del alumno vinculadas al profesor que consulta.
+    const reagendacionesCandidatas = await Reagendacion.find({ idAlumno })
       .sort({ fechaHoraOriginal: -1 })
       .lean();
+    const reagendaciones = String(req.user?.rol || "").toLowerCase() === "admin"
+      ? reagendacionesCandidatas
+      : (await Promise.all(
+          reagendacionesCandidatas.map(async (reag) =>
+            (await puedeAccederReagendacion(req, reag)) ? reag : null
+          )
+        )).filter(Boolean);
 
     const reagPorFecha = {};
     reagendaciones.forEach((r) => {
@@ -768,13 +1021,14 @@ router.get('/reportes/alumno/:idAlumno', async (req, res) => {
     });
 
     // Totales
+    const asistenciasContables = asistencias.filter((a) => a.estado !== "cancelado");
     const totales = {
-      total: asistencias.length,
-      presentes: asistencias.filter((a) => a.estado === 'presente').length,
-      ausentes: asistencias.filter((a) => a.estado === 'ausente').length,
-      justificados: asistencias.filter((a) => a.estado === 'justificado').length,
-      retardos: asistencias.filter((a) => a.estado === 'retardo').length,
-      reagendados: asistencias.filter((a) => a.estado === 'reagendado').length,
+      total: asistenciasContables.length,
+      presentes: asistenciasContables.filter((a) => a.estado === 'presente').length,
+      ausentes: asistenciasContables.filter((a) => a.estado === 'ausente').length,
+      justificados: asistenciasContables.filter((a) => a.estado === 'justificado').length,
+      retardos: asistenciasContables.filter((a) => a.estado === 'retardo').length,
+      reagendados: asistenciasContables.filter((a) => a.estado === 'reagendado').length,
     };
 
     res.json({ timeline, totales });
@@ -792,6 +1046,9 @@ router.get('/reportes/grupo/:grupoId', async (req, res) => {
   try {
     const { grupoId } = req.params;
     const { desde, hasta } = req.query;
+    if (!(await puedeAccederGrupo(req, grupoId))) {
+      return res.status(403).json({ error: "No tienes permisos para consultar este grupo." });
+    }
 
     const filtro = { idGrupo: grupoId };
     if (desde || hasta) {
@@ -800,7 +1057,7 @@ router.get('/reportes/grupo/:grupoId', async (req, res) => {
       if (hasta) filtro.fecha.$lte = rangoDiaUTC(hasta).fin;
     }
 
-    const asistencias = await Asistencia.find({ ...filtro, tipoRegistro: 'regular' })
+    const asistencias = await Asistencia.find({ ...filtro, tipoRegistro: 'regular', estado: { $ne: "cancelado" } })
       .sort({ fecha: 1 })
       .lean();
 
@@ -834,6 +1091,10 @@ router.get('/reportes/profesor/:idProfesor', async (req, res) => {
   try {
     const { idProfesor } = req.params;
     const { desde, hasta } = req.query;
+    if (String(req.user?.rol || "").toLowerCase() !== "admin" &&
+        String(req.user?.idProfesor || "") !== String(idProfesor)) {
+      return res.status(403).json({ error: "Solo puedes consultar tu propio reporte de asistencia." });
+    }
 
     const filtro = { idProfesorReal: idProfesor };
     if (desde || hasta) {

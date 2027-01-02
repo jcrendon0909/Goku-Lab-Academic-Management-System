@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
-import * as XLSX from 'xlsx';
 import BackgroundVideo from './BackgroundVideo';
-import { fechaCalendarioDesdeInstant, formatearFechaDisplay } from '../../utils/fechas';
+import { fechaCalendarioDesdeInstant, formatearFechaDisplay, fechaHoyMexico } from '../../utils/fechas';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
+import { SortableTableHead } from './ui/SortableTableHead';
 
 interface Abono {
   abonoId?: string;
@@ -32,7 +33,7 @@ export function ReporteCobranza() {
   const [totalGeneral, setTotalGeneral] = useState(0);
 
   const [filtroAlumno, setFiltroAlumno] = useState('');
-  const [ordenConfig, setOrdenConfig] = useState<{ key: keyof Abono; direccion: 'asc' | 'desc' } | null>(null);
+  const [ordenConfig, setOrdenConfig] = useState<SortState | null>(null);
 
   // Estado para edición
   const [editandoAbono, setEditandoAbono] = useState<Abono | null>(null);
@@ -56,12 +57,16 @@ export function ReporteCobranza() {
       if (mes) params.append('mes', mes);
       if (anio) params.append('anio', anio);
       const res = await apiFetch(`/reportes/pagos?${params.toString()}`);
+      if (!res.ok) {
+        const detalle = await res.json().catch(() => ({}));
+        throw new Error(detalle.error || `Error al consultar cobranza (HTTP ${res.status})`);
+      }
       const data = await res.json();
       const abonosData = data.abonos || [];
       const totalesData = data.totales || [];
       setAbonos(abonosData);
       setTotales(totalesData);
-      const total = abonosData.reduce((sum: number, a: Abono) => sum + a.monto, 0);
+      const total = abonosData.reduce((sum: number, a: Abono) => sum + (Number(a.monto) || 0), 0);
       setTotalGeneral(total);
     } catch (error) {
       toast.error('Error al cargar reporte');
@@ -80,34 +85,12 @@ export function ReporteCobranza() {
     return abonos.filter(a => a.estudiante.toLowerCase().includes(busqueda));
   }, [abonos, filtroAlumno]);
 
-  const abonosOrdenados = useMemo(() => {
-    if (!ordenConfig) return abonosFiltrados;
-    const { key, direccion } = ordenConfig;
-    const sorted = [...abonosFiltrados];
-    sorted.sort((a, b) => {
-      let aVal: any = a[key as keyof Abono];
-      let bVal: any = b[key as keyof Abono];
-      if (aVal === undefined || aVal === null) aVal = '';
-      if (bVal === undefined || bVal === null) bVal = '';
-      if (typeof aVal === 'string') aVal = aVal.toLowerCase();
-      if (typeof bVal === 'string') bVal = bVal.toLowerCase();
-      if (aVal < bVal) return direccion === 'asc' ? -1 : 1;
-      if (aVal > bVal) return direccion === 'asc' ? 1 : -1;
-      return 0;
-    });
-    return sorted;
-  }, [abonosFiltrados, ordenConfig]);
+  const abonosOrdenados = useMemo(
+    () => sortRows(abonosFiltrados, ordenConfig),
+    [abonosFiltrados, ordenConfig]
+  );
 
-  const handleSort = (key: keyof Abono) => {
-    setOrdenConfig(prev => {
-      if (prev?.key === key) {
-        return { key, direccion: prev.direccion === 'asc' ? 'desc' : 'asc' };
-      }
-      return { key, direccion: 'asc' };
-    });
-  };
-
-  const exportarExcel = () => {
+  const exportarCsv = () => {
     const data = abonosOrdenados.map(a => ({
       Fecha: formatearFechaDisplay(fechaCalendarioDesdeInstant(a.fecha)),
       Estudiante: a.estudiante,
@@ -122,10 +105,43 @@ export function ReporteCobranza() {
       Estatus: a.estatus || '',
       Notas: a.notas || '',
     }));
-    const ws = XLSX.utils.json_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Cobranza');
-    XLSX.writeFile(wb, `Reporte_Cobranza_${fechaHoyMexico()}.xlsx`);
+
+    if (!data.length) {
+      toast.info("No hay movimientos para exportar.");
+      return;
+    }
+
+    const encabezados = Object.keys(data[0]);
+    const escaparCsv = (valor: unknown) => {
+      let texto = String(valor ?? '');
+      // Evita que nombres o notas controladas por usuarios se interpreten como fórmulas en Excel.
+      if (
+        typeof valor === 'string' &&
+        ['=', '+', '-', '@'].includes(texto.trimStart().charAt(0))
+      ) {
+        texto = "'" + texto;
+      }
+      return '"' + texto.replace(/"/g, '""') + '"';
+    };
+    const filas = [
+      encabezados,
+      ...data.map(fila => encabezados.map(encabezado => fila[encabezado as keyof typeof fila])),
+    ];
+    const contenidoCsv = filas
+      .map(fila => fila.map(escaparCsv).join(","))
+      .join("\r\n");
+
+    const blob = new Blob(["\uFEFF", contenidoCsv], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = `Reporte_Cobranza_${fechaHoyMexico()}.csv`;
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const limpiarFiltros = () => {
@@ -235,7 +251,7 @@ export function ReporteCobranza() {
 
   if (cargando) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#26AAA3] mx-auto mb-4"></div>
           <p className="text-lg font-bold">📊 Cargando reporte...</p>
@@ -245,11 +261,6 @@ export function ReporteCobranza() {
   }
 
   const decorativeVideos: { src: string; position: any }[] = [];
-
-  const getSortIcon = (key: keyof Abono) => {
-    if (ordenConfig?.key !== key) return '⇅';
-    return ordenConfig.direccion === 'asc' ? '↑' : '↓';
-  };
 
   return (
     <>
@@ -268,7 +279,7 @@ export function ReporteCobranza() {
                 Reporte de Cobranza
               </span>
             </h1>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="gl-filter-toolbar flex-wrap gap-2">
               <div className="flex items-center gap-1 bg-white/20 backdrop-blur-sm rounded-full px-3 py-1 border border-white/20">
                 <span className="text-white text-xs font-medium">📅</span>
                 <input
@@ -276,7 +287,7 @@ export function ReporteCobranza() {
                   placeholder="Mes"
                   value={mes}
                   onChange={(e) => setMes(e.target.value)}
-                  className="w-12 bg-transparent text-white placeholder-white/60 text-sm focus:outline-none"
+                  className="gl-filter-control gl-filter-control--dark w-12 border-0 bg-transparent"
                   min="1"
                   max="12"
                 />
@@ -286,7 +297,7 @@ export function ReporteCobranza() {
                   placeholder="Año"
                   value={anio}
                   onChange={(e) => setAnio(e.target.value)}
-                  className="w-16 bg-transparent text-white placeholder-white/60 text-sm focus:outline-none"
+                  className="gl-filter-control gl-filter-control--dark w-20 border-0 bg-transparent"
                   min="2020"
                 />
               </div>
@@ -297,7 +308,7 @@ export function ReporteCobranza() {
                   placeholder="Alumno..."
                   value={filtroAlumno}
                   onChange={(e) => setFiltroAlumno(e.target.value)}
-                  className="w-24 sm:w-32 bg-transparent text-white placeholder-white/60 text-sm focus:outline-none"
+                  className="gl-filter-control gl-filter-control--dark w-28 sm:w-36 border-0 bg-transparent"
                 />
               </div>
               <button
@@ -313,10 +324,10 @@ export function ReporteCobranza() {
                 <span>↺</span> Limpiar
               </button>
               <button
-                onClick={exportarExcel}
+                onClick={exportarCsv}
                 className="px-4 py-1.5 bg-gradient-to-r from-emerald-500 to-green-600 text-white rounded-full text-sm font-bold hover:scale-105 transition-all shadow-lg hover:shadow-xl flex items-center gap-1.5"
               >
-                <span>📊</span> Exportar Excel
+                <span>📊</span> Descargar CSV para Excel
               </button>
             </div>
           </div>
@@ -364,59 +375,20 @@ export function ReporteCobranza() {
           )}
 
           {/* Tabla */}
-          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-0 h-[55vh]">
-            <div className="overflow-x-auto overflow-y-auto flex-1">
-              <table className="w-full table-auto divide-y divide-gray-200 text-sm">
+          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-[16rem] ">
+            <div className="gl-table-scroll">
+              <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#26AAA3] to-[#67A934] text-white">
-                    <th
-                      className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('fecha')}
-                    >
-                      Fecha {getSortIcon('fecha')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[120px] cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('estudiante')}
-                    >
-                      Estudiante {getSortIcon('estudiante')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-right text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('monto')}
-                    >
-                      Monto {getSortIcon('monto')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('metodoPago')}
-                    >
-                      Método {getSortIcon('metodoPago')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('concepto')}
-                    >
-                      Concepto {getSortIcon('concepto')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('factura')}
-                    >
-                      Factura {getSortIcon('factura')}
-                    </th>
-                    <th
-                      className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer hover:bg-white/10 transition-colors"
-                      onClick={() => handleSort('recibidoPor')}
-                    >
-                      Recibido por {getSortIcon('recibidoPor')}
-                    </th>
-                    <th className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[150px]">
-                      Observaciones
-                    </th>
-                    <th className="px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap">
-                      Acciones
-                    </th>
+                    <SortableTableHead label="Fecha" sortKey="fecha" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Estudiante" sortKey="estudiante" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[120px]" />
+                    <SortableTableHead label="Monto" sortKey="monto" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} align="right" className="px-4 py-2.5 text-right text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Método" sortKey="metodoPago" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Concepto" sortKey="concepto" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Factura" sortKey="factura" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} align="center" className="px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Recibido por" sortKey="recibidoPor" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap" />
+                    <SortableTableHead label="Observaciones" sortKey="observaciones" sortState={ordenConfig} onSort={(key) => setOrdenConfig((prev) => nextSortState(prev, key))} className="px-4 py-2.5 text-left text-xs font-bold uppercase tracking-wider whitespace-nowrap min-w-[150px]" />
+                    <th className="px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white/50 divide-y divide-gray-200">

@@ -15,20 +15,20 @@ const positionClasses = {
 
 const BackgroundVideo: React.FC<BackgroundVideoProps> = ({ videoSrc, decorativeVideos = [], children }) => {
   return (
-    // ✅ Cambio: w-full en lugar de w-screen para evitar desborde por scroll
-    <div className="relative w-full h-screen overflow-hidden">
+    // El fondo debe acompañar el alto real del contenido sin crear un viewport anidado.
+    <div className="relative w-full min-h-full min-h-[calc(100vh-4rem)] overflow-visible">
       <video
         autoPlay
         loop
         muted
         playsInline
-        className="absolute top-0 left-0 w-full h-full object-cover"
+        className="absolute inset-0 w-full h-full min-h-[calc(100vh-4rem)] object-cover pointer-events-none"
       >
         <source src={videoSrc} type="video/mp4" />
         Tu navegador no soporta videos HTML5.
       </video>
 
-      <div className="absolute top-0 left-0 w-full h-full bg-black/30 backdrop-blur-sm"></div>
+      <div className="absolute inset-0 w-full h-full min-h-[calc(100vh-4rem)] bg-black/30 backdrop-blur-sm pointer-events-none"></div>
 
       {decorativeVideos.map((v, index) => (
         <video
@@ -43,9 +43,9 @@ const BackgroundVideo: React.FC<BackgroundVideoProps> = ({ videoSrc, decorativeV
         </video>
       ))}
 
-      {/* ✅ Cambio: items-center para centrar horizontalmente, justify-center para centrar verticalmente */}
-      <div className="relative z-10 w-full h-full flex items-center justify-center p-1 md:p-2 overflow-hidden">
-        <div className="w-full max-w-7xl mx-auto h-full flex flex-col">
+      {/* El contenido fluye desde arriba y puede crecer; el scroll lo administra Layout. */}
+      <div className="relative z-10 w-full min-h-full flex items-start justify-center p-1 md:p-2">
+        <div className="w-full max-w-7xl mx-auto min-h-full flex flex-col">
           {children}
         </div>
       </div>

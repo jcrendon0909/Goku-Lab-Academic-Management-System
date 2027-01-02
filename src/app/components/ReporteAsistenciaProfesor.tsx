@@ -315,7 +315,7 @@ export function ReporteAsistenciaProfesor() {
         </div>
 
         {/* Filtros */}
-        <div className="bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex flex-wrap items-start gap-3 flex-shrink-0">
+        <div className="gl-filter-toolbar bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex-shrink-0">
           {isAdmin && (
             <div className="flex-1 min-w-[240px] relative">
               <label className="block text-xs text-white/80 font-medium mb-1">Buscar profesor</label>
@@ -330,7 +330,7 @@ export function ReporteAsistenciaProfesor() {
                     setMostrarDropdown(true);
                   }}
                   onFocus={() => setMostrarDropdown(true)}
-                  className="w-full bg-white/10 border border-white/20 rounded-xl pl-10 pr-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                  className="gl-filter-control gl-filter-control--dark w-full pl-10 pr-4"
                 />
               </div>
               {mostrarDropdown && busquedaProfesor && profesoresFiltrados.length > 0 && (
@@ -361,7 +361,7 @@ export function ReporteAsistenciaProfesor() {
               type="date"
               value={fechaDesde}
               onChange={(e) => setFechaDesde(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+              className="gl-filter-control gl-filter-control--dark w-full px-3 text-sm"
             />
           </div>
           <div className="min-w-[140px]">
@@ -370,7 +370,7 @@ export function ReporteAsistenciaProfesor() {
               type="date"
               value={fechaHasta}
               onChange={(e) => setFechaHasta(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+              className="gl-filter-control gl-filter-control--dark w-full px-3 text-sm"
             />
           </div>
 

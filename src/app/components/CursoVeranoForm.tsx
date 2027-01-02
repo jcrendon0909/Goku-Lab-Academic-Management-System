@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { apiFetch } from '../../services/api';
@@ -26,6 +26,7 @@ export function CursoVeranoForm() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const [cargando, setCargando] = useState(false);
+  const crearCursoKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [cargandoDatos, setCargandoDatos] = useState(false);
   const [profesores, setProfesores] = useState<Profesor[]>([]);
   const [esEdicion, setEsEdicion] = useState(false);
@@ -99,9 +100,16 @@ export function CursoVeranoForm() {
       const url = esEdicion ? `/cursos-verano/${id}` : '/cursos-verano';
       const method = esEdicion ? 'PUT' : 'POST';
 
+      const fingerprint = JSON.stringify(payload);
+      if (!esEdicion && (!crearCursoKeyRef.current || crearCursoKeyRef.current.fingerprint !== fingerprint)) {
+        crearCursoKeyRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const res = await apiFetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(!esEdicion && crearCursoKeyRef.current ? { 'Idempotency-Key': crearCursoKeyRef.current.key } : {}),
+        },
         body: JSON.stringify(payload),
       });
 
@@ -129,7 +137,7 @@ export function CursoVeranoForm() {
   if (cargandoDatos) {
     return (
       <BackgroundVideo videoSrc="https://media.gokulab.mx/Galery/videos/gokulabanimado.mp4" decorativeVideos={decorativeVideos}>
-        <div className="flex items-center justify-center min-h-screen">
+        <div className="flex items-center justify-center min-h-full">
           <div className="text-white text-xl">⏳ Cargando curso...</div>
         </div>
       </BackgroundVideo>

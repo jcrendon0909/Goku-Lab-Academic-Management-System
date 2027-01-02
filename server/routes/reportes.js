@@ -1,4 +1,5 @@
 import express from "express";
+import { requireRole } from "../middleware/auth.js";
 import Abono from "../models/Abono.js";
 import Pago from "../models/Pago.js";
 import Grupo from "../models/Grupo.js";
@@ -12,8 +13,14 @@ import PagoExperience from "../models/PagoExperience.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import CursoVerano from "../models/CursoVerano.js";
 import { rangoMesCalendario, rangoMesMexico, fechaHoyCalendarioMexico, parseFechaCalendario } from "../utils/fechasCalendario.js";
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
+import { filtroPagoProfesorPorMesCaptura } from "../utils/filtroPagoProfesorPorMesCaptura.js";
+import { construirMovimientosIngresosExperience } from "../utils/ingresosExperience.js";
 
 const router = express.Router();
+
+// Datos financieros y operaciones administrativas: acceso exclusivo de administradores.
+router.use(requireRole("admin"));
 
 const MESES_LABEL = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -28,55 +35,42 @@ const redondear = (valor) => Math.round((valor || 0) * 100) / 100;
 // Los registros nuevos usan fechaPago; createdAt solo respalda registros históricos.
 const filtroFechaCobroExperiencias = (inicioCalendario, finCalendario, inicioCaptura, finCaptura) => ({
   $or: [
-    // fechaPago es un día civil almacenado a medianoche UTC.
-    { fechaPago: { $gte: inicioCalendario, $lt: finCalendario } },
-    // Solo los documentos históricos sin fechaPago usan createdAt como respaldo.
-    { fechaPago: { $exists: false }, createdAt: { $gte: inicioCaptura, $lt: finCaptura } },
+    // La fecha histórica preservada tiene prioridad cuando existe.
+    { fechaPagoHistoricoSnapshot: { $gte: inicioCalendario, $lt: finCalendario } },
+    // Los registros legacy con fechaPago explícita se reconocen por esa fecha.
+    { fechaPago: { $gte: inicioCalendario, $lt: finCalendario }, fechaPagoHistoricoSnapshot: { $exists: false } },
+    // createdAt es el último respaldo cuando no existe fecha efectiva ni snapshot.
+    {
+      fechaPago: { $exists: false },
+      fechaPagoHistoricoSnapshot: { $exists: false },
+      createdAt: { $gte: inicioCaptura, $lt: finCaptura },
+    },
   ],
 });
 
 // Devuelve movimientos cobrados en el periodo. Las inscripciones legacy siguen
 // usando fechaPago/createdAt hasta que el usuario active explícitamente su historial.
 async function obtenerIngresosExperience(inicioCalendario, finCalendario, inicioCaptura, finCaptura) {
-  const [pagos, legacy, inscripcionesConMovimientos] = await Promise.all([
+  const [pagos, inscripcionesCandidatas, inscripcionesConMovimientos] = await Promise.all([
     PagoExperience.find({
       fechaPago: { $gte: inicioCalendario, $lt: finCalendario },
       activo: { $ne: false },
     }).lean(),
-    InscripcionVerano.find({
-      usaHistorialPagos: { $ne: true },
-      ...filtroFechaCobroExperiencias(inicioCalendario, finCalendario, inicioCaptura, finCaptura),
-    }).lean(),
-    // La existencia de cualquier movimiento marca la conversión, incluso si el proceso
-    // se interrumpió antes de guardar el indicador en la inscripción.
+    // Incluye también las inscripciones marcadas para historial cuando no tienen
+    // movimientos: en ese caso se conserva el snapshot legacy en vez de perder el ingreso.
+    InscripcionVerano.find(
+      filtroFechaCobroExperiencias(inicioCalendario, finCalendario, inicioCaptura, finCaptura)
+    ).lean(),
+    // La existencia de cualquier movimiento marca la conversión y evita duplicar
+    // el snapshot histórico, incluso si el indicador quedó desactualizado.
     PagoExperience.distinct("inscripcionId"),
   ]);
 
-  const movimientos = pagos.map((pago) => ({
-    _id: pago._id,
-    inscripcionId: pago.inscripcionId,
-    idCursoVerano: pago.idCursoVerano,
-    idAlumno: pago.idAlumno,
-    nombreAlumno: pago.nombreAlumno,
-    montoPago: pago.montoPago || 0,
-    fechaPago: pago.fechaPago,
-    tipoMovimiento: "pago",
-  }));
-  const idsConMovimientos = new Set(inscripcionesConMovimientos.map((id) => String(id)));
-  for (const inscripcion of legacy) {
-    if (idsConMovimientos.has(String(inscripcion._id))) continue;
-    movimientos.push({
-      _id: inscripcion._id,
-      inscripcionId: inscripcion._id,
-      idCursoVerano: inscripcion.idCursoVerano,
-      idAlumno: inscripcion.idAlumno,
-      nombreAlumno: inscripcion.nombreAlumno,
-      montoPago: inscripcion.montoPago || 0,
-      fechaPago: inscripcion.fechaPago || inscripcion.createdAt,
-      tipoMovimiento: "legacy",
-    });
-  }
-  return movimientos;
+  return construirMovimientosIngresosExperience({
+    pagos,
+    inscripciones: inscripcionesCandidatas,
+    idsConMovimientos: inscripcionesConMovimientos,
+  });
 }
 
 // Conserva la proyección de mensualidades regulares del reporte existente.
@@ -102,7 +96,7 @@ router.get("/pagos", async (req, res) => {
   try {
     const { mes, anio } = req.query;
 
-    const filtro = {};
+    const filtro = { activo: { $ne: false } };
     if (mes && anio) {
       const rangoAbonos = rangoMesCalendario(Number(anio), Number(mes));
       filtro.fechaAbono = { $gte: rangoAbonos.inicio, $lt: rangoAbonos.fin };
@@ -175,38 +169,36 @@ router.get("/rentabilidad-profesores", async (req, res) => {
 
     const filtroAbonos = {
       fechaAbono: { $gte: rangoCalendario.inicio, $lt: rangoCalendario.fin },
+      activo: { $ne: false },
     };
 
-    const abonos = await Abono.aggregate([
-      { $match: filtroAbonos },
-      {
-        $lookup: {
-          from: "grupos",
-          localField: "grupoId",
-          foreignField: "IdGrupo",
-          as: "grupoInfo",
-        },
-      },
-      { $unwind: { path: "$grupoInfo", preserveNullAndEmptyArrays: true } },
-      {
-        $lookup: {
-          from: "profesores",
-          localField: "grupoInfo.idProfesor",
-          foreignField: "idProfesor",
-          as: "profesorInfo",
-        },
-      },
-      { $unwind: { path: "$profesorInfo", preserveNullAndEmptyArrays: true } },
-    ]);
+    const abonos = await Abono.find(filtroAbonos).lean();
+    const gruposIds = [...new Set(abonos.map((abono) => String(abono.grupoId || "").trim()).filter(Boolean))];
+    const grupos = gruposIds.length
+      ? await Grupo.find({ IdGrupo: { $in: gruposIds } }).lean()
+      : [];
+    const gruposPorId = new Map(grupos.map((grupo) => [String(grupo.IdGrupo), grupo]));
 
-    console.log(`📊 Abonos del mes: ${abonos.length}`);
+    // La atribución histórica se resuelve con la asignación vigente en la fecha
+    // del abono, no con el profesor que actualmente aparece en el grupo.
+    const abonosConProfesor = abonos.map((abono) => {
+      const grupo = gruposPorId.get(String(abono.grupoId || ""));
+      const fechaAbono = parseFechaCalendario(abono.fechaAbono);
+      const asignacion = grupo && fechaAbono
+        ? obtenerAsignacionProfesorEnFecha(grupo, fechaAbono)
+        : null;
+      return { ...abono, profesorAsignado: asignacion, nombreCursoGrupo: grupo?.nombreCurso || "Sin grupo" };
+    });
+
+    const abonosAtribuidos = abonosConProfesor;
+
 
     const ingresosPorProfesor = {};
-    for (const abono of abonos) {
-      const profesorId = abono.profesorInfo?.idProfesor || "sin-profesor";
-      const profesorNombre = abono.profesorInfo?.nombre || "Sin profesor";
+    for (const abono of abonosAtribuidos) {
+      const profesorId = abono.profesorAsignado?.idProfesor || "sin-profesor";
+      const profesorNombre = abono.profesorAsignado?.nombreProfesor || "Sin profesor";
       const grupoId = abono.grupoId;
-      const grupoNombre = abono.grupoInfo?.nombreCurso || "Sin grupo";
+      const grupoNombre = abono.nombreCursoGrupo;
       const monto = abono.montoAbono || 0;
       const idAlumno = abono.idAlumno;
 
@@ -225,6 +217,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
           nombreCurso: grupoNombre,
           ingresosGrupo: 0,
           alumnos: new Set(),
+          tipo: "regular",
         };
       }
 
@@ -235,10 +228,9 @@ router.get("/rentabilidad-profesores", async (req, res) => {
       }
     }
 
-    const filtroPagosProf = {
-      fecha: { $gte: rangoCalendario.inicio, $lt: rangoCalendario.fin },
-      activo: { $ne: false },
-    };
+    // El gasto de nómina se reconoce en el mes en que se captura el pago.
+    // fecha puede reflejar el periodo trabajado y no la fecha de desembolso.
+    const filtroPagosProf = filtroPagoProfesorPorMesCaptura(anioNum, mesNum);
 
     const pagosProfesores = await PagoProfesor.aggregate([
       { $match: filtroPagosProf },
@@ -333,6 +325,7 @@ router.get("/rentabilidad-profesores", async (req, res) => {
             nombreCurso: curso?.nombre || "Programa especial",
             ingresosGrupo: 0,
             alumnos: new Set(),
+            tipo: "extra",
           };
         }
         const grupo = profesor.grupos[idCursoVerano];
@@ -376,12 +369,21 @@ router.get("/rentabilidad-profesores", async (req, res) => {
         nombreCurso: g.nombreCurso,
         ingresosGrupo: g.ingresosGrupo,
         cantidadAlumnos: g.alumnos.size,
+        tipo: g.tipo || "regular",
       }));
+      const ingresosRegulares = gruposData
+        .filter((grupo) => grupo.tipo === "regular")
+        .reduce((sum, grupo) => sum + grupo.ingresosGrupo, 0);
+      const ingresosExtras = gruposData
+        .filter((grupo) => grupo.tipo === "extra")
+        .reduce((sum, grupo) => sum + grupo.ingresosGrupo, 0);
 
       return {
         idProfesor: profesorId,
         nombre: nombre,
         ingresos: Math.round(ingresos * 100) / 100,
+        ingresosRegulares: Math.round(ingresosRegulares * 100) / 100,
+        ingresosExtras: Math.round(ingresosExtras * 100) / 100,
         costo: Math.round(costo * 100) / 100,
         utilidad: Math.round(utilidad * 100) / 100,
         porcentaje: Math.round(porcentaje * 100) / 100,
@@ -426,7 +428,7 @@ router.get("/rentabilidad-global", async (req, res) => {
     const mesLabel = MESES_LABEL[mes - 1];
 
     const [abonos, inscripcionesVerano, gastos, pagosProfesores, profesores, todasInscripciones] = await Promise.all([
-      Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
+      Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin }, activo: { $ne: false } }).lean(),
       // La fecha de cobro explícita manda; createdAt solo respalda registros históricos.
       obtenerIngresosExperience(rangoPagos.inicio, rangoPagos.fin, inicio, fin),
       Gasto.find({
@@ -435,11 +437,8 @@ router.get("/rentabilidad-global", async (req, res) => {
         activo: { $ne: false },
         categoria: { $ne: "Profesores" },
       }).lean(),
-      // La fecha contable es la fecha efectiva del pago. createdAt solo indica captura.
-      PagoProfesor.find({
-        fecha: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin },
-        activo: { $ne: false },
-      }).lean(),
+      // Nómina por fecha de captura del movimiento, no por la fecha de trabajo seleccionada.
+      PagoProfesor.find(filtroPagoProfesorPorMesCaptura(anio, mes)).lean(),
       Profesor.find().lean(),
       Inscripcion.find().lean(),
     ]);
@@ -526,7 +525,7 @@ router.get("/utilidad-mensual", async (req, res) => {
       const mesLabel = MESES_LABEL[mes - 1];
 
       const [abonos, inscripcionesVerano, gastos, pagosProfesores] = await Promise.all([
-        Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin } }).lean(),
+        Abono.find({ fechaAbono: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin }, activo: { $ne: false } }).lean(),
         // La fecha de cobro explícita manda; createdAt solo respalda registros históricos.
         obtenerIngresosExperience(rangoPagos.inicio, rangoPagos.fin, inicio, fin),
         Gasto.find({
@@ -535,11 +534,8 @@ router.get("/utilidad-mensual", async (req, res) => {
         activo: { $ne: false },
         categoria: { $ne: "Profesores" },
         }).lean(),
-        // No usar createdAt: la captura tardía no cambia el mes del pago.
-        PagoProfesor.find({
-          fecha: { $gte: rangoPagos.inicio, $lt: rangoPagos.fin },
-          activo: { $ne: false },
-        }).lean(),
+        // La nómina se reconoce en el mes de captura del movimiento.
+        PagoProfesor.find(filtroPagoProfesorPorMesCaptura(anio, mes)).lean(),
       ]);
 
       const ingresosVerano = inscripcionesVerano.reduce(

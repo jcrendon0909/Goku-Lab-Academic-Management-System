@@ -1,0 +1,238 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "audit/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Start disposable MongoDB replica set for integration tests
+        run: |
+          docker run -d --name mongo-test -p 27017:27017 mongo:7.0 --replSet rs0 --bind_ip_all
+          node --input-type=module <<'NODE'
+          import { MongoClient } from "mongodb";
+          const client = new MongoClient("mongodb://127.0.0.1:27017/?directConnection=true", { serverSelectionTimeoutMS: 2000 });
+          let connected = false;
+          for (let attempt = 0; attempt < 30 && !connected; attempt += 1) {
+            try { await client.connect(); connected = true; }
+            catch { await new Promise(resolve => setTimeout(resolve, 1000)); }
+          }
+          if (!connected) throw new Error("MongoDB de pruebas no inició");
+          const admin = client.db("admin");
+          try {
+            await admin.command({ replSetInitiate: { _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] } });
+          } catch (error) {
+            if (error.codeName !== "AlreadyInitialized") throw error;
+          }
+          let primary = false;
+          for (let attempt = 0; attempt < 30 && !primary; attempt += 1) {
+            try { primary = (await admin.command({ hello: 1 })).isWritablePrimary === true; }
+            catch {}
+            if (!primary) await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          await client.close();
+          if (!primary) throw new Error("MongoDB de pruebas no eligió primario");
+          NODE
+
+      - name: Run advance-payment integration tests
+        run: node --test server/routes/abonos.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
+      - name: Run Experiences payment idempotency integration tests
+        run: node --test server/routes/cursosVerano.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
+      - name: Run expense creation idempotency integration tests
+        run: node --test server/routes/gastos.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
+      - name: Run rescheduling idempotency integration tests
+        run: node --test server/routes/reagendaciones.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
+      - name: Run academic creation idempotency integration tests
+        run: node --test server/routes/altasAcademicas.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
+      - name: Run summer enrollment idempotency integration tests
+        run: node --test server/routes/inscripcionVerano.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
+      - name: Run summer catalog idempotency integration tests
+        run: node --test server/routes/catalogoVerano.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
+      - name: Run professor creation idempotency integration tests
+        run: node --test server/routes/profesores.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
+      - name: Run regular course and user idempotency integration tests
+        run: node --test server/routes/cursosUsuarios.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
+      - name: Run payroll payment idempotency integration tests
+        run: node --test server/routes/pagosProfesores.integration.test.js
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/gokulab_integration?replicaSet=rs0
+
+      - name: Run calendar tests
+        run: npm run test:fechas
+
+      - name: Run ID sequence tests
+        run: node --test server/utils/idSequence.test.js
+
+      - name: Run enrollment calendar tests
+        run: node --test server/utils/inscripcionCalendario.test.js
+
+      - name: Run enrollment date filter tests
+        run: node --test server/utils/filtroInscripcionVigenteEnFecha.test.js
+
+      - name: Run authentication tests
+        run: node --test server/middleware/auth.test.js
+
+      - name: Run professor assignment history tests
+        run: node --test server/utils/asignacionesProfesor.test.js
+
+      - name: Run attendance validation tests
+        run: node --test server/utils/asistenciaValidation.test.js
+
+      - name: Run payment allocation helper tests
+        run: node --test server/utils/pagos.test.js
+
+      - name: Run payment summary tests
+        run: node --test server/utils/resumenCargo.test.js
+
+      - name: Run chronological payment allocation tests
+        run: node --test server/utils/distribuirAbono.test.js
+
+      - name: Run collection totals tests
+        run: node --test server/utils/totalesCobranza.test.js
+
+      - name: Run payment-to-abono mapping tests
+        run: node --test server/utils/pagosConAbonos.test.js
+
+      - name: Run payroll capture-month tests
+        run: node --test server/utils/filtroPagoProfesorPorMesCaptura.test.js
+
+      - name: Run payment allocation totals for WhatsApp reminders
+        run: node --test server/utils/calcularAbonadoPorPago.test.js
+
+      - name: Run Experiences income fallback tests
+        run: node --test server/utils/ingresosExperience.test.js
+
+      - name: Check server JavaScript syntax
+        run: |
+          node --check server/index.js
+          node --check server/config/db.js
+          node --check server/routes/admin.js
+          node --check server/routes/pagos.js
+          node --check server/routes/abonos.js
+          node --check server/routes/gastos.js
+          node --check server/routes/gastos.integration.test.js
+          node --check server/models/Gasto.js
+          node --check server/routes/reportes.js
+          node --check server/routes/usuarios.js
+          node --check server/routes/profesores.js
+          node --check server/routes/reagendaciones.js
+          node --check server/routes/reagendaciones.integration.test.js
+          node --check server/routes/altasAcademicas.integration.test.js
+          node --check server/routes/inscripcionVerano.integration.test.js
+          node --check server/routes/catalogoVerano.integration.test.js
+          node --check server/routes/profesores.integration.test.js
+          node --check server/routes/cursosUsuarios.integration.test.js
+          node --check server/routes/calendario.js
+          node --check server/routes/asistencia.js
+          node --check server/routes/cursosVerano.js
+          node --check server/routes/cursosVerano.integration.test.js
+          node --check server/models/PagoExperience.js
+          node --check server/models/InscripcionVerano.js
+          node --check server/routes/pagosProfesores.js
+          node --check server/routes/pagosProfesores.integration.test.js
+          node --check server/routes/inscripciones.js
+          node --check server/routes/alumnos.js
+          node --check server/routes/grupos.js
+          node --check server/routes/cursos.js
+          node --check server/models/Reagendacion.js
+          node --check server/models/Asistencia.js
+          node --check server/models/Inscripcion.js
+          node --check server/models/Usuario.js
+          node --check server/models/Abono.js
+          node --check server/middleware/auth.js
+          node --check server/utils/pagosHelper.js
+          node --check server/utils/asignacionesProfesor.js
+          node --check server/utils/asistenciaValidation.js
+          node --check server/utils/filtroInscripcionVigenteEnFecha.js
+          node --check server/utils/resumenCargo.js
+          node --check server/utils/distribuirAbono.js
+          node --check server/utils/totalesCobranza.js
+          node --check server/utils/pagosConAbonos.js
+          node --check server/utils/filtroPagoProfesorPorMesCaptura.js
+          node --check server/utils/ingresosExperience.js
+          node --check server/utils/calcularAbonadoPorPago.js
+          node --check server/utils/pagos.js
+          node --check server/utils/generarId.js
+
+      - name: Verify archive dependency compatibility
+        run: |
+          node -e "const glob = require('glob'); if (typeof glob.sync !== 'function') throw new Error('glob.sync unavailable');"
+          node -e "require('archiver-utils')"
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Install Chromium for visual smoke tests
+        run: npx puppeteer browsers install chrome
+
+      - name: Run responsive login visual smoke tests
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/gokulab-vite-preview.log 2>&1 &
+          echo $! > /tmp/gokulab-vite-preview.pid
+          node scripts/visual-smoke.mjs
+        env:
+          VISUAL_SMOKE_OUTPUT: artifacts/visual-smoke
+
+      - name: Upload visual smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-smoke-screenshots
+          path: artifacts/visual-smoke/
+          if-no-files-found: ignore
+
+      - name: Audit all dependencies
+        run: npm audit --audit-level=moderate
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate

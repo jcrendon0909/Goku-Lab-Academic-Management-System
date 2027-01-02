@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import BackgroundVideo from './BackgroundVideo';
 import { fechaHoyMexico, formatearFechaDisplay } from '../../utils/fechas';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 import {
   Calendar,
   User,
@@ -70,6 +72,8 @@ export function ConsultaAsistencias() {
   const [fechaDesde, setFechaDesde] = useState('');
   const [fechaHasta, setFechaHasta] = useState('');
   const [asistenciasAlumno, setAsistenciasAlumno] = useState<Asistencia[]>([]);
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'fecha', direction: 'desc' });
+  const asistenciasOrdenadas = useMemo(() => sortRows(asistenciasAlumno, sortState), [asistenciasAlumno, sortState]);
   const [cargandoAlumno, setCargandoAlumno] = useState(false);
 
   // Cargar profesores para admin
@@ -191,14 +195,14 @@ export function ConsultaAsistencias() {
           {tab === 'fecha' ? (
             // Pestaña: Por fecha
             <div className="flex flex-col h-full">
-              <div className="flex flex-wrap items-center gap-3 mb-4">
+              <div className="gl-filter-toolbar flex flex-wrap items-center gap-3 mb-4">
                 <div>
                   <label className="block text-xs text-white/80 font-medium mb-1">Fecha</label>
                   <input
                     type="date"
                     value={fecha}
                     onChange={(e) => setFecha(e.target.value)}
-                    className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                    className="gl-filter-control gl-filter-control--dark w-auto"
                   />
                 </div>
                 {isAdmin && (
@@ -207,7 +211,7 @@ export function ConsultaAsistencias() {
                     <select
                       value={profesorSeleccionado}
                       onChange={(e) => setProfesorSeleccionado(e.target.value)}
-                      className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                      className="gl-filter-control gl-filter-control--dark w-auto"
                     >
                       <option value="">Seleccionar...</option>
                       {profesores.map((p) => (
@@ -261,7 +265,7 @@ export function ConsultaAsistencias() {
           ) : (
             // Pestaña: Por alumno
             <div className="flex flex-col h-full">
-              <div className="flex flex-wrap items-center gap-3 mb-4">
+              <div className="gl-filter-toolbar flex flex-wrap items-center gap-3 mb-4">
                 <div className="flex-1 min-w-[200px]">
                   <label className="block text-xs text-white/80 font-medium mb-1">Buscar alumno</label>
                   <div className="relative">
@@ -271,7 +275,7 @@ export function ConsultaAsistencias() {
                       placeholder="Nombre o ID..."
                       value={busquedaAlumno}
                       onChange={(e) => setBusquedaAlumno(e.target.value)}
-                      className="w-full bg-white/10 border border-white/20 rounded-xl pl-10 pr-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                      className="gl-filter-control gl-filter-control--dark w-full pl-10 pr-4"
                     />
                   </div>
                   {busquedaAlumno && (
@@ -299,7 +303,7 @@ export function ConsultaAsistencias() {
                     type="date"
                     value={fechaDesde}
                     onChange={(e) => setFechaDesde(e.target.value)}
-                    className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                    className="gl-filter-control gl-filter-control--dark w-auto"
                   />
                 </div>
                 <div>
@@ -308,7 +312,7 @@ export function ConsultaAsistencias() {
                     type="date"
                     value={fechaHasta}
                     onChange={(e) => setFechaHasta(e.target.value)}
-                    className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                    className="gl-filter-control gl-filter-control--dark w-auto"
                   />
                 </div>
                 <button
@@ -338,19 +342,19 @@ export function ConsultaAsistencias() {
                   {alumnoSeleccionado ? 'No hay asistencias registradas para este alumno.' : 'Selecciona un alumno para ver su historial.'}
                 </div>
               ) : (
-                <div className="overflow-x-auto overflow-y-auto flex-1">
-                  <table className="w-full table-auto divide-y divide-white/10 text-sm">
+                <div className="gl-table-scroll gl-table-scroll--contained flex-1">
+                  <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
                     <thead className="sticky top-0 z-10">
                       <tr className="bg-gradient-to-r from-[#26AAA3] to-[#67A934] text-white">
-                        <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Fecha</th>
-                        <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Grupo</th>
-                        <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Profesor</th>
-                        <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Estado</th>
-                        <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Comentario</th>
+                        <SortableTableHead label="Fecha" sortKey="fecha" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                        <SortableTableHead label="Grupo" sortKey="idGrupo" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                        <SortableTableHead label="Profesor" sortKey="idProfesor" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                        <SortableTableHead label="Estado" sortKey="estado" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                        <SortableTableHead label="Comentario" sortKey="comentario" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/10">
-                      {asistenciasAlumno.map((a) => {
+                      {asistenciasOrdenadas.map((a) => {
                         const estadoInfo = ESTADO_LABELS[a.estado] || ESTADO_LABELS.ausente;
                         return (
                           <tr key={a._id} className="hover:bg-white/10 transition-colors">

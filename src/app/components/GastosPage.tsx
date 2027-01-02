@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { 
   Plus, Pencil, Trash2, Search, X, 
@@ -8,6 +8,8 @@ import {
 import { toast } from 'sonner';
 import { getGastos, crearGasto, actualizarGasto, eliminarGasto } from '../../services/api';
 import { fechaHoyMexico, formatearFechaDisplay } from '../../utils/fechas';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 
 // Mapeo de categorías a colores
 const CATEGORIA_COLORS: Record<string, string> = {
@@ -58,11 +60,14 @@ export function GastosPage() {
   const [mesFiltro, setMesFiltro] = useState(MESES[mesHoy - 1]);
   const [anioFiltro, setAnioFiltro] = useState(Number(hoyCalendario.slice(0, 4)));
   const [categoriaFiltro, setCategoriaFiltro] = useState('');
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'fecha', direction: 'desc' });
+  const gastosOrdenados = useMemo(() => sortRows(gastos, sortState), [gastos, sortState]);
   
   // Modal
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const clavesCreacionRef = useRef(new Map<string, string>());
   
   // Formulario
   const [formData, setFormData] = useState({
@@ -147,31 +152,18 @@ export function GastosPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.categoria || !formData.concepto || formData.monto <= 0) {
-      toast.error('Completa todos los campos obligatorios');
-      return;
-    }
-
+    if (!formData.categoria || !formData.concepto || formData.monto <= 0) { toast.error("Completa todos los campos obligatorios"); return; }
+    const payload = { ...formData, fecha: new Date(formData.fecha).toISOString() };
+    const huellaCliente = JSON.stringify(payload);
+    const idempotencyKey = editandoId ? undefined : (clavesCreacionRef.current.get(huellaCliente) || `expense-${crypto.randomUUID()}`);
+    if (idempotencyKey) clavesCreacionRef.current.set(huellaCliente, idempotencyKey);
     setGuardando(true);
     try {
-      const payload = {
-        ...formData,
-        fecha: new Date(formData.fecha).toISOString(),
-      };
-      if (editandoId) {
-        await actualizarGasto(editandoId, payload);
-        toast.success('Gasto actualizado');
-      } else {
-        await crearGasto(payload);
-        toast.success('Gasto creado');
-      }
-      setModalAbierto(false);
-      cargarGastos();
-    } catch (err: any) {
-      toast.error(err.message || 'Error al guardar');
-    } finally {
-      setGuardando(false);
-    }
+      if (editandoId) { await actualizarGasto(editandoId, payload); toast.success("Gasto actualizado"); }
+      else { const resultado = await crearGasto(payload, idempotencyKey!); toast.success(resultado.replayed ? "El gasto ya estaba registrado; se recuperó el movimiento existente" : "Gasto creado"); clavesCreacionRef.current.delete(huellaCliente); }
+      setModalAbierto(false); await cargarGastos();
+    } catch (err: any) { toast.error(err.message || "Error al guardar"); }
+    finally { setGuardando(false); }
   };
 
   const formatearMoneda = (monto: number) => {
@@ -179,7 +171,7 @@ export function GastosPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
+    <div className="min-h-full bg-gray-50 p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
@@ -224,13 +216,13 @@ export function GastosPage() {
         </div>
 
         {/* Filtros */}
-        <div className="bg-white rounded-xl shadow-sm p-4 border border-gray-100 mb-6 flex flex-wrap gap-4 items-end">
+        <div className="gl-filter-toolbar bg-white rounded-xl shadow-sm p-4 border border-gray-100 mb-6">
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1">Mes</label>
             <select
               value={mesFiltro}
               onChange={(e) => setMesFiltro(e.target.value)}
-              className="border border-gray-200 rounded-lg px-3 py-2 text-sm"
+              className="gl-filter-control w-auto"
             >
               {MESES.map(m => (
                 <option key={m} value={m}>{m}</option>
@@ -243,7 +235,7 @@ export function GastosPage() {
               type="number"
               value={anioFiltro}
               onChange={(e) => setAnioFiltro(Number(e.target.value))}
-              className="border border-gray-200 rounded-lg px-3 py-2 text-sm w-24"
+              className="gl-filter-control w-24"
             />
           </div>
           <div>
@@ -251,7 +243,7 @@ export function GastosPage() {
             <select
               value={categoriaFiltro}
               onChange={(e) => setCategoriaFiltro(e.target.value)}
-              className="border border-gray-200 rounded-lg px-3 py-2 text-sm"
+              className="gl-filter-control w-auto"
             >
               <option value="">Todas</option>
               {CATEGORIAS.map(c => (
@@ -286,21 +278,21 @@ export function GastosPage() {
               <p>No hay gastos registrados para este período</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="gl-table-scroll">
+              <table className="gl-data-table w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Categoría</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Concepto</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Monto</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Fecha</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Mes</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-500">Año</th>
+                    <SortableTableHead label="Categoría" sortKey="categoria" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
+                    <SortableTableHead label="Concepto" sortKey="concepto" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
+                    <SortableTableHead label="Monto" sortKey="monto" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-right font-medium text-gray-500" align="right" />
+                    <SortableTableHead label="Fecha" sortKey="fecha" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
+                    <SortableTableHead label="Mes" sortKey="mes" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
+                    <SortableTableHead label="Año" sortKey="anio" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-left font-medium text-gray-500" />
                     <th className="px-4 py-3 text-right font-medium text-gray-500">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {gastos.map((gasto) => (
+                  {gastosOrdenados.map((gasto) => (
                     <tr key={gasto._id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-4 py-3">
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${CATEGORIA_COLORS[gasto.categoria] || 'bg-gray-100'}`}>

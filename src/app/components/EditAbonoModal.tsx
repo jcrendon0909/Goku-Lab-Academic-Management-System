@@ -16,6 +16,8 @@ export function EditAbonoModal({ abono, onClose, onConfirm }: EditAbonoModalProp
     abono.fechaAbono ? String(abono.fechaAbono).slice(0, 10) : fechaHoyMexico()
   );
   const [notas, setNotas] = useState<string>(abono.notas || '');
+  const [esDescuento, setEsDescuento] = useState<boolean>(Boolean(abono.esDescuento));
+  const [descuentoPorcentaje, setDescuentoPorcentaje] = useState<number>(Number(abono.descuentoPorcentaje) || 0);
   const [cargando, setCargando] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -23,6 +25,10 @@ export function EditAbonoModal({ abono, onClose, onConfirm }: EditAbonoModalProp
     const montoNum = Number(monto);
     if (isNaN(montoNum) || montoNum <= 0) {
       toast.error('El monto debe ser mayor a 0');
+      return;
+    }
+    if (esDescuento && (descuentoPorcentaje <= 0 || descuentoPorcentaje >= 100)) {
+      toast.error('El descuento debe estar entre 1 y 99 por ciento');
       return;
     }
 
@@ -33,6 +39,8 @@ export function EditAbonoModal({ abono, onClose, onConfirm }: EditAbonoModalProp
         metodoAbono: metodo,
         fechaAbono: fecha,
         notas: notas.trim(),
+        esDescuento,
+        descuentoPorcentaje: esDescuento ? descuentoPorcentaje : 0,
       });
       toast.success('Abono actualizado correctamente');
       onClose();
@@ -105,6 +113,31 @@ export function EditAbonoModal({ abono, onClose, onConfirm }: EditAbonoModalProp
                 className="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-bold text-gray-900 focus:outline-none focus:border-purple-500 transition-colors"
               />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-4 space-y-3">
+            <label className="flex items-center gap-2 text-xs font-bold text-gray-700">
+              <input
+                type="checkbox"
+                checked={esDescuento}
+                onChange={(e) => setEsDescuento(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+              />
+              Este movimiento incluye descuento
+            </label>
+            {esDescuento && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="1"
+                  max="99"
+                  value={descuentoPorcentaje}
+                  onChange={(e) => setDescuentoPorcentaje(Number(e.target.value))}
+                  className="w-24 rounded-lg border border-amber-200 bg-white px-3 py-2 text-sm font-bold"
+                />
+                <span className="text-xs text-gray-600">% aplicado a cada mensualidad cubierta</span>
+              </div>
+            )}
           </div>
 
           <div>

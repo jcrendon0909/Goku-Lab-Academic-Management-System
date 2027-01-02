@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { X, UserPlus, Search, Save } from 'lucide-react';
@@ -24,6 +24,15 @@ export function InscripcionVeranoForm({
   const [alumnoSeleccionado, setAlumnoSeleccionado] = useState<any>(null);
   const [mostrarCrearAlumno, setMostrarCrearAlumno] = useState(false);
   const [cargando, setCargando] = useState(false);
+  const idempotencyKeysRef = useRef<Record<string, { fingerprint: string; key: string }>>({});
+  const obtenerClaveIdempotencia = (paso: string, payload: unknown) => {
+    const fingerprint = JSON.stringify(payload);
+    const actual = idempotencyKeysRef.current[paso];
+    if (!actual || actual.fingerprint !== fingerprint) {
+      idempotencyKeysRef.current[paso] = { fingerprint, key: crypto.randomUUID() };
+    }
+    return idempotencyKeysRef.current[paso].key;
+  };
   const [formData, setFormData] = useState({
     idAlumno: '',
     nombreAlumno: '',
@@ -97,15 +106,16 @@ export function InscripcionVeranoForm({
     try {
       let idAlumno = formData.idAlumno;
       if (!idAlumno && formData.nombreAlumno) {
+        const alumnoPayload = {
+          nombreAlumno: formData.nombreAlumno.trim(),
+          telefono: formData.telefono || '',
+          tutor: formData.tutor || '',
+          estatus: 'Activo'
+        };
         const res = await apiFetch('/alumnos', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            nombreAlumno: formData.nombreAlumno.trim(),
-            telefono: formData.telefono || '',
-            tutor: formData.tutor || '',
-            estatus: 'Activo'
-          })
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': obtenerClaveIdempotencia('alumno', alumnoPayload) },
+          body: JSON.stringify(alumnoPayload)
         });
         if (!res.ok) throw new Error('Error al crear alumno');
         const nuevoAlumno = await res.json();
@@ -126,7 +136,7 @@ export function InscripcionVeranoForm({
 
       const res = await apiFetch(`/cursos-verano/${cursoId}/inscripciones`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': obtenerClaveIdempotencia('inscripcion-verano', payload) },
         body: JSON.stringify(payload),
       });
 
@@ -135,6 +145,7 @@ export function InscripcionVeranoForm({
         throw new Error(error.error || 'Error al inscribir');
       }
 
+      idempotencyKeysRef.current = {};
       toast.success('✅ Alumno inscrito correctamente');
       onSuccess();
     } catch (error: any) {

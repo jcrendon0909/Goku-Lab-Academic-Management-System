@@ -11,7 +11,7 @@ import { crearPagoId } from './pagos.js';
  */
 export const generarPagosHistoricos = async (
   inscripcion,
-  marcarComoPagado = true,
+  marcarComoPagado = false,
   mesesFuturos = 12
 ) => {
   try {

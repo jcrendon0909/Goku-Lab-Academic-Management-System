@@ -8,20 +8,45 @@ import { enviarCorreoReset } from '../utils/email.js';
 
 const router = express.Router();
 
+function escaparRegex(valor) {
+    const especiales = new Set([".", "*", "+", "?", "^", "$", "{", "}", "(", ")", "|", "[", "]", "\\"]);
+    return String(valor).split("").map((caracter) =>
+        especiales.has(caracter) ? "\\" + caracter : caracter
+    ).join("");
+}
+
+
 // ===== LOGIN =====
 router.post('/login', async (req, res) => {
     try {
         const { usuario, password } = req.body;
-
-        const user = await Usuario.findOne({
-            usuario: { $regex: new RegExp(`^${usuario.trim()}$`, 'i') }
-        });
-
-        if (!user) {
-            return res.status(401).json({ error: "El usuario no existe en Goku Lab" });
+        const usuarioNormalizado = String(usuario || "").trim();
+        if (!usuarioNormalizado || typeof password !== "string" || !password) {
+            return res.status(400).json({ error: "Usuario y contraseña son obligatorios." });
         }
 
-        const passwordCorrecto = await bcrypt.compare(password, user.password);
+        const user = await Usuario.findOne({
+            usuario: { $regex: new RegExp("^" + escaparRegex(usuarioNormalizado) + "$", "i") }
+        });
+
+        if (!user || user.activo === false) {
+            return res.status(401).json({ error: "Usuario o contraseña incorrectos" });
+        }
+
+        const passwordGuardada = String(user.password || "");
+        const esHashBcrypt = /^\$2[aby]\$/.test(passwordGuardada);
+        let passwordCorrecto = false;
+
+        if (esHashBcrypt) {
+            passwordCorrecto = await bcrypt.compare(password, passwordGuardada);
+        } else if (password === passwordGuardada) {
+            // Migración única de cuentas creadas por la versión antigua que guardaba
+            // la contraseña en texto plano. Se convierte a bcrypt al primer acceso válido.
+            user.password = await bcrypt.hash(password, 10);
+            await user.save();
+            passwordCorrecto = true;
+        }
+
         if (!passwordCorrecto) {
             return res.status(401).json({ error: "Usuario o contraseña incorrectos" });
         }
@@ -58,28 +83,38 @@ router.post('/forgot-password', async (req, res) => {
             return res.status(400).json({ error: "El usuario es obligatorio" });
         }
 
+        const usuarioNormalizado = String(usuario).trim();
         const user = await Usuario.findOne({
-            usuario: { $regex: new RegExp(`^${usuario.trim()}$`, 'i') }
+            usuario: { $regex: new RegExp("^" + escaparRegex(usuarioNormalizado) + "$", "i") },
+            activo: { $ne: false },
         });
 
+        // Respuesta genérica para evitar revelar si una cuenta existe.
         if (!user) {
-            return res.status(404).json({ error: "Usuario no encontrado" });
+            return res.json({
+                ok: true,
+                mensaje: "Si la cuenta existe, recibirás instrucciones para restablecer la contraseña.",
+            });
         }
 
         // Generar token aleatorio
         const token = crypto.randomBytes(32).toString('hex');
         const expires = Date.now() + 3600000; // 1 hora
 
-        user.resetPasswordToken = token;
+        user.resetPasswordToken = crypto.createHash('sha256').update(token).digest('hex');
         user.resetPasswordExpires = new Date(expires);
         await user.save();
 
-        // Enviar correo
-        await enviarCorreoReset(user.usuario, token);
+        // Enviar correo sin revelar al solicitante si la cuenta existe.
+        try {
+            await enviarCorreoReset(user.usuario, token);
+        } catch (emailError) {
+            console.error("No fue posible enviar el correo de recuperación:", emailError.message);
+        }
 
         res.json({
             ok: true,
-            mensaje: "Correo de recuperación enviado (revisa tu bandeja de entrada)"
+            mensaje: "Si la cuenta existe, recibirás instrucciones para restablecer la contraseña."
         });
     } catch (error) {
         console.error('Error en forgot-password:', error);
@@ -95,9 +130,11 @@ router.post('/reset-password', async (req, res) => {
             return res.status(400).json({ error: "Faltan datos" });
         }
 
+        const tokenHash = crypto.createHash('sha256').update(String(token)).digest('hex');
         const user = await Usuario.findOne({
-            resetPasswordToken: token,
-            resetPasswordExpires: { $gt: Date.now() }
+            resetPasswordToken: tokenHash,
+            resetPasswordExpires: { $gt: Date.now() },
+            activo: { $ne: false },
         });
 
         if (!user) {

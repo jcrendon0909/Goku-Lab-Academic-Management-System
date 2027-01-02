@@ -58,9 +58,13 @@ export function fechaHoyMexico(): string {
 /** Devuelve el día civil de un instante en la zona operativa de GōkuLab. */
 export function fechaCalendarioDesdeInstant(valor: string | Date | null | undefined): string {
   if (!valor) return "";
-  const raw = String(valor);
+  const raw = valor instanceof Date ? valor.toISOString() : String(valor);
   const dateOnly = raw.match(/^(\d{4}-\d{2}-\d{2})$/);
   if (dateOnly) return dateOnly[1];
+  // Las fechas civiles persistidas por el backend usan medianoche UTC.
+  // No convertirlas a la zona horaria local porque desplazaría el día al anterior.
+  const medianocheUtc = raw.match(/^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.000)?Z$/);
+  if (medianocheUtc) return medianocheUtc[1];
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Mexico_City",
     year: "numeric",

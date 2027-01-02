@@ -1,18 +1,41 @@
 import express from "express";
+import { createHmac } from "node:crypto";
+import { getJwtSecret } from "../utils/jwtSecret.js";
+import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
+import { requireRole } from "../middleware/auth.js";
 import Profesor from "../models/Profesor.js";
 import Usuario from "../models/Usuario.js";
 import Grupo from "../models/Grupo.js";
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
+import { parseFechaCalendario, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import Inscripcion from "../models/Inscripcion.js";
 import { generarId } from "../utils/generarId.js";
 
 const router = express.Router();
+
+async function contarGruposAsignadosActualmente(idProfesor, session = null) {
+  const consulta = Grupo.find({ Estatus: "Activo" });
+  if (session) consulta.session(session);
+  const grupos = await consulta.lean();
+  const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+  return grupos.filter((grupo) =>
+    obtenerAsignacionProfesorEnFecha(grupo, hoy)?.idProfesor === String(idProfesor)
+  ).length;
+}
 
 // ============================================================
 // GET / - Obtener todos los profesores (solo admin)
 // ============================================================
 router.get("/", async (req, res) => {
   try {
-    const profesores = await Profesor.find().lean();
+    const esAdmin = String(req.user?.rol || "").toLowerCase() === "admin";
+    const profesores = esAdmin
+      ? await Profesor.find().sort({ nombre: 1 }).lean()
+      : await Profesor.find({ estatus: "Activo" })
+          .select("idProfesor nombre estatus")
+          .sort({ nombre: 1 })
+          .lean();
     res.json(profesores);
   } catch (error) {
     console.error("❌ GET /profesores:", error);
@@ -26,6 +49,10 @@ router.get("/", async (req, res) => {
 router.get("/:id", async (req, res) => {
   try {
     const { id } = req.params;
+    if (String(req.user?.rol || "").toLowerCase() !== "admin" &&
+        String(req.user?.idProfesor || "") !== String(id)) {
+      return res.status(403).json({ error: "Solo puedes consultar tu propio perfil." });
+    }
     const profesor = await Profesor.findOne({ idProfesor: id }).lean();
     if (!profesor) {
       return res.status(404).json({ error: "Profesor no encontrado" });
@@ -40,187 +67,373 @@ router.get("/:id", async (req, res) => {
 // ============================================================
 // POST / - Crear un profesor (con opción de crear usuario)
 // ============================================================
-router.post("/", async (req, res) => {
+router.post("/", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let nuevoProfesor;
+  let replayed = false;
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
+    const body = req.body || {};
     const {
-      nombre,
-      telefono,
-      email,
-      fechaNacimiento,
-      tipoPago,
-      salarioPorHora,
-      salarioMensual,
-      estatus,
-      crearUsuario,
-      usuario,
-      password,
-    } = req.body;
+      nombre, telefono, email, fechaNacimiento, tipoPago,
+      salarioPorHora, salarioMensual, estatus, crearUsuario,
+      usuario, password,
+    } = body;
 
-    if (!nombre || !nombre.trim()) {
+    idempotencyKey = String(req.get("Idempotency-Key") || body.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    if (typeof nombre !== "string" || !nombre.trim()) {
       return res.status(400).json({ error: "El nombre es obligatorio" });
+    }
+    const tipoPagoValidado = tipoPago || "fijo_mensual";
+    if (!["por_hora", "fijo_mensual"].includes(tipoPagoValidado)) {
+      return res.status(400).json({ error: "Tipo de pago inválido." });
+    }
+    const salarioHoraNumero = Number(salarioPorHora ?? 0);
+    const salarioMensualNumero = Number(salarioMensual ?? 0);
+    if (!Number.isFinite(salarioHoraNumero) || salarioHoraNumero < 0 ||
+        !Number.isFinite(salarioMensualNumero) || salarioMensualNumero < 0) {
+      return res.status(400).json({ error: "Los salarios deben ser importes numéricos no negativos." });
+    }
+    if (crearUsuario &&
+        (typeof usuario !== "string" || !usuario.trim() ||
+         typeof password !== "string" || !password.trim())) {
+      return res.status(400).json({ error: "Usuario y contraseña son requeridos" });
+    }
+
+    const usuarioNormalizado = crearUsuario ? String(usuario).trim().toLowerCase() : "";
+    const datosFingerprint = {
+      nombre: nombre.trim(),
+      telefono: String(telefono || ""),
+      email: String(email || ""),
+      fechaNacimiento: fechaNacimiento ? String(fechaNacimiento) : null,
+      tipoPago: tipoPagoValidado,
+      salarioPorHora: tipoPagoValidado === "por_hora" ? salarioHoraNumero : 0,
+      salarioMensual: tipoPagoValidado === "fijo_mensual" ? salarioMensualNumero : 0,
+      estatus: String(estatus || "Activo"),
+      crearUsuario: Boolean(crearUsuario),
+      usuario: usuarioNormalizado,
+      // HMAC con el secreto JWT: no se almacena un hash simple de la contraseña.
+      password: crearUsuario ? String(password) : "",
+    };
+    requestFingerprint = createHmac("sha256", getJwtSecret())
+      .update(JSON.stringify(datosFingerprint))
+      .digest("hex");
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/profesores`
+      : "";
+    if (idempotencyKey) {
+      const existente = await Profesor.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
     }
 
     const nuevoId = await generarId("profesor");
+    const passwordHash = crearUsuario ? await bcrypt.hash(password, 10) : null;
 
-    const nuevoProfesor = new Profesor({
-      idProfesor: nuevoId,
-      nombre: nombre.trim(),
-      telefono: telefono || "",
-      email: email || "",
-      fechaNacimiento: fechaNacimiento || null,
-      tipoPago: tipoPago || "fijo_mensual",
-      salarioPorHora: tipoPago === "por_hora" ? (salarioPorHora || 0) : 0,
-      salarioMensual: tipoPago === "fijo_mensual" ? (salarioMensual || 0) : 0,
-      estatus: estatus || "Activo",
+    await session.withTransaction(async () => {
+      if (idempotencyKey) {
+        const profesorExistente = await Profesor.findOne({ idempotencyScope, idempotencyKey }).session(session);
+        if (profesorExistente) {
+          if (profesorExistente.requestFingerprint !== requestFingerprint) {
+            const error = new Error("La clave ya se utilizó con datos diferentes.");
+            error.status = 409;
+            error.code = "IDEMPOTENCY_KEY_REUSED";
+            throw error;
+          }
+          nuevoProfesor = profesorExistente;
+          replayed = true;
+          return;
+        }
+      }
+      if (crearUsuario) {
+        const usuarioExistente = await Usuario.findOne({ usuario: usuarioNormalizado }).session(session);
+        if (usuarioExistente) {
+          const error = new Error("El nombre de usuario ya está en uso");
+          error.status = 409;
+          throw error;
+        }
+      }
+
+      nuevoProfesor = new Profesor({
+        idProfesor: nuevoId,
+        nombre: nombre.trim(),
+        telefono: telefono || "",
+        email: email || "",
+        fechaNacimiento: fechaNacimiento || null,
+        tipoPago: tipoPagoValidado,
+        salarioPorHora: tipoPagoValidado === "por_hora" ? salarioHoraNumero : 0,
+        salarioMensual: tipoPagoValidado === "fijo_mensual" ? salarioMensualNumero : 0,
+        estatus: estatus || "Activo",
+        ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
+      });
+      await nuevoProfesor.save({ session });
+
+      if (crearUsuario) {
+        const nuevoUsuario = new Usuario({
+          usuario: usuarioNormalizado,
+          password: passwordHash,
+          nombreCompleto: nombre.trim(),
+          rol: "profesor",
+          idProfesor: nuevoId,
+          activo: true,
+        });
+        await nuevoUsuario.save({ session });
+      }
     });
 
-    await nuevoProfesor.save();
-
-    if (crearUsuario) {
-      if (!usuario || !password) {
-        await Profesor.deleteOne({ idProfesor: nuevoId });
-        return res.status(400).json({ error: "Usuario y contraseña son requeridos" });
-      }
-
-      const usuarioExistente = await Usuario.findOne({ usuario });
-      if (usuarioExistente) {
-        await Profesor.deleteOne({ idProfesor: nuevoId });
-        return res.status(409).json({ error: "El nombre de usuario ya está en uso" });
-      }
-
-      const nuevoUsuario = new Usuario({
-        usuario,
-        password,
-        rol: "profesor",
-        idProfesor: nuevoId,
-      });
-      await nuevoUsuario.save();
-    }
-
-    res.status(201).json(nuevoProfesor);
+    return res.status(replayed ? 200 : 201).json({ ...nuevoProfesor.toObject(), replayed });
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await Profesor.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
     console.error("❌ POST /profesores:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || (error.code === 11000 ? 409 : 500)).json({ error: error.message });
+  } finally {
+    await session.endSession();
   }
 });
 
 // ============================================================
 // PATCH /:id - Actualizar un profesor (todos los campos)
 // ============================================================
-router.patch("/:id", async (req, res) => {
+router.patch("/:id", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let resultado;
   try {
-    const { id } = req.params;
-    const {
-      nombre,
-      telefono,
-      email,
-      fechaNacimiento,
-      tipoPago,
-      salarioPorHora,
-      salarioMensual,
-      estatus,
-    } = req.body;
+    await session.withTransaction(async () => {
+      const { id } = req.params;
+      const {
+        nombre,
+        telefono,
+        email,
+        fechaNacimiento,
+        tipoPago,
+        salarioPorHora,
+        salarioMensual,
+        estatus,
+      } = req.body;
 
-    console.log("📥 PATCH /profesores/:id - ID:", id);
-    console.log("📥 Datos recibidos:", req.body);
+      const profesor = await Profesor.findOne({ idProfesor: id }).session(session);
+      if (!profesor) {
+        const error = new Error("Profesor no encontrado");
+        error.status = 404;
+        throw error;
+      }
 
-    const profesor = await Profesor.findOne({ idProfesor: id });
-    if (!profesor) {
-      return res.status(404).json({ error: "Profesor no encontrado" });
-    }
-
-    if (nombre !== undefined) profesor.nombre = nombre.trim();
-    if (telefono !== undefined) profesor.telefono = telefono;
-    if (email !== undefined) profesor.email = email;
-    if (fechaNacimiento !== undefined) profesor.fechaNacimiento = fechaNacimiento;
-    if (tipoPago !== undefined) {
-      profesor.tipoPago = tipoPago;
-      if (tipoPago === "por_hora") {
-        profesor.salarioMensual = 0;
-        if (salarioPorHora !== undefined) profesor.salarioPorHora = salarioPorHora;
+      if (nombre !== undefined) {
+        if (typeof nombre !== "string" || !nombre.trim()) {
+          const error = new Error("El nombre es obligatorio.");
+          error.status = 400;
+          throw error;
+        }
+        profesor.nombre = nombre.trim();
+      }
+      for (const [campo, valor] of [["salarioPorHora", salarioPorHora], ["salarioMensual", salarioMensual]]) {
+        if (valor !== undefined && (!Number.isFinite(Number(valor)) || Number(valor) < 0)) {
+          const error = new Error("Los salarios deben ser importes numéricos no negativos.");
+          error.status = 400;
+          throw error;
+        }
+      }
+      if (telefono !== undefined) profesor.telefono = telefono;
+      if (email !== undefined) profesor.email = email;
+      if (fechaNacimiento !== undefined) profesor.fechaNacimiento = fechaNacimiento;
+      if (tipoPago !== undefined) {
+        if (!["por_hora", "fijo_mensual"].includes(tipoPago)) {
+          const error = new Error("Tipo de pago inválido.");
+          error.status = 400;
+          throw error;
+        }
+        profesor.tipoPago = tipoPago;
+        if (tipoPago === "por_hora") {
+          profesor.salarioMensual = 0;
+          if (salarioPorHora !== undefined) profesor.salarioPorHora = Number(salarioPorHora);
+        } else {
+          profesor.salarioPorHora = 0;
+          if (salarioMensual !== undefined) profesor.salarioMensual = Number(salarioMensual);
+        }
       } else {
-        profesor.salarioPorHora = 0;
-        if (salarioMensual !== undefined) profesor.salarioMensual = salarioMensual;
+        if (salarioPorHora !== undefined && profesor.tipoPago === "por_hora") {
+          profesor.salarioPorHora = salarioPorHora;
+        }
+        if (salarioMensual !== undefined && profesor.tipoPago === "fijo_mensual") {
+          profesor.salarioMensual = salarioMensual;
+        }
       }
-    } else {
-      if (salarioPorHora !== undefined && profesor.tipoPago === "por_hora") {
-        profesor.salarioPorHora = salarioPorHora;
+      if (estatus !== undefined) {
+        if (!["Activo", "Inactivo"].includes(estatus)) {
+          const error = new Error("Estatus inválido.");
+          error.status = 400;
+          throw error;
+        }
+        if (estatus === "Inactivo") {
+          const gruposActivos = await contarGruposAsignadosActualmente(id, session);
+          if (gruposActivos > 0) {
+            const error = new Error("Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.");
+            error.status = 409;
+            error.gruposActivos = gruposActivos;
+            throw error;
+          }
+        }
+        profesor.estatus = estatus;
       }
-      if (salarioMensual !== undefined && profesor.tipoPago === "fijo_mensual") {
-        profesor.salarioMensual = salarioMensual;
-      }
-    }
-    if (estatus !== undefined) profesor.estatus = estatus;
 
-    await profesor.save();
+      await profesor.save({ session });
+      if (estatus !== undefined || nombre !== undefined) {
+        const usuarioVinculado = await Usuario.findOne({ idProfesor: id }).session(session);
+        if (usuarioVinculado) {
+          if (estatus !== undefined) usuarioVinculado.activo = estatus === "Activo";
+          if (nombre !== undefined) usuarioVinculado.nombreCompleto = String(nombre).trim();
+          await usuarioVinculado.save({ session });
+        }
+      }
+
+      resultado = profesor;
+    });
 
     res.json({
       ok: true,
       mensaje: "Profesor actualizado",
-      profesor,
+      profesor: resultado,
     });
   } catch (error) {
     console.error("❌ PATCH /profesores/:id:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({
+      error: error.message,
+      ...(error.gruposActivos !== undefined ? { gruposActivos: error.gruposActivos } : {}),
+    });
+  } finally {
+    await session.endSession();
   }
 });
 
 // ============================================================
 // PATCH /:id/estatus - Cambiar estatus (Activo/Inactivo)
 // ============================================================
-router.patch("/:id/estatus", async (req, res) => {
+router.patch("/:id/estatus", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let resultado;
   try {
-    const { id } = req.params;
-    const { estatus } = req.body;
+    await session.withTransaction(async () => {
+      const { id } = req.params;
+      const { estatus } = req.body;
+      if (!estatus || !["Activo", "Inactivo"].includes(estatus)) {
+        const error = new Error("Estatus inválido");
+        error.status = 400;
+        throw error;
+      }
+      if (estatus === "Inactivo") {
+        const gruposActivos = await contarGruposAsignadosActualmente(id, session);
+        if (gruposActivos > 0) {
+          const error = new Error("Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.");
+          error.status = 409;
+          error.gruposActivos = gruposActivos;
+          throw error;
+        }
+      }
 
-    if (!estatus || !["Activo", "Inactivo"].includes(estatus)) {
-      return res.status(400).json({ error: "Estatus inválido" });
-    }
+      const profesor = await Profesor.findOne({ idProfesor: id }).session(session);
+      if (!profesor) {
+        const error = new Error("Profesor no encontrado");
+        error.status = 404;
+        throw error;
+      }
+      profesor.estatus = estatus;
+      await profesor.save({ session });
 
-    const profesor = await Profesor.findOne({ idProfesor: id });
-    if (!profesor) {
-      return res.status(404).json({ error: "Profesor no encontrado" });
-    }
-
-    profesor.estatus = estatus;
-    await profesor.save();
+      const usuarioVinculado = await Usuario.findOne({ idProfesor: id }).session(session);
+      if (usuarioVinculado) {
+        usuarioVinculado.activo = estatus === "Activo";
+        await usuarioVinculado.save({ session });
+      }
+      resultado = profesor;
+    });
 
     res.json({
       ok: true,
-      mensaje: `Estatus actualizado a ${estatus}`,
-      profesor,
+      mensaje: `Estatus actualizado a ${resultado.estatus}`,
+      profesor: resultado,
     });
   } catch (error) {
     console.error("❌ PATCH /profesores/:id/estatus:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({
+      error: error.message,
+      ...(error.gruposActivos !== undefined ? { gruposActivos: error.gruposActivos } : {}),
+    });
+  } finally {
+    await session.endSession();
   }
 });
 
 // ============================================================
-// DELETE /:id - Eliminar profesor (físicamente)
+// DELETE /:id - Baja lógica del profesor, conservando grupos y nómina.
 // ============================================================
-router.delete("/:id", async (req, res) => {
+router.delete("/:id", requireRole("admin"), async (req, res) => {
+  const session = await mongoose.startSession();
+  let resultado;
   try {
-    const { id } = req.params;
+    await session.withTransaction(async () => {
+      const { id } = req.params;
+      const profesor = await Profesor.findOne({ idProfesor: id }).session(session);
+      if (!profesor) {
+        const error = new Error("Profesor no encontrado");
+        error.status = 404;
+        throw error;
+      }
+      const gruposActivos = await contarGruposAsignadosActualmente(id);
+      if (gruposActivos > 0) {
+        const error = new Error("Reasigna primero los grupos activos de este profesor para conservar la continuidad académica.");
+        error.status = 409;
+        error.gruposActivos = gruposActivos;
+        throw error;
+      }
 
-    const profesor = await Profesor.findOneAndDelete({ idProfesor: id });
-    if (!profesor) {
-      return res.status(404).json({ error: "Profesor no encontrado" });
-    }
+      profesor.estatus = "Inactivo";
+      await profesor.save({ session });
 
-    await Usuario.deleteOne({ idProfesor: id });
+      const usuario = await Usuario.findOne({ idProfesor: id }).session(session);
+      if (usuario) {
+        usuario.activo = false;
+        await usuario.save({ session });
+      }
+      resultado = profesor;
+    });
 
-    res.json({ ok: true, mensaje: "Profesor eliminado" });
+    res.json({
+      ok: true,
+      mensaje: "Profesor desactivado. Se conservaron sus grupos, sesiones y registros históricos.",
+      profesor: resultado,
+    });
   } catch (error) {
     console.error("❌ DELETE /profesores/:id:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({
+      error: error.message,
+      ...(error.gruposActivos !== undefined ? { gruposActivos: error.gruposActivos } : {}),
+    });
+  } finally {
+    await session.endSession();
   }
 });
 
 // ============================================================
 // 🆕 GET /:id/grupos - Obtener grupos de un profesor con alumnos
 // ============================================================
-router.get("/:id/grupos", async (req, res) => {
+router.get("/:id/grupos", requireRole("admin"), async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -274,10 +487,12 @@ router.get("/mis-grupos", async (req, res) => {
     }
 
     // Redirigir al endpoint de grupos con el id del profesor
-    const grupos = await Grupo.find({
-      idProfesor: idProfesor,
-      Estatus: "Activo",
-    }).lean();
+    const grupos = (await Grupo.find({ Estatus: "Activo" }).lean())
+      .map((grupo) => {
+        const asignacion = obtenerAsignacionProfesorEnFecha(grupo, parseFechaCalendario(fechaHoyCalendarioMexico()));
+        return asignacion ? { ...grupo, idProfesor: asignacion.idProfesor, nombreProfesor: asignacion.nombreProfesor } : grupo;
+      })
+      .filter((grupo) => String(grupo.idProfesor || "") === String(idProfesor));
 
     const gruposConAlumnos = await Promise.all(
       grupos.map(async (grupo) => {

@@ -1,8 +1,10 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { useSyncDataReload } from '../../utils/dataSync';
 import BackgroundVideo from './BackgroundVideo';
+import { sortRows } from '../utils/tableSorting';
+import { SortableTableHead } from './ui/SortableTableHead';
 
 interface Profesor {
   idProfesor: string;
@@ -31,6 +33,7 @@ export function ProfesoresPage() {
   const [showModal, setShowModal] = useState(false);
   const [profesorEditando, setProfesorEditando] = useState<Profesor | null>(null);
   const [showModalCrear, setShowModalCrear] = useState(false);
+  const crearProfesorKeyRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [nuevoProfesor, setNuevoProfesor] = useState<Partial<Profesor>>({
     nombre: '',
     telefono: '',
@@ -115,11 +118,11 @@ export function ProfesoresPage() {
   };
 
   const eliminarProfesor = async (idProfesor: string) => {
-    if (!confirm('¿Eliminar este profesor permanentemente? Esta acción no se puede deshacer.')) return;
+    if (!confirm('¿Desactivar este profesor? Se conservarán sus grupos, sesiones y registros históricos.')) return;
     try {
       const res = await apiFetch(`/profesores/${idProfesor}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Error al eliminar');
-      toast.success('✅ Profesor eliminado');
+      if (!res.ok) throw new Error('Error al desactivar');
+      toast.success('✅ Profesor desactivado');
       cargarProfesores();
       cargarUsuarios();
     } catch (error: any) {
@@ -182,9 +185,13 @@ export function ProfesoresPage() {
         payload.password = password;
       }
 
+      const fingerprint = JSON.stringify(payload);
+      if (!crearProfesorKeyRef.current || crearProfesorKeyRef.current.fingerprint !== fingerprint) {
+        crearProfesorKeyRef.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const res = await apiFetch('/profesores', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crearProfesorKeyRef.current.key },
         body: JSON.stringify(payload),
       });
 
@@ -193,6 +200,7 @@ export function ProfesoresPage() {
         throw new Error(error.error || 'Error al crear');
       }
 
+      crearProfesorKeyRef.current = null;
       toast.success('🎉 Profesor creado');
       setShowModalCrear(false);
       setNuevoProfesor({
@@ -243,10 +251,6 @@ export function ProfesoresPage() {
     setSortConfig({ key, direction });
   };
 
-  const getSortIcon = (key: keyof Profesor) => {
-    if (!sortConfig || sortConfig.key !== key) return '⇅';
-    return sortConfig.direction === 'asc' ? '↑' : '↓';
-  };
 
   const profesoresFiltrados = useMemo(() => {
     let resultado = [...profesores];
@@ -266,25 +270,21 @@ export function ProfesoresPage() {
           p.idProfesor.toLowerCase().includes(q)
       );
     }
-    if (sortConfig) {
-      resultado.sort((a, b) => {
-        let aVal: any = a[sortConfig.key] ?? '';
-        let bVal: any = b[sortConfig.key] ?? '';
-        if (sortConfig.key === 'salarioMensual' || sortConfig.key === 'salarioPorHora') {
-          aVal = Number(aVal);
-          bVal = Number(bVal);
-        }
-        if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
-        if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
-        return 0;
-      });
-    }
-    return resultado;
+
+    return sortRows(resultado, sortConfig, (profesor, key) => {
+      if (key === 'salarioMensual') {
+        // Compara el importe que corresponde al esquema de pago del profesor.
+        return profesor.tipoPago === 'fijo_mensual'
+          ? profesor.salarioMensual
+          : profesor.salarioPorHora;
+      }
+      return profesor[key as keyof Profesor];
+    });
   }, [profesores, filtroEstatus, busqueda, sortConfig, esAdmin, user]);
 
   if (cargando) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#8B5CF6] mx-auto mb-4"></div>
           <p className="text-lg font-bold">🚀 Cargando profesores...</p>
@@ -312,20 +312,20 @@ export function ProfesoresPage() {
                 Gestión de Profesores
               </span>
             </h1>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="gl-filter-toolbar flex-wrap items-center gap-2">
               <div className="relative">
                 <input
                   type="text"
                   placeholder="🔍 Buscar..."
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  className="border-2 border-white/30 rounded-full px-4 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B5CF6] focus:border-transparent bg-white/80 backdrop-blur-sm w-32 sm:w-44 transition-all"
+                  className="gl-filter-control w-32 sm:w-44 rounded-full bg-white/80 backdrop-blur-sm"
                 />
               </div>
               <select
                 value={filtroEstatus}
                 onChange={(e) => setFiltroEstatus(e.target.value as any)}
-                className="border-2 border-white/30 rounded-full px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B5CF6] focus:border-transparent bg-white/80 backdrop-blur-sm cursor-pointer"
+                className="gl-filter-control w-auto rounded-full bg-white/80 backdrop-blur-sm cursor-pointer"
               >
                 <option value="Todos">👥 Todos</option>
                 <option value="Activo">🟢 Activos</option>
@@ -343,49 +343,19 @@ export function ProfesoresPage() {
           </div>
 
           {/* Tabla */}
-          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-0 h-[60vh]">
-            <div className="overflow-x-auto overflow-y-auto flex-1">
-              <table className="w-full table-auto divide-y divide-gray-200 text-sm">
+          <div className="bg-white/60 backdrop-blur-md rounded-2xl shadow-2xl overflow-hidden border border-white/20 flex-1 flex flex-col min-h-[18rem] ">
+            <div className="gl-table-scroll">
+              <table className="gl-data-table w-full table-auto divide-y divide-gray-200 text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gradient-to-r from-[#8B5CF6] to-[#7C3AED] text-white">
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('idProfesor')}>
-                        ID <span className="opacity-70">{getSortIcon('idProfesor')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap min-w-[130px]">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('nombre')}>
-                        Nombre <span className="opacity-70">{getSortIcon('nombre')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('telefono')}>
-                        Teléfono <span className="opacity-70">{getSortIcon('telefono')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('tipoPago')}>
-                        Tipo pago <span className="opacity-70">{getSortIcon('tipoPago')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('salarioMensual')}>
-                        Salario <span className="opacity-70">{getSortIcon('salarioMensual')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('usuario')}>
-                        Usuario <span className="opacity-70">{getSortIcon('usuario')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider cursor-pointer hover:bg-white/20 transition-colors whitespace-nowrap">
-                      <div className="flex items-center gap-1" onClick={() => requestSort('estatus')}>
-                        Estatus <span className="opacity-70">{getSortIcon('estatus')}</span>
-                      </div>
-                    </th>
-                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">
-                      Acciones
-                    </th>
+                    <SortableTableHead label="ID" sortKey="idProfesor" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Nombre" sortKey="nombre" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider min-w-[130px]" />
+                    <SortableTableHead label="Teléfono" sortKey="telefono" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Tipo pago" sortKey="tipoPago" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Salario" sortKey="salarioMensual" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Usuario" sortKey="usuario" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <SortableTableHead label="Estatus" sortKey="estatus" sortState={sortConfig} onSort={(key) => requestSort(key as keyof Profesor)} className="px-3 py-2 text-left text-sm font-bold uppercase tracking-wider" />
+                    <th className="px-3 py-2 text-right text-sm font-bold uppercase tracking-wider whitespace-nowrap">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white/50 divide-y divide-gray-200">
@@ -462,7 +432,7 @@ export function ProfesoresPage() {
                                     <button
                                       onClick={() => eliminarProfesor(prof.idProfesor)}
                                       className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition-all hover:scale-110"
-                                      title="Eliminar profesor"
+                                      title="Desactivar profesor"
                                     >
                                       🗑️
                                     </button>

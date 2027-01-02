@@ -6,7 +6,9 @@ import ClaseCancelada from "../models/ClaseCancelada.js";
 import Profesor from "../models/Profesor.js";
 import Curso from "../models/Curso.js";
 import { extraerFecha } from "../utils/parseFechas.js";
-import { parseFechaHoraMexico, horaMexico, diaSemanaMexico, fechaCalendarioMexico } from "../utils/fechasCalendario.js";
+import { parseFechaHoraMexico, parseFechaCalendario, fechaHoyCalendarioMexico, horaMexico, diaSemanaMexico, fechaCalendarioMexico } from "../utils/fechasCalendario.js";
+import { obtenerAsignacionProfesorEnFecha } from "../utils/asignacionesProfesor.js";
+import { inscripcionCuentaParaCalendario } from "../utils/inscripcionCalendario.js";
 
 const router = express.Router();
 
@@ -44,7 +46,7 @@ const parseFechaFlexible = (valor) => {
     };
     const mes = meses[mesTexto];
     if (mes && anioTexto && diaTexto) {
-      return parseFechaHoraMexico(`${anioTexto}-${mes}-${diaTexto.padStart(2, "0")}T${horaTexto}`);
+      return parseFechaHoraMexico(`${anioTexto}-${mes}-${diaTexto.padStart(2, "0")}T${matchRaro[2]}`);
     }
   }
 
@@ -100,13 +102,32 @@ const calcularHoraFin = (horaInicio, duracion) => {
 
 router.get("/", async (req, res) => {
   try {
-    const gruposRaw = await Grupo.find().lean();
-    const inscripcionesRaw = await Inscripcion.find().lean();
-    const reagendacionesRaw = (await Reagendacion.find().lean()).filter(
-      (r) =>
-        String(r.tipoReagendacion || "temporal").trim().toLowerCase() !==
-        "permanente"
+    const esAdmin = String(req.user?.rol || "").toLowerCase() === "admin";
+    const idProfesorUsuario = String(req.user?.idProfesor || "").trim();
+    if (!esAdmin && !idProfesorUsuario) {
+      return res.status(403).json({ error: "La cuenta de profesor no tiene un profesor vinculado." });
+    }
+
+    const todosLosGrupos = await Grupo.find().lean();
+    const gruposActivos = todosLosGrupos.filter(
+      (grupo) => String(grupo.Estatus || "Activo").toLowerCase() === "activo"
     );
+    const fechaActual = parseFechaCalendario(fechaHoyCalendarioMexico());
+    const gruposRaw = esAdmin
+      ? todosLosGrupos
+      : gruposActivos.filter((grupo) =>
+          obtenerAsignacionProfesorEnFecha(grupo, fechaActual)?.idProfesor === idProfesorUsuario
+        );
+    const inscripcionesRaw = await Inscripcion.find().lean();
+    const reagendacionesTodas = await Reagendacion.find({ estatus: "reagendado" }).lean();
+    const reagendacionesRaw = reagendacionesTodas.filter((r) => {
+      if (String(r.tipoReagendacion || "temporal").trim().toLowerCase() === "permanente") {
+        return false;
+      }
+      return esAdmin ||
+        String(r.idProfesorOriginal || "") === idProfesorUsuario ||
+        String(r.idProfesorNuevo || "") === idProfesorUsuario;
+    });
     const clasesCanceladasRaw = await ClaseCancelada.find({ estatus: "activa" }).lean();
     const profesoresRaw = await Profesor.find().lean();
     const cursosRaw = await Curso.find().lean();
@@ -150,14 +171,14 @@ router.get("/", async (req, res) => {
       }
     }
 
-    for (const grupo of gruposRaw) {
+    for (const grupo of todosLosGrupos) {
       const key = normalizar(grupo.IdGrupo || grupo.idGrupo || grupo.GrupoId);
       if (key && !gruposMap.has(key)) {
         gruposMap.set(key, grupo);
       }
     }
 
-    const grupos = Array.from(gruposMap.values());
+    const grupos = gruposRaw;
 
     const resolverProfesor = ({ idProfesor, nombreProfesor }) => {
       const profesorPorId = profesoresMap.get(normalizar(idProfesor || ""));
@@ -213,17 +234,19 @@ router.get("/", async (req, res) => {
         grupo.IdGrupo || grupo.idGrupo || grupo.GrupoId
       );
 
-      const idProfesorGrupo =
+      const asignacionProfesorActual = obtenerAsignacionProfesorEnFecha(grupo, fechaActual);
+      const idProfesorGrupo = asignacionProfesorActual?.idProfesor ||
         grupo.idProfesor || grupo.IdProfesor || grupo.profesorId || "";
+      const nombreProfesorGrupo = asignacionProfesorActual?.nombreProfesor || grupo.nombreProfesor || "";
 
       const nombreProfesorCompleto = obtenerNombreProfesorCompleto({
         idProfesor: idProfesorGrupo,
-        nombreProfesor: grupo.nombreProfesor,
+        nombreProfesor: nombreProfesorGrupo,
       });
 
       const profesorActivo = profesorEstaActivo({
         idProfesor: idProfesorGrupo,
-        nombreProfesor: grupo.nombreProfesor,
+        nombreProfesor: nombreProfesorGrupo,
       });
 
       const cursoActivo = cursoEstaActivo({
@@ -233,8 +256,7 @@ router.get("/", async (req, res) => {
 
       const alumnosBase = inscripcionesRaw
         .filter((ins) => {
-          const estatus = String(ins.estatus || "").trim().toLowerCase();
-          if (estatus === "baja") return false;
+          if (!inscripcionCuentaParaCalendario(ins, fechaActual)) return false;
 
           const grupoInscripcion = normalizar(
             ins.GrupoId || ins.grupoId || ins.idGrupo || ins.IdGrupo

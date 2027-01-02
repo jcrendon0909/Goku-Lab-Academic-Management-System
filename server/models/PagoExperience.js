@@ -3,6 +3,9 @@ import { parseFechaCalendario } from "../utils/fechasCalendario.js";
 
 const pagoExperienceSchema = new mongoose.Schema({
   inscripcionId: { type: mongoose.Schema.Types.ObjectId, ref: "InscripcionVerano", required: true, index: true },
+  idempotencyScope: { type: String, default: undefined },
+  idempotencyKey: { type: String, default: undefined },
+  requestFingerprint: { type: String, default: undefined },
   idCursoVerano: { type: String, required: true, index: true },
   idAlumno: { type: String, required: true, index: true },
   nombreAlumno: { type: String, required: true },
@@ -23,5 +26,9 @@ const pagoExperienceSchema = new mongoose.Schema({
   }],
 }, { timestamps: true, collection: "pagoexperiences" });
 
+pagoExperienceSchema.index(
+  { idempotencyScope: 1, idempotencyKey: 1 },
+  { unique: true, sparse: true, name: "uniq_pagoexperience_idempotency_scope_key" }
+);
 pagoExperienceSchema.index({ idCursoVerano: 1, fechaPago: 1, activo: 1 });
 export default mongoose.model("PagoExperience", pagoExperienceSchema, "pagoexperiences");

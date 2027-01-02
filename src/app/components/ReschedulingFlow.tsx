@@ -6,6 +6,8 @@ import BackgroundVideo from './BackgroundVideo';
 import { Calendar, RefreshCw, User, BookOpen, Clock, Repeat, Trash2, Search, Filter } from 'lucide-react';
 import ReagendacionForm from './ReagendacionForm';
 import { formatearFechaHoraMexico } from '../../utils/fechas';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 
 interface Reagendacion {
   _id: string;
@@ -57,6 +59,7 @@ export function ReschedulingFlow() {
   const [alumnoSeleccionado, setAlumnoSeleccionado] = useState('');
   const [grupoSeleccionado, setGrupoSeleccionado] = useState('');
   const [filtro, setFiltro] = useState('');
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'fechaHoraNueva', direction: 'desc' });
   const [dataForm, setDataForm] = useState<any>(null);
 
   // ✅ Grupos filtrados según el alumno seleccionado
@@ -183,19 +186,22 @@ export function ReschedulingFlow() {
   };
 
   // Filtrar reagendaciones
-  const reagendacionesFiltradas = reagendaciones.filter(r => {
-    if (!filtro) return true;
-    const q = filtro.toLowerCase();
-    return (
-      r.nombreAlumno.toLowerCase().includes(q) ||
-      r.nombreCurso.toLowerCase().includes(q) ||
-      r.ReagendacionId.toLowerCase().includes(q)
-    );
-  });
+  const reagendacionesFiltradas = useMemo(() => {
+    const filtradas = reagendaciones.filter(r => {
+      if (!filtro) return true;
+      const q = filtro.toLowerCase();
+      return (
+        r.nombreAlumno.toLowerCase().includes(q) ||
+        r.nombreCurso.toLowerCase().includes(q) ||
+        r.ReagendacionId.toLowerCase().includes(q)
+      );
+    });
+    return sortRows(filtradas, sortState);
+  }, [reagendaciones, filtro, sortState]);
 
   if (cargando) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center min-h-full">
         <div className="text-center text-white">
           <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#F8B50E] mx-auto mb-4"></div>
           <p className="text-lg font-bold">📅 Cargando reagendaciones...</p>
@@ -246,13 +252,13 @@ export function ReschedulingFlow() {
         </div>
 
         {/* Selectores rápidos - CON FILTRO DE GRUPOS POR ALUMNO */}
-        <div className="bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex flex-wrap items-center gap-3 flex-shrink-0">
+        <div className="gl-filter-toolbar bg-white/20 backdrop-blur-md rounded-2xl p-4 mb-4 border border-white/20 flex-shrink-0">
           <div className="flex-1 min-w-[150px]">
             <label className="block text-xs text-white/80 font-medium mb-1">Alumno</label>
             <select
               value={alumnoSeleccionado}
               onChange={handleAlumnoChange}
-              className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
+              className="gl-filter-control gl-filter-control--dark w-full px-3 text-sm"
             >
               <option value="">Seleccionar...</option>
               {alumnos.map(a => (
@@ -267,7 +273,7 @@ export function ReschedulingFlow() {
             <select
               value={grupoSeleccionado}
               onChange={(e) => setGrupoSeleccionado(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
+              className="gl-filter-control gl-filter-control--dark w-full px-3 text-sm"
             >
               <option value="">Seleccionar...</option>
               {gruposFiltrados.length === 0 && alumnoSeleccionado && (
@@ -301,25 +307,25 @@ export function ReschedulingFlow() {
               placeholder="Buscar por alumno, curso o ID..."
               value={filtro}
               onChange={(e) => setFiltro(e.target.value)}
-              className="w-full bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl pl-10 pr-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#F8B50E]"
+              className="gl-filter-control gl-filter-control--dark w-full pl-10 pr-4"
             />
           </div>
         </div>
 
         {/* Tabla de reagendaciones */}
         <div className="bg-white/20 backdrop-blur-md rounded-2xl overflow-hidden border border-white/20 shadow-xl flex-1 flex flex-col min-h-0">
-          <div className="overflow-x-auto overflow-y-auto flex-1">
-            <table className="w-full table-auto divide-y divide-white/10 text-sm">
+          <div className="gl-table-scroll gl-table-scroll--contained flex-1 min-h-0">
+            <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-gradient-to-r from-[#F8B50E] to-[#FFD700] text-gray-900">
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">ID</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Alumno</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Curso</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Origen</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Destino</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Fecha Nueva</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Tipo</th>
-                  <th className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider">Modalidad</th>
+                  <SortableTableHead label="ID" sortKey="ReagendacionId" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Alumno" sortKey="nombreAlumno" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Curso" sortKey="nombreCurso" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Origen" sortKey="idGrupoOrigen" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Destino" sortKey="idGrupoNuevo" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Fecha Nueva" sortKey="fechaHoraNueva" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Tipo" sortKey="tipoReagendacion" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
+                  <SortableTableHead label="Modalidad" sortKey="modalidad" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-3 py-2 text-left text-xs font-bold uppercase tracking-wider" />
                   <th className="px-3 py-2 text-right text-xs font-bold uppercase tracking-wider">Acciones</th>
                 </tr>
               </thead>

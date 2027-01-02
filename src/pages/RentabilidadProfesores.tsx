@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { SortableTableHead } from '../app/components/ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../app/utils/tableSorting';
 // 🆕 CORREGIDO: Ahora sube solo un nivel porque está en src/pages/
 import { apiFetch } from '../services/api';
 import { toast } from 'sonner';
@@ -27,8 +29,6 @@ interface ProfesorRentabilidad {
   ingresosRegulares: number;
   ingresosExtras: number;
   costo: number;
-  costoRegular: number;
-  costoExtras: number;
   utilidad: number;
   porcentaje: number;
   cantidadGrupos: number;
@@ -67,6 +67,7 @@ export default function RentabilidadProfesores() {
   const [filtroMes, setFiltroMes] = useState(getMesString());
   const [busqueda, setBusqueda] = useState('');
   const [orden, setOrden] = useState<'utilidad' | 'ingresos' | 'margen'>('utilidad');
+  const [sortState, setSortState] = useState<SortState | null>(null);
   
   // Acordeón
   const [expandido, setExpandido] = useState<string | null>(null);
@@ -125,6 +126,7 @@ export default function RentabilidadProfesores() {
       p.nombre.toLowerCase().includes(busqueda.toLowerCase())
     );
 
+    if (sortState) return sortRows(filtrada, sortState);
     filtrada.sort((a, b) => {
       if (orden === 'utilidad') return b.utilidad - a.utilidad;
       if (orden === 'ingresos') return b.ingresos - a.ingresos;
@@ -133,7 +135,7 @@ export default function RentabilidadProfesores() {
     });
 
     return filtrada;
-  }, [data, busqueda, orden]);
+  }, [data, busqueda, orden, sortState]);
 
   const toggleAcordeon = (id: string) => {
     setExpandido(prev => prev === id ? null : id);
@@ -163,7 +165,7 @@ export default function RentabilidadProfesores() {
           <p className="text-gray-500 text-sm mt-1">Inteligencia de negocio y rendimiento docente</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 bg-white p-2 rounded-xl border border-gray-200 shadow-sm">
+        <div className="gl-filter-toolbar flex-wrap gap-3 bg-white p-2 rounded-xl border border-gray-200 shadow-sm">
           <div className="relative">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <Calendar className="h-4 w-4 text-[#26AAA3]" />
@@ -172,7 +174,7 @@ export default function RentabilidadProfesores() {
               type="month"
               value={filtroMes}
               onChange={(e) => setFiltroMes(e.target.value)}
-              className="pl-9 pr-3 py-1.5 border-none bg-transparent text-sm font-bold text-gray-700 focus:outline-none focus:ring-0 cursor-pointer"
+              className="gl-filter-control w-auto pl-9 pr-3 font-bold cursor-pointer"
             />
           </div>
           <div className="w-px h-6 bg-gray-200"></div>
@@ -204,7 +206,7 @@ export default function RentabilidadProfesores() {
             placeholder="Buscar profesor..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3] focus:border-transparent"
+            className="gl-filter-control w-full pl-10 pr-3"
           />
         </div>
         
@@ -212,8 +214,8 @@ export default function RentabilidadProfesores() {
           <span className="text-xs font-bold text-gray-500 uppercase">Ordenar por:</span>
           <select 
             value={orden} 
-            onChange={(e) => setOrden(e.target.value as any)}
-            className="border border-gray-300 rounded-lg px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#26AAA3] bg-white"
+            onChange={(e) => { setOrden(e.target.value as any); setSortState(null); }}
+            className="gl-filter-control w-auto font-medium"
           >
             <option value="utilidad">Mayor Utilidad</option>
             <option value="ingresos">Mayor Ingreso</option>
@@ -224,16 +226,16 @@ export default function RentabilidadProfesores() {
 
       {/* Tabla Leaderboard */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
+        <div className="gl-table-scroll">
+          <table className="gl-data-table w-full text-sm text-left">
             <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500 font-bold">
               <tr>
                 <th className="px-4 py-4 w-12 text-center">#</th>
-                <th className="px-4 py-4">Profesor</th>
-                <th className="px-4 py-4 text-right">Ingresos</th>
-                <th className="px-4 py-4 text-right">Costos</th>
-                <th className="px-4 py-4 text-right">Utilidad</th>
-                <th className="px-4 py-4 w-48">Margen</th>
+                <SortableTableHead label="Profesor" sortKey="nombre" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-4" />
+                <SortableTableHead label="Ingresos" sortKey="ingresos" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-4 text-right" align="right" />
+                <SortableTableHead label="Costos" sortKey="costo" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-4 text-right" align="right" />
+                <SortableTableHead label="Utilidad" sortKey="utilidad" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-4 text-right" align="right" />
+                <SortableTableHead label="Margen" sortKey="porcentaje" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-4 w-48" />
                 <th className="px-4 py-4 w-12"></th>
               </tr>
             </thead>
@@ -248,7 +250,7 @@ export default function RentabilidadProfesores() {
               ) : (
                 dataProcesada.map((prof, index) => {
                   const isExpanded = expandido === prof.idProfesor;
-                  const isTop = index === 0 && orden === 'utilidad';
+                  const isTop = index === 0 && orden === 'utilidad' && !sortState;
 
                   return (
                     <React.Fragment key={prof.idProfesor}>
@@ -284,11 +286,6 @@ export default function RentabilidadProfesores() {
                         </td>
                         <td className="px-4 py-4 text-right">
                           <div className="font-bold text-rose-500">{fmt(prof.costo)}</div>
-                          {prof.costoExtras > 0 && (
-                            <div className="text-[10px] text-gray-400 font-medium mt-0.5" title="Incluye Nómina de Extras">
-                              + {fmt(prof.costoExtras)} extras
-                            </div>
-                          )}
                         </td>
                         <td className="px-4 py-4 text-right">
                           <div className={`font-bold text-lg ${prof.utilidad >= 0 ? 'text-gray-900' : 'text-rose-600'}`}>

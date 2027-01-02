@@ -73,7 +73,7 @@ export function ReporteGlobal() {
   const totalNomina = global?.desgloseProfesores.reduce((sum, p) => sum + p.costo, 0) || 0;
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
+    <div className="min-h-full bg-gray-50 p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
@@ -87,11 +87,11 @@ export function ReporteGlobal() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-3 bg-white rounded-xl shadow-sm p-2 border border-gray-100">
-            <select value={mes} onChange={(e) => setMes(Number(e.target.value))} className="border border-gray-200 rounded-lg px-3 py-2 text-sm">
+          <div className="gl-filter-toolbar bg-white rounded-xl shadow-sm p-2 border border-gray-100">
+            <select value={mes} onChange={(e) => setMes(Number(e.target.value))} className="gl-filter-control w-auto">
               {MESES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
             </select>
-            <select value={anio} onChange={(e) => setAnio(Number(e.target.value))} className="border border-gray-200 rounded-lg px-3 py-2 text-sm">
+            <select value={anio} onChange={(e) => setAnio(Number(e.target.value))} className="gl-filter-control w-auto">
               {aniosDisponibles.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
           </div>

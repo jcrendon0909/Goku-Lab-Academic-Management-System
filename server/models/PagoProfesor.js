@@ -4,6 +4,9 @@ import { fechaHoyCalendarioMexicoDate } from '../utils/fechasCalendario.js';
 const pagoProfesorSchema = new mongoose.Schema(
   {
     idProfesor: { type: String, required: true, index: true },
+    idempotencyScope: { type: String, default: undefined },
+    idempotencyKey: { type: String, default: undefined },
+    requestFingerprint: { type: String, default: undefined },
     nombreProfesor: { type: String, required: true },
     tipoPago: { type: String, enum: ['por_hora', 'fijo_mensual'], required: true },
     salarioPorHora: { type: Number, default: 0 },
@@ -28,5 +31,9 @@ const pagoProfesorSchema = new mongoose.Schema(
 );
 
 pagoProfesorSchema.index({ idProfesor: 1, fecha: -1 });
+pagoProfesorSchema.index(
+  { idempotencyScope: 1, idempotencyKey: 1 },
+  { unique: true, sparse: true, name: "uniq_pagoprofesor_idempotency_scope_key" }
+);
 
 export default mongoose.model('PagoProfesor', pagoProfesorSchema);

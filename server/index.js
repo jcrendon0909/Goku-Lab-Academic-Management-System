@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import { connectDB } from "./config/db.js";
+import { verifyToken, requireRole } from "./middleware/auth.js";
 
 console.log("🔍 [1] Iniciando servidor...");
 
@@ -69,6 +70,10 @@ console.log("🔍 [3] Importando WhatsApp y Cron...");
 import cron from "node-cron";
 import { initWhatsApp, sendWhatsAppMessage, isWhatsAppReady } from "./utils/whatsapp.js";
 import Pago from "./models/Pago.js";
+import Abono from "./models/Abono.js";
+import Alumno from "./models/Alumno.js";
+import { parseFechaCalendario, rangoDiaCalendario, fechaHoyCalendarioMexico } from "./utils/fechasCalendario.js";
+import { calcularAbonadoPorPago } from "./utils/calcularAbonadoPorPago.js";
 console.log("  ✅ WhatsApp y Cron importados");
 
 // ============================================================
@@ -109,7 +114,7 @@ console.log("  ✅ URL-encoded parser configurado");
 // CONEXIÓN A MONGODB
 // ============================================================
 console.log("🔍 [7] Conectando a MongoDB...");
-connectDB();
+const databaseReady = connectDB();
 console.log("  ✅ Conexión a MongoDB iniciada (esperando callback)");
 
 // ============================================================
@@ -118,6 +123,14 @@ console.log("  ✅ Conexión a MongoDB iniciada (esperando callback)");
 console.log("🔍 [8] Montando rutas...");
 app.use("/auth", authRoutes);
 console.log("  ✅ /auth montada");
+
+// Health check público; el resto de la API exige JWT válido.
+app.get("/", (req, res) => {
+  res.send("API de Goku Lab funcionando");
+});
+
+app.use(verifyToken);
+console.log("  🔐 Verificación JWT aplicada a la API");
 
 app.use("/alumnos", alumnosRoutes);
 console.log("  ✅ /alumnos montada");
@@ -172,12 +185,9 @@ console.log("  ✅ /pagos-profesores montada");
 // RUTAS ADICIONALES
 // ============================================================
 console.log("🔍 [9] Configurando rutas adicionales...");
-app.get("/", (req, res) => {
-  res.send("API de Goku Lab funcionando");
-});
-console.log("  ✅ / configurada");
+console.log("  ✅ / configurada antes de proteger la API");
 
-app.get("/test-whatsapp", async (req, res) => {
+app.get("/test-whatsapp", requireRole("admin"), async (req, res) => {
   try {
     const result = await Promise.race([
       (async () => {
@@ -247,48 +257,94 @@ cron.schedule("0 8 * * *", async () => {
     }
   }
   try {
-    const hoy = new Date().getDate();
+    const hoy = parseFechaCalendario(fechaHoyCalendarioMexico());
+    const rangoHoy = rangoDiaCalendario(hoy);
     const pagosPendientes = await Pago.find({
-      diaPago: hoy,
-      estatus: "pendiente",
-    }).populate("idAlumno");
-    console.log(`📋 Encontrados ${pagosPendientes.length} pagos pendientes.`);
+      // Cada documento de pago guarda su fecha civil de vencimiento en fechaInicioPago.
+      // Esto también contempla meses cortos cuando diaPago configurado es 29, 30 o 31.
+      fechaInicioPago: { $gte: rangoHoy.inicio, $lt: rangoHoy.fin },
+      activo: { $ne: false },
+      estatus: { $in: ["Pendiente", "Parcial"] },
+    }).lean();
+
+    const idsAlumnos = [...new Set(pagosPendientes.map((pago) => pago.idAlumno).filter(Boolean))];
+    const alumnos = await Alumno.find({ idAlumno: { $in: idsAlumnos } })
+      .select("idAlumno nombreAlumno telefono")
+      .lean();
+    const alumnosPorId = new Map(alumnos.map((alumno) => [alumno.idAlumno, alumno]));
+
+    const idsPagos = pagosPendientes.map((pago) => pago.pagoId);
+    const abonosActivos = idsPagos.length
+      ? await Abono.find({
+          activo: { $ne: false },
+          $or: [
+            { pagoId: { $in: idsPagos } },
+            { "aplicaciones.pagoId": { $in: idsPagos } },
+          ],
+        })
+          .select("pagoId montoAbono esquemaAplicacion aplicaciones activo")
+          .lean()
+      : [];
+    // Los abonos nuevos pueden cubrir cargos posteriores al pago de origen.
+    // El recordatorio debe calcular el saldo con las aplicaciones reales, no
+    // asignar todo el efectivo al pagoId ancla.
+    const abonadoPorPago = calcularAbonadoPorPago(abonosActivos);
+
+    console.log("📋 Encontrados " + pagosPendientes.length + " cargos pendientes o parciales para hoy.");
     for (const pago of pagosPendientes) {
-      const alumno = pago.idAlumno;
-      if (alumno && alumno.telefono) {
-        const mensaje = `
-Hola ${alumno.nombreAlumno || "estudiante"},
-Te recordamos que tu pago mensual de $${pago.montoMensualidad || "0"} está pendiente.
-Fecha de corte: ${pago.diaPago} de cada mes.
-Realiza tu pago a través de los medios disponibles en Goku Lab.
-¡Gracias por confiar en nosotros!
-- Goku Lab Team
-        `.trim();
+      const alumno = alumnosPorId.get(pago.idAlumno);
+      const montoConDescuento =
+        (Number(pago.montoPago) || 0) *
+        (1 - Math.min(Math.max(Number(pago.descuentoAplicado) || 0, 0), 100) / 100);
+      const saldoPendiente = Math.max(
+        montoConDescuento - (abonadoPorPago.get(pago.pagoId) || 0),
+        0
+      );
+
+      if (saldoPendiente < 0.01) continue;
+      if (alumno?.telefono) {
+        const fechaVencimiento = new Intl.DateTimeFormat("es-MX", {
+          timeZone: "UTC",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }).format(new Date(pago.fechaInicioPago));
+        const mensaje =
+          "Hola " + (alumno.nombreAlumno || pago.nombreAlumno || "estudiante") + ",\n" +
+          "Te recordamos que tienes un saldo pendiente de $" + saldoPendiente.toFixed(2) + " correspondiente a tu pago mensual.\n" +
+          "Fecha de vencimiento: " + fechaVencimiento + ".\n" +
+          "Realiza tu pago a través de los medios disponibles en GōkuLab.\n" +
+          "¡Gracias por confiar en nosotros!\n- GōkuLab";
         try {
           await sendWhatsAppMessage(alumno.telefono, mensaje);
-          console.log(`📩 Recordatorio enviado a ${alumno.nombreAlumno} (${alumno.telefono})`);
+          console.log("📩 Recordatorio enviado a " + alumno.nombreAlumno + " (" + alumno.telefono + ")");
         } catch (error) {
-          console.error(`❌ Falló envío a ${alumno.nombreAlumno}:`, error.message);
+          console.error("❌ Falló envío a " + alumno.nombreAlumno + ":", error.message);
         }
       } else {
-        console.warn(`⚠️ Alumno sin teléfono para el pago ${pago._id}`);
+        console.warn("⚠️ Alumno sin teléfono para el cargo " + pago.pagoId);
       }
     }
     console.log("✅ Proceso de recordatorios finalizado.");
   } catch (error) {
     console.error("❌ Error en cron de recordatorios:", error);
   }
-});
-console.log("⏰ Cron job de recordatorios programado para las 8:00 AM.");
+}, { timezone: "America/Mexico_City" });
+console.log("⏰ Cron job de recordatorios programado para las 8:00 AM, hora de Ciudad de México.");
 
 // ============================================================
 // INICIAR SERVIDOR
 // ============================================================
 console.log("🔍 [13] Iniciando servidor HTTP...");
-app.listen(PORT, () => {
-  console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
+databaseReady.then(() => {
+  app.listen(PORT, () => {
+    console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
+  });
+}).catch((error) => {
+  console.error("❌ No se inició HTTP porque MongoDB/índice no quedó listo:", error);
+  process.exit(1);
 });
-console.log("🔍 [14] app.listen() ejecutado (el servidor debería estar escuchando)");
+console.log("🔍 [14] Servidor HTTP pendiente de conexión e índice de MongoDB.");
 // ============================================================
 // SINCRONIZACIÓN DE PAGOS (EJECUCIÓN PERIÓDICA)
 // ============================================================
@@ -308,7 +364,9 @@ const ejecutarSincronizacion = async () => {
 // Ejecutar sincronización 5 segundos después de iniciar el servidor
 setTimeout(ejecutarSincronizacion, 5000);
 
-// Programar sincronización cada 5 minutos (300000 ms)
-setInterval(ejecutarSincronizacion, 300000);
+// Reconciliar cargos una vez al día; los cambios de inscripción también disparan sincronización inmediata.
+cron.schedule("5 0 * * *", ejecutarSincronizacion, {
+  timezone: "America/Mexico_City",
+});
 
-console.log('⏰ [SYNC] Sincronización programada cada 5 minutos.');
+console.log("⏰ [SYNC] Sincronización diaria programada a las 00:05, hora de Ciudad de México.");

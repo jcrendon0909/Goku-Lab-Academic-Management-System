@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { apiFetch } from '../../services/api';
 import { toast } from 'sonner';
 import { 
@@ -6,6 +6,8 @@ import {
   Search, Calendar, Filter, ChevronDown, ChevronUp, User
 } from 'lucide-react';
 import { parsearFechaLocal, extraerFechaString, formatearFechaDisplay, fechaHoyMexico, fechaCalendarioDesdeInstant } from '../../utils/fechas';
+import { SortableTableHead } from './ui/SortableTableHead';
+import { nextSortState, sortRows, type SortState } from '../utils/tableSorting';
 
 // ============================================================
 // TIPOS
@@ -87,6 +89,9 @@ export function PagosProfesoresPage() {
   const [cargando, setCargando] = useState(true);
   const [mostrarForm, setMostrarForm] = useState(false);
   const [editando, setEditando] = useState<PagoProfesor | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const guardandoRef = useRef(false);
+  const clavesPagoProfesorRef = useRef(new Map<string, string>());
 
   const [horasAsistencia, setHorasAsistencia] = useState<Record<string, number>>({});
 
@@ -94,6 +99,8 @@ export function PagosProfesoresPage() {
   const [filtroMes, setFiltroMes] = useState(getMesString());
   const [busqueda, setBusqueda] = useState('');
   const [filtroTipo, setFiltroTipo] = useState<'todos' | 'por_hora' | 'fijo_mensual'>('todos');
+  const [sortState, setSortState] = useState<SortState | null>({ key: 'totalMonto', direction: 'desc' });
+  const [sortDetalle, setSortDetalle] = useState<SortState | null>({ key: 'fecha', direction: 'desc' });
   
   // Estado para los acordeones (qué profesor está abierto)
   const [profesorExpandido, setProfesorExpandido] = useState<string | null>(null);
@@ -262,38 +269,74 @@ export function PagosProfesoresPage() {
 
   const handleGuardar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (guardandoRef.current) return;
     if (!formIdProfesor) return toast.warning('Selecciona un profesor');
-    
-    try {
-      const payload = {
-        idProfesor: formIdProfesor,
-        fecha: formFecha || fechaHoyMexico(),
-        horasTrabajadas: Number(formHoras) || 0,
-        metodoPago: formMetodo,
-        observaciones: formObservaciones,
-      };
 
+    const payload = {
+      idProfesor: formIdProfesor,
+      fecha: formFecha || fechaHoyMexico(),
+      horasTrabajadas: Number(formHoras) || 0,
+      metodoPago: formMetodo,
+      observaciones: formObservaciones,
+    };
+    const huellaCliente = JSON.stringify(payload);
+    let idempotencyKey = "";
+    if (!editando) {
+      idempotencyKey = clavesPagoProfesorRef.current.get(huellaCliente) || `payroll-${crypto.randomUUID()}`;
+      clavesPagoProfesorRef.current.set(huellaCliente, idempotencyKey);
+    }
+
+    guardandoRef.current = true;
+    setGuardando(true);
+    try {
       const url = editando ? `/pagos-profesores/${editando._id}` : '/pagos-profesores';
       const method = editando ? 'PATCH' : 'POST';
-      const res = await apiFetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const enviar = async (confirmarDuplicado: boolean) => {
+        const res = await apiFetch(url, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+          },
+          body: JSON.stringify({
+            ...payload,
+            ...(editando ? {} : { confirmarPosibleDuplicado: confirmarDuplicado }),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        return { res, data };
+      };
 
-      if (!res.ok) throw new Error('Error al guardar');
+      let resultado = await enviar(false);
+      if (resultado.res.status === 409 && resultado.data.code === 'POSSIBLE_DUPLICATE') {
+        const similar = resultado.data.possibleDuplicate || {};
+        const fechaSimilar = similar.fecha ? formatearFechaDisplay(similar.fecha) : 'fecha no disponible';
+        const confirmar = confirm(
+          `Se encontró un pago muy similar de $${Number(similar.montoCalculado || 0).toLocaleString('es-MX')} del ${fechaSimilar}. ¿Confirmas que se trata de un segundo pago real?`
+        );
+        if (!confirmar) return;
+        resultado = await enviar(true);
+      }
 
-      toast.success(editando ? 'Pago actualizado' : 'Pago registrado');
+      if (!resultado.res.ok) {
+        throw new Error(resultado.data.error || 'Error al guardar');
+      }
+
+      if (!editando) clavesPagoProfesorRef.current.delete(huellaCliente);
+      toast.success(editando ? 'Pago actualizado' : (resultado.data.replayed ? 'El pago ya estaba registrado; se recuperó el movimiento existente' : 'Pago registrado'));
       setMostrarForm(false);
       setEditando(null);
       resetForm();
-      cargarDatos();
+      await cargarDatos();
     } catch (error: any) {
-      toast.error(error.message);
+      toast.error(error.message || 'Error al guardar');
+    } finally {
+      guardandoRef.current = false;
+      setGuardando(false);
     }
   };
 
-  const resetForm = () => {
+    const resetForm = () => {
     setFormIdProfesor('');
     setFormFecha('');
     setFormHoras('1');
@@ -374,8 +417,8 @@ export function PagosProfesoresPage() {
       grupos[pago.idProfesor].pagos.push(pago);
     });
 
-    return Object.values(grupos).sort((a, b) => b.totalMonto - a.totalMonto);
-  }, [pagos, filtroMes, filtroTipo, busqueda]);
+    return sortRows(Object.values(grupos), sortState, (row, key) => key === 'pagos.length' ? row.pagos.length : (row as any)[key]);
+  }, [pagos, filtroMes, filtroTipo, busqueda, sortState]);
 
   const totalPagos = pagosAgrupados.reduce((sum, grupo) => sum + grupo.totalMonto, 0);
 
@@ -429,7 +472,7 @@ export function PagosProfesoresPage() {
       </div>
 
       {/* Filtros Dinámicos */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex flex-col md:flex-row gap-4 items-center justify-between">
+      <div className="gl-filter-toolbar bg-white rounded-xl border border-gray-200 shadow-sm p-4 items-center justify-between">
         
         <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto flex-1">
           <div className="relative">
@@ -440,7 +483,7 @@ export function PagosProfesoresPage() {
               type="month"
               value={filtroMes}
               onChange={(e) => setFiltroMes(e.target.value)}
-              className="w-full sm:w-44 pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#26AAA3] focus:border-transparent"
+              className="gl-filter-control w-full sm:w-44 pl-10 pr-3"
             />
           </div>
           <div className="flex gap-2">
@@ -461,7 +504,7 @@ export function PagosProfesoresPage() {
               placeholder="Buscar profesor..."
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3] focus:border-transparent"
+              className="gl-filter-control w-full pl-10 pr-3"
             />
           </div>
         </div>
@@ -487,15 +530,15 @@ export function PagosProfesoresPage() {
 
       {/* Tabla Acordeón Agrupada */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
+        <div className="gl-table-scroll ">
+          <table className="gl-data-table w-full text-sm text-left">
             <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500 font-bold">
               <tr>
                 <th className="px-4 py-3 w-12"></th>
-                <th className="px-4 py-3">Profesor</th>
-                <th className="px-4 py-3 text-center">Tipo</th>
-                <th className="px-4 py-3 text-center">N° Pagos</th>
-                <th className="px-4 py-3 text-right">Total a Pagar</th>
+                <SortableTableHead label="Profesor" sortKey="nombreProfesor" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3" />
+                <SortableTableHead label="Tipo" sortKey="tipoPago" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-center" align="center" />
+                <SortableTableHead label="N° Pagos" sortKey="pagos.length" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-center" align="center" />
+                <SortableTableHead label="Total a Pagar" sortKey="totalMonto" sortState={sortState} onSort={(key) => setSortState((current) => nextSortState(current, key))} className="px-4 py-3 text-right" align="right" />
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
@@ -546,20 +589,28 @@ export function PagosProfesoresPage() {
                           <td colSpan={5} className="p-0 border-b border-gray-200">
                             <div className="bg-gray-50/50 p-4 pl-16">
                               <div className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm">
-                                <table className="w-full text-sm text-left">
+                                <div className="gl-table-scroll">
+                                <table className="gl-data-table w-full text-sm text-left">
                                   <thead className="bg-gray-100 text-xs text-gray-500">
                                     <tr>
-                                      <th className="px-4 py-2">Fecha</th>
-                                      <th className="px-4 py-2 text-right">Horas/Sem.</th>
-                                      <th className="px-4 py-2 text-right">Asistencia</th>
-                                      <th className="px-4 py-2 text-right">Monto</th>
-                                      <th className="px-4 py-2">Método</th>
-                                      <th className="px-4 py-2">Obs.</th>
+                                      <SortableTableHead label="Fecha" sortKey="fecha" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2" />
+                                      <SortableTableHead label="Horas/Sem." sortKey="horasTrabajadas" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2 text-right" align="right" />
+                                      <SortableTableHead label="Asistencia" sortKey="asistencia" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2 text-right" align="right" />
+                                      <SortableTableHead label="Monto" sortKey="montoCalculado" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2 text-right" align="right" />
+                                      <SortableTableHead label="Método" sortKey="metodoPago" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2" />
+                                      <SortableTableHead label="Obs." sortKey="observaciones" sortState={sortDetalle} onSort={(key) => setSortDetalle((current) => nextSortState(current, key))} className="px-4 py-2" />
                                       <th className="px-4 py-2 text-right">Acciones</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-gray-100">
-                                    {grupo.pagos.map((p) => {
+                                    {sortRows(grupo.pagos, sortDetalle, (p, key) => {
+                                      if (key === 'asistencia') {
+                                        if (p.tipoPago === 'fijo_mensual') return null;
+                                        const lunes = lunesDeSemana(parsearFechaLocal(p.fecha));
+                                        return horasAsistencia[`${p.idProfesor}__${lunes}`] ?? null;
+                                      }
+                                      return (p as any)[key];
+                                    }).map((p) => {
                                       let horasAsist: number | null = null;
                                       if (p.tipoPago === 'por_hora') {
                                         const lunes = lunesDeSemana(parsearFechaLocal(p.fecha));
@@ -609,6 +660,7 @@ export function PagosProfesoresPage() {
                                     })}
                                   </tbody>
                                 </table>
+                                </div>
                               </div>
                             </div>
                           </td>
@@ -767,15 +819,17 @@ export function PagosProfesoresPage() {
                 <button
                   type="button"
                   onClick={() => { setMostrarForm(false); setEditando(null); resetForm(); }}
+                  disabled={guardando}
                   className="px-5 py-2.5 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#1E293B] text-white rounded-lg text-sm font-bold transition-all shadow-md hover:bg-gray-800"
+                  disabled={guardando}
+                  className="px-6 py-2.5 bg-[#1E293B] text-white rounded-lg text-sm font-bold transition-all shadow-md hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {editando ? 'Guardar Cambios' : 'Registrar Pago'}
+                  {guardando ? 'Guardando...' : editando ? 'Guardar Cambios' : 'Registrar Pago'}
                 </button>
               </div>
             </form>

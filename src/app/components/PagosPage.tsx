@@ -2,7 +2,7 @@
 import { PaymentRow } from '../components/PaymentRow';
 import { RegisterPaymentModal } from '../components/RegisterPaymentModal';
 import { EditAbonoModal } from '../components/EditAbonoModal';
-import { apiFetch, registrarAbono, editarAbono } from '../../services/api';
+import { apiFetch, registrarAbono, editarAbono, anularAbono, aplicarSaldoAbono } from '../../services/api';
 import { toast } from "sonner";
 import { useSyncDataReload } from '../../utils/dataSync';
 import { fechaHoyMexico } from '../../utils/fechas';
@@ -17,6 +17,8 @@ export function PagosPage() {
     const [selectedPayment, setSelectedPayment] = useState<any>(null);
     const [showEditModal, setShowEditModal] = useState(false);
     const [abonoParaEditar, setAbonoParaEditar] = useState<any>(null);
+    const registrarAbonoEnCurso = useRef(false);
+    const aplicarCreditoKeys = useRef(new Map<string, string>());
 
     // Filtros
     const [busquedaAlumno, setBusquedaAlumno] = useState('');
@@ -147,14 +149,15 @@ export function PagosPage() {
         idAlumno: string,
         grupoId: string,
         nombreAlumno: string,
+        idempotencyKey: string,
         nuevoMontoMensual?: number,
         esDescuento?: boolean,
-        descuentoPorcentaje?: number,
-        mesesCubiertos?: number,
-        aplicaSaldoAFavor?: boolean
+        descuentoPorcentaje?: number
     ) => {
+        if (registrarAbonoEnCurso.current) return;
+        registrarAbonoEnCurso.current = true;
         try {
-            await registrarAbono({
+            const datosAbono = {
                 pagoId,
                 montoAbono: monto,
                 nombreAlumno,
@@ -165,14 +168,63 @@ export function PagosPage() {
                 nuevoMontoMensual: nuevoMontoMensual || null,
                 esDescuento: esDescuento || false,
                 descuentoPorcentaje: descuentoPorcentaje || 0,
-                mesesCubiertos: mesesCubiertos || 1,
-                aplicaSaldoAFavor: aplicaSaldoAFavor || false
-            });
-            toast.success("Pago registrado correctamente");
+                idempotencyKey
+            };
+            let resultado;
+            try {
+                resultado = await registrarAbono(datosAbono);
+            } catch (error: any) {
+                if (error.code !== "POSSIBLE_DUPLICATE") throw error;
+                const posible = error.possibleDuplicate;
+                const detalle = posible?.abonoId
+                    ? `Movimiento similar: ${posible.abonoId} · ${Number(posible.montoAbono || 0).toLocaleString("es-MX")} · ${posible.metodoAbono || "sin método"}.`
+                    : error.message;
+                const confirmar = window.confirm(
+                    `${error.message}\n\n${detalle}\n\nSi son dos pagos distintos, confirma para registrar este segundo movimiento.`
+                );
+                if (!confirmar) return;
+                // La misma clave identifica este intento; el backend registra que el
+                // administrador autorizó explícitamente el posible duplicado.
+                resultado = await registrarAbono({
+                    ...datosAbono,
+                    confirmarPosibleDuplicado: true
+                });
+            }
+            const saldoNoAplicado = Number(resultado?.saldoNoAplicado) || 0;
+            const periodosCubiertos = Array.isArray(resultado?.aplicaciones) ? resultado.aplicaciones.length : 0;
+            toast.success(saldoNoAplicado > 0
+                ? `Abono registrado. ${periodosCubiertos} periodos actualizados; ${saldoNoAplicado.toLocaleString('es-MX')} quedó como saldo no aplicado.`
+                : `Abono registrado y aplicado a ${periodosCubiertos} periodo(s).`);
             setIsModalOpen(false);
             cargarDatos();
         } catch (error: any) {
             toast.error("Error al registrar: " + error.message);
+        } finally {
+            registrarAbonoEnCurso.current = false;
+        }
+    };
+
+    const handleAplicarCredito = async (abono: any) => {
+        const abonoId = String(abono?.abonoId || "");
+        if (!abonoId) return;
+        let idempotencyKey = aplicarCreditoKeys.current.get(abonoId);
+        if (!idempotencyKey) {
+            idempotencyKey = crypto.randomUUID();
+            aplicarCreditoKeys.current.set(abonoId, idempotencyKey);
+        }
+        try {
+            const resultado = await aplicarSaldoAbono(abonoId, idempotencyKey);
+            aplicarCreditoKeys.current.delete(abonoId);
+            const montoAplicado = Number(resultado?.montoAplicado) || 0;
+            const saldoRestante = Number(resultado?.saldoNoAplicado) || 0;
+            toast.success(
+                `Crédito aplicado: ${montoAplicado.toLocaleString("es-MX")}. Saldo restante: ${saldoRestante.toLocaleString("es-MX")}.`
+            );
+            await cargarDatos();
+        } catch (error: any) {
+            // Se conserva la clave: si el servidor confirmó pero se perdió la respuesta,
+            // el siguiente intento recuperará la misma operación sin volver a aplicarla.
+            toast.error(error.message || "No se pudo aplicar el crédito.");
         }
     };
 
@@ -188,6 +240,30 @@ export function PagosPage() {
             await cargarDatos();
         } catch (error: any) {
             toast.error(error.message || 'Error al editar abono');
+            throw error;
+        }
+    };
+
+    const handleAnularAbono = async (abono: any) => {
+        const confirmar = window.confirm(
+            `Se anulará el movimiento ${abono.abonoId} y se recalcularán todas las mensualidades que cubre. ¿Deseas continuar?`
+        );
+        if (!confirmar) return;
+        const motivo = window.prompt(
+            `Motivo para anular el movimiento ${abono.abonoId}:`,
+            'Corrección de captura'
+        );
+        if (motivo === null) return;
+        if (!motivo.trim()) {
+            toast.error('Es necesario indicar el motivo de anulación');
+            return;
+        }
+        try {
+            await anularAbono(abono.abonoId, motivo.trim());
+            toast.success('Movimiento anulado y mensualidades recalculadas');
+            await cargarDatos();
+        } catch (error: any) {
+            toast.error(error.message || 'Error al anular abono');
         }
     };
 
@@ -196,7 +272,7 @@ export function PagosPage() {
     // ============================================================
     if (cargando) {
         return (
-            <div className="flex items-center justify-center h-screen">
+            <div className="flex items-center justify-center min-h-full">
                 <div className="text-center">
                     <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-[#26AAA3] mx-auto mb-4"></div>
                     <p className="text-gray-600 font-bold">Cargando pagos...</p>
@@ -206,36 +282,36 @@ export function PagosPage() {
     }
 
     return (
-        <div className="bg-gray-50 min-h-screen w-full pt-12">
-            <header className="relative overflow-hidden border-b border-cyan-100 bg-[linear-gradient(120deg,#eefbff_0%,#d9f3ff_48%,#8fd6f3_100%)] px-6 py-5 shadow-sm">
+        <div className="bg-gray-50 min-h-full w-full pt-4 sm:pt-12">
+            <header className="relative overflow-hidden border-b border-cyan-100 bg-[linear-gradient(120deg,#eefbff_0%,#d9f3ff_48%,#8fd6f3_100%)] px-4 sm:px-6 py-5 shadow-sm">
                 <div className="absolute right-10 top-0 h-24 w-24 rounded-full border-[18px] border-white/40" />
-                <div className="relative mx-auto flex w-full max-w-none items-center justify-between gap-6 px-4 lg:px-10">
-                    <div className="flex min-w-0 items-center gap-4">
-                        <img src="/logo-goku-lab.png" alt="Goku Lab" className="h-20 w-20 flex-shrink-0 object-contain drop-shadow-md" />
+                <div className="relative mx-auto flex w-full max-w-none flex-col items-stretch gap-4 px-0 sm:px-4 xl:flex-row xl:items-center xl:justify-between xl:gap-6 lg:px-10">
+                    <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                        <img src="/logo-goku-lab.png" alt="Goku Lab" className="h-16 w-16 sm:h-20 sm:w-20 flex-shrink-0 object-contain drop-shadow-md" />
                         <div className="min-w-0">
-                            <h1 className="text-3xl font-black leading-none text-[#0078D7]">Goku Lab</h1>
-                            <p className="mt-1 text-base font-black leading-tight">
+                            <h1 className="text-2xl sm:text-3xl font-black leading-none text-[#0078D7]">Goku Lab</h1>
+                            <p className="mt-1 text-sm sm:text-base font-black leading-tight">
                                 <span className="text-[#FFC400]">Juega, </span><span className="text-[#EF2D2D]">Aprende </span><span className="text-[#0078D7]">y </span><span className="text-[#2FB34A]">Emprende</span>
                             </p>
                             <p className="mt-1 text-sm font-black text-[#003B73]">Sistema de Gestión Académica</p>
                         </div>
                     </div>
-                    <div className="flex rounded-xl border border-cyan-100 bg-white/80 p-1 shadow-sm gap-1">
+                    <div className="flex w-full min-w-0 overflow-x-auto rounded-xl border border-cyan-100 bg-white/80 p-1 shadow-sm gap-1 xl:w-auto xl:flex-shrink-0">
                         <button
                             onClick={() => setVista('control')}
-                            className={`rounded-lg px-6 py-2 text-xs font-black transition-all ${vista === 'control' ? 'bg-[#0047B8] text-white shadow-md shadow-blue-900/15' : 'text-gray-500 hover:bg-cyan-50 hover:text-cyan-700'}`}
+                            className={`flex-shrink-0 rounded-lg px-3 sm:px-6 py-2 text-xs font-black transition-all ${vista === 'control' ? 'bg-[#0047B8] text-white shadow-md shadow-blue-900/15' : 'text-gray-500 hover:bg-cyan-50 hover:text-cyan-700'}`}
                         >
                             PENDIENTES
                         </button>
                         <button
                             onClick={() => setVista('registro')}
-                            className={`rounded-lg px-6 py-2 text-xs font-black transition-all ${vista === 'registro' ? 'bg-emerald-500 text-white shadow-md shadow-emerald-900/15' : 'text-gray-500 hover:bg-emerald-50 hover:text-emerald-700'}`}
+                            className={`flex-shrink-0 rounded-lg px-3 sm:px-6 py-2 text-xs font-black transition-all ${vista === 'registro' ? 'bg-emerald-500 text-white shadow-md shadow-emerald-900/15' : 'text-gray-500 hover:bg-emerald-50 hover:text-emerald-700'}`}
                         >
                             PAGADOS
                         </button>
                         <button
                             onClick={() => setVista('proximos')}
-                            className={`rounded-lg px-6 py-2 text-xs font-black transition-all ${vista === 'proximos' ? 'bg-purple-600 text-white shadow-md shadow-purple-900/15' : 'text-gray-500 hover:bg-purple-50 hover:text-purple-700'}`}
+                            className={`flex-shrink-0 rounded-lg px-3 sm:px-6 py-2 text-xs font-black transition-all ${vista === 'proximos' ? 'bg-purple-600 text-white shadow-md shadow-purple-900/15' : 'text-gray-500 hover:bg-purple-50 hover:text-purple-700'}`}
                         >
                             PRÓXIMOS
                         </button>
@@ -252,7 +328,7 @@ export function PagosPage() {
                             placeholder="Escribe el nombre..."
                             value={busquedaAlumno}
                             onChange={handleBusquedaChange}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 text-xs font-semibold focus:outline-none focus:border-cyan-400 transition-colors"
+                            className="gl-filter-control w-full bg-gray-50 text-xs font-semibold"
                         />
                         {busquedaAlumno && busquedaAlumno !== busquedaDebounced && (
                             <p className="text-[10px] text-gray-400 italic">Buscando...</p>
@@ -263,7 +339,7 @@ export function PagosPage() {
                         <select
                             value={mesFiltro}
                             onChange={(e) => setMesFiltro(Number(e.target.value))}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 text-xs font-semibold focus:outline-none focus:border-cyan-400 transition-colors"
+                            className="gl-filter-control w-full bg-gray-50 text-xs font-semibold"
                         >
                             {Array.from({ length: 12 }, (_, i) => i + 1).map(m => (
                                 <option key={m} value={m}>
@@ -278,7 +354,7 @@ export function PagosPage() {
                             type="number"
                             value={anioFiltro}
                             onChange={(e) => setAnioFiltro(Number(e.target.value))}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 text-xs font-semibold focus:outline-none focus:border-cyan-400 transition-colors"
+                            className="gl-filter-control w-full bg-gray-50 text-xs font-semibold"
                             min={2020}
                             max={2030}
                         />
@@ -289,7 +365,7 @@ export function PagosPage() {
                             type="date"
                             value={fechaInicio}
                             onChange={(e) => setFechaInicio(e.target.value)}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 text-xs font-semibold focus:outline-none focus:border-cyan-400 transition-colors"
+                            className="gl-filter-control w-full bg-gray-50 text-xs font-semibold"
                         />
                     </div>
                     <div className="flex flex-col gap-1.5">
@@ -298,20 +374,20 @@ export function PagosPage() {
                             type="date"
                             value={fechaFin}
                             onChange={(e) => setFechaFin(e.target.value)}
-                            className="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-2 text-xs font-semibold focus:outline-none focus:border-cyan-400 transition-colors"
+                            className="gl-filter-control w-full bg-gray-50 text-xs font-semibold"
                         />
                     </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                     <div className="bg-cyan-50 border border-cyan-100 rounded-2xl p-4 shadow-sm">
-                        <p className="text-[10px] font-bold text-cyan-600 uppercase tracking-wider">Por recolectar</p>
+                        <p className="text-[10px] font-bold text-cyan-600 uppercase tracking-wider">Adeudo del mes</p>
                         <p className="text-2xl font-black text-cyan-900 mt-1">
                             ${totales.totalPorRecolectar.toLocaleString('es-MX')}
                         </p>
                     </div>
                     <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-4 shadow-sm">
-                        <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Recolectado</p>
+                        <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Recibido en el mes</p>
                         <p className="text-2xl font-black text-emerald-900 mt-1">
                             ${totales.totalRecolectado.toLocaleString('es-MX')}
                         </p>
@@ -338,6 +414,7 @@ export function PagosPage() {
                                         ...p,
                                         saldo: mesElegido.saldo,
                                         montoTotal: mesElegido.monto,
+                                        montoOriginal: mesElegido.montoOriginal ?? mesElegido.monto,
                                         id: p.id,
                                         pagoId: pagoId,
                                         idAlumno: p.idAlumno,
@@ -348,8 +425,9 @@ export function PagosPage() {
                                     setIsModalOpen(true);
                                 }}
                                 onChangePaymentDate={() => {}}
-                                onPrintReceipt={() => {}}
                                 onEditarAbono={handleEditarAbono}
+                                onAnularAbono={handleAnularAbono}
+                                onApplyCredit={handleAplicarCredito}
                             />
                         ))
                     ) : (
