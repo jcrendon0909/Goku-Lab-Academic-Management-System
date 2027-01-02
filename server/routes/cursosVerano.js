@@ -5,7 +5,7 @@ import CursoVerano from "../models/CursoVerano.js";
 import AsignacionProfesorVerano from "../models/AsignacionProfesorVerano.js";
 import InscripcionVerano from "../models/InscripcionVerano.js";
 import PagoExperience from "../models/PagoExperience.js";
-import { resolverTotalPagadoExperience } from "../utils/ingresosExperience.js";
+import { resolverTotalPagadoExperience, requiereConfirmacionReemplazoHistorico } from "../utils/ingresosExperience.js";
 import { parseFechaCalendario } from "../utils/fechasCalendario.js";
 import Profesor from "../models/Profesor.js";
 import Counter from "../models/Counter.js";
@@ -407,9 +407,22 @@ router.post("/inscripciones/:inscripcionId/pagos", async (req, res) => {
     if (!inscripcion) return res.status(404).json({ error: "Inscripción no encontrada" });
 
     const movimientosPrevios = await PagoExperience.countDocuments({ inscripcionId: inscripcion._id });
-    const convertirHistorico = !inscripcion.usaHistorialPagos && movimientosPrevios === 0;
+    const convertirHistorico = requiereConfirmacionReemplazoHistorico(inscripcion, movimientosPrevios);
     if (convertirHistorico && reemplazarHistorico !== true) {
       return res.status(409).json({ error: "Confirma la conversión del cobro histórico antes de registrar pagos separados" });
+    }
+
+    if (convertirHistorico) {
+      // Preservar el cobro original antes de crear el primer movimiento. Si el alta
+      // falla, el reporte sigue usando este snapshot mientras el libro permanezca vacío.
+      if (inscripcion.montoPagoHistoricoSnapshot === undefined) {
+        inscripcion.montoPagoHistoricoSnapshot = inscripcion.montoPago;
+      }
+      if (inscripcion.fechaPagoHistoricoSnapshot === undefined) {
+        inscripcion.fechaPagoHistoricoSnapshot = inscripcion.fechaPago;
+      }
+      inscripcion.usaHistorialPagos = true;
+      await inscripcion.save();
     }
 
     const pago = await PagoExperience.create({
@@ -425,12 +438,6 @@ router.post("/inscripciones/:inscripcionId/pagos", async (req, res) => {
     });
 
     if (!inscripcion.usaHistorialPagos) {
-      // Guardar el estado después de crear el movimiento. Los reportes también detectan
-      // la existencia del movimiento para evitar doble conteo ante una interrupción.
-      if (inscripcion.montoPagoHistoricoSnapshot === undefined) {
-        inscripcion.montoPagoHistoricoSnapshot = inscripcion.montoPago;
-        inscripcion.fechaPagoHistoricoSnapshot = inscripcion.fechaPago;
-      }
       inscripcion.usaHistorialPagos = true;
       await inscripcion.save();
     }
