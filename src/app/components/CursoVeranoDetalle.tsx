@@ -48,6 +48,7 @@ interface Inscripcion {
   montoTotal?: number;
   saldoPendiente?: number | null;
   usaHistorialPagos?: boolean;
+  historialPagosIncompleto?: boolean;
   pagos?: PagoExperience[];
   fechaPago?: string;
   createdAt?: string;
@@ -204,8 +205,8 @@ export function CursoVeranoDetalle() {
       toast.error('Captura un importe y una fecha de cobro válidos');
       return;
     }
-    if (!ins.usaHistorialPagos && !confirm(
-      'Este alumno tiene un monto histórico que actualmente se contabiliza como un solo cobro. Al continuar, ese monto dejará de contabilizarse y será sustituido por los pagos reales que registres. ¿Deseas continuar?'
+    if ((!ins.usaHistorialPagos || ins.historialPagosIncompleto) && !confirm(
+      'Esta inscripción conserva un importe histórico, pero no tiene movimientos de pago asociados. Al continuar, el importe histórico dejará de contabilizarse y será sustituido por los pagos reales que registres. Confirma solo si vas a reconstruir el historial de cobros. ¿Deseas continuar?'
     )) return;
 
     setGuardandoPago(true);
@@ -219,7 +220,7 @@ export function CursoVeranoDetalle() {
           metodoPago: pagoMetodo,
           referencia: pagoReferencia,
           notas: pagoNotas,
-          reemplazarHistorico: !ins.usaHistorialPagos,
+          reemplazarHistorico: !ins.usaHistorialPagos || ins.historialPagosIncompleto,
         }),
       });
       const data = await res.json();
@@ -580,6 +581,11 @@ export function CursoVeranoDetalle() {
                                       Total cobrado: ${Number(ins.totalPagado ?? ins.montoPago).toFixed(2)}
                                       {ins.montoTotal !== undefined ? ` · Saldo: ${Number(ins.saldoPendiente || 0).toFixed(2)}` : ' · Total acordado no definido'}
                                     </p>
+                                    {ins.historialPagosIncompleto && (
+                                      <p className="mt-2 text-xs font-medium text-amber-800">
+                                        No se localizaron movimientos en el libro de pagos. Se conserva el importe histórico; confirma los comprobantes antes de sustituirlo por nuevos movimientos.
+                                      </p>
+                                    )}
                                   </div>
                                   <span className="text-xs text-gray-500">{ins.pagos?.filter((pago) => pago.activo !== false).length || 0} movimiento(s) activo(s)</span>
                                 </div>
