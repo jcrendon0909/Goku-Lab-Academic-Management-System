@@ -789,7 +789,7 @@ Se completó una pasada adicional de consistencia sobre las pantallas tabulares 
 - **Maestros:** se incorporó búsqueda por ID, nombre o usuario; filtro por estatus; ordenamiento accesible en ID, nombre, fecha de nacimiento, tipo de pago, salario y usuario; contador de resultados y estado vacío. La tabla ahora utiliza `gl-data-table` y `gl-table-scroll`.
 - **Reporte de Cobranza:** la barra de filtros se incorporó al patrón común `gl-filter-toolbar`; se conservan los controles oscuros y los filtros existentes.
 - **Desplazamiento vertical:** el `Layout` ya administra el scroll principal de las páginas. Para evitar una segunda barra vertical dentro de páginas largas, el wrapper estándar `gl-table-scroll` conserva desplazamiento horizontal y no crea un scroll vertical interno.
-- **Paneles que sí requieren altura acotada:** se agregó el modificador explícito `gl-table-scroll--contained` en AdminUsuarios, Reagendaciones, ConsultaInscripciones y ConsultaAsistencias, donde la tabla vive dentro de un panel flex con su propio scroll vertical.
+- **Paneles que sí requieren altura acotada:** se agregó el modificador explícito `gl-table-scroll--contained` en AdminUsuarios, Reagendaciones, ReschedulingFlow, ConsultaInscripciones y ConsultaAsistencias, donde la tabla vive dentro de un panel flex con su propio scroll vertical.
 - **Tablas de Alumnos, Cursos, Profesores y Cobranza:** se retiró el límite de altura del panel de tabla para que el contenido fluya y el desplazamiento vertical quede en el contenedor principal de Layout.
 - Se mantiene el ancho mínimo responsivo de tablas para que no se compriman columnas críticas; en pantallas angostas el desplazamiento horizontal permite consultar todas las columnas.
 
