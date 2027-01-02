@@ -101,6 +101,9 @@ jobs:
       - name: Run payroll capture-month tests
         run: node --test server/utils/filtroPagoProfesorPorMesCaptura.test.js
 
+      - name: Run Experiences income fallback tests
+        run: node --test server/utils/ingresosExperience.test.js
+
       - name: Check server JavaScript syntax
         run: |
           node --check server/index.js
@@ -135,6 +138,7 @@ jobs:
           node --check server/utils/totalesCobranza.js
           node --check server/utils/pagosConAbonos.js
           node --check server/utils/filtroPagoProfesorPorMesCaptura.js
+          node --check server/utils/ingresosExperience.js
           node --check server/utils/pagos.js
           node --check server/utils/generarId.js
 
