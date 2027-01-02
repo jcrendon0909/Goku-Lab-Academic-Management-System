@@ -123,6 +123,36 @@ test("flujo real de anticipos: distribución, descuento, edición, anulación y 
     assert.equal(conflicto.status, 409, await conflicto.text());
     assert.equal(await Abono.countDocuments({ idAlumno: idempotente.idAlumno }), 1);
 
+    // El crédito sobrante se aplica después a una mensualidad nueva sin crear otro ingreso.
+    const credito = await preparar("CREDITO", "2027-01-15");
+    const abonoConCredito = await postAbono(credito, { montoAbono: 3000 });
+    assert.equal(abonoConCredito.aplicaciones.length, 1);
+    assert.equal(abonoConCredito.saldoNoAplicado, 1500);
+    await Inscripcion.updateOne(
+      { idAlumno: credito.idAlumno, grupoId: credito.grupoId },
+      { $set: { fechaFin: new Date("2027-02-15T00:00:00.000Z") } }
+    );
+    const claveAplicarCredito = randomUUID();
+    const aplicarCredito = async () => fetch(
+      `${baseUrl}/${abonoConCredito.abono.abonoId}/aplicar-saldo`,
+      { method: "POST", headers: { "Idempotency-Key": claveAplicarCredito } }
+    );
+    const primeraAplicacion = await aplicarCredito();
+    assert.equal(primeraAplicacion.status, 200, await primeraAplicacion.text());
+    const primeraAplicacionBody = await (await fetch(
+      `${baseUrl}/${abonoConCredito.abono.abonoId}/aplicar-saldo`,
+      { method: "POST", headers: { "Idempotency-Key": claveAplicarCredito } }
+    )).json();
+    assert.equal(primeraAplicacionBody.replayed, true);
+    assert.equal(primeraAplicacionBody.montoAplicado, 1500);
+    const creditoPersistido = await Abono.findOne({ abonoId: abonoConCredito.abono.abonoId });
+    assert.equal(creditoPersistido.montoAbono, 3000);
+    assert.equal(creditoPersistido.saldoNoAplicado, 0);
+    assert.equal(creditoPersistido.aplicaciones.length, 2);
+    assert.equal(await Abono.countDocuments({ idAlumno: credito.idAlumno }), 1);
+    const periodosCredito = await Pago.find({ idAlumno: credito.idAlumno }).sort({ fechaInicioPago: 1 });
+    assert.deepEqual(periodosCredito.map(periodo => periodo.estatus), ["Pagado", "Pagado"]);
+
     // Un solo movimiento de $3,000 cubre enero y febrero, sin duplicar el ingreso.
     const dosMeses = await preparar("DOS");
     const cobroDosMeses = await postAbono(dosMeses, { montoAbono: 3000 });
