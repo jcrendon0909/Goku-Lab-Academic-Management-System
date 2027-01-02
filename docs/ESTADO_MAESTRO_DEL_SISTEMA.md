@@ -564,7 +564,7 @@ La auditoría de código y las pruebas automatizadas están aprobadas para el he
 ## 11. Continuación: idempotencia de abonos — 1 de enero de 2027
 
 ### Implementación añadida en la rama
-- `POST /abonos` ahora exige una cabecera `Idempotency-Key` válida.
+- El frontend actualizado envía una cabecera `Idempotency-Key` válida en `POST /abonos`; el backend aplica replay seguro cuando la recibe. Se mantiene compatibilidad temporal con clientes antiguos sin cabecera.
 - La clave se limita al administrador autenticado y a la operación `POST:/abonos`.
 - Se calcula una huella SHA-256 de los datos financieros normalizados. Reutilizar la misma clave con importes, alumno, grupo, fecha, método, descuento o tarifa diferentes devuelve `409`; no ejecuta una segunda operación.
 - `abonos` conserva `idempotencyScope`, `idempotencyKey` y `requestFingerprint` junto con el movimiento financiero, dentro de la misma transacción.
@@ -651,3 +651,10 @@ La clave idempotente evita repetir la misma operación cuando se conserva la cla
 - Render sigue desplegando desde `main`; el último backend live continúa en commit `5698d14b0710bc252867b3215c810174a3e47ccb`.
 - No se desplegó la rama de auditoría ni se modificó MongoDB Atlas.
 - La auditoría de código automatizada está aprobada; la liberación sigue bloqueada por las verificaciones externas descritas en la sección 10: inspección visual real del preview y cotejo del inventario de índices de Atlas. La conciliación histórica sigue protegida y no debe resolverse por inferencia.
+
+
+## Compatibilidad de despliegue frontend/backend
+- El backend mantiene compatibilidad con versiones anteriores del frontend: la clave idempotente es utilizada y exigida por el frontend nuevo, pero la ausencia de la cabecera no bloquea a clientes que aún no se han actualizado.
+- Aun sin clave, el backend conserva el bloqueo transaccional y la detección de movimientos muy similares por 120 segundos. El replay automático de una respuesta perdida solo está disponible cuando el cliente envía la clave.
+- Esto permite que Cloudflare Pages y Render se actualicen en órdenes distintos sin interrumpir temporalmente el registro de pagos.
+- Prueba de integración: alta sin cabecera en cliente legacy y detección de duplicados entre sesiones; CI del head `3f6f8de1b9dee10d35fa812885c00f0e5428c99d` pendiente al momento de esta anotación.
