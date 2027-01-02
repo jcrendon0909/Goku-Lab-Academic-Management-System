@@ -502,8 +502,11 @@ router.post("/", async (req, res) => {
 
       // Escribe sobre el cargo dentro de la transacción para serializar dos
       // administradores que intenten registrar el mismo pago casi al mismo tiempo.
-      pagoBase.abonoLockVersion = (Number(pagoBase.abonoLockVersion) || 0) + 1;
-      await pagoBase.save({ session });
+      await Pago.updateOne(
+        { pagoId: pagoBase.pagoId },
+        { $inc: { abonoLockVersion: 1 } },
+        { session, timestamps: false }
+      );
 
       const descuentoPersistido = montoTotal === 0 ? 100 : (esDescuento ? descuentoNumerico : 0);
       const esDescuentoPersistido = montoTotal === 0 || esDescuento;
