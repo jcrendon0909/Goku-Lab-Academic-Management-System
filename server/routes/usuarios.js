@@ -1,4 +1,6 @@
 import express from "express";
+import { createHmac } from "node:crypto";
+import { getJwtSecret } from "../utils/jwtSecret.js";
 import { requireRole } from "../middleware/auth.js";
 import Usuario from "../models/Usuario.js";
 import Profesor from "../models/Profesor.js";
@@ -25,44 +27,89 @@ router.get("/", async (req, res) => {
 
 // POST /api/usuarios - Crear un nuevo usuario (solo admin)
 router.post("/", async (req, res) => {
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
-    const { usuario, password, nombreCompleto, rol, idProfesor } = req.body;
-
+    const body = req.body || {};
+    const { usuario, password, nombreCompleto, rol, idProfesor } = body;
     if (typeof usuario !== "string" || !usuario.trim() ||
         typeof password !== "string" || !password.trim() ||
         typeof nombreCompleto !== "string" || !nombreCompleto.trim()) {
       return res.status(400).json({ error: "Usuario, contraseña y nombre completo son obligatorios." });
     }
+    const usuarioNormalizado = usuario.toLowerCase().trim();
     const rolNuevo = rol || "profesor";
     if (!["admin", "profesor", "recepcion"].includes(rolNuevo)) {
       return res.status(400).json({ error: "Rol inválido." });
     }
 
-    const usuarioExistente = await Usuario.findOne({
-      usuario: usuario.toLowerCase().trim(),
-    });
+    idempotencyKey = String(req.get("Idempotency-Key") || body.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
+    const datos = {
+      usuario: usuarioNormalizado,
+      password: String(password),
+      nombreCompleto: nombreCompleto.trim(),
+      rol: rolNuevo,
+      idProfesor: String(idProfesor || ""),
+    };
+    requestFingerprint = createHmac("sha256", getJwtSecret()).update(JSON.stringify(datos)).digest("hex");
+    idempotencyScope = idempotencyKey
+      ? String(req.user?.id || req.user?.usuario || "admin") + ":POST:/usuarios"
+      : "";
+    if (idempotencyKey) {
+      const existente = await Usuario.findOne({ idempotencyScope, idempotencyKey })
+        .select("-password -resetPasswordToken -resetPasswordExpires").lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
+
+    const usuarioExistente = await Usuario.findOne({ usuario: usuarioNormalizado });
     if (usuarioExistente) {
+      if (idempotencyKey) {
+        const replay = await Usuario.findOne({ idempotencyScope, idempotencyKey })
+          .select("-password -resetPasswordToken -resetPasswordExpires").lean();
+        if (replay && replay.requestFingerprint === requestFingerprint) {
+          return res.status(200).json({ ...replay, replayed: true });
+        }
+      }
       return res.status(409).json({ error: "El usuario ya existe" });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
     const nuevoUsuario = new Usuario({
-      usuario: usuario.toLowerCase().trim(),
+      usuario: usuarioNormalizado,
       password: hashedPassword,
       nombreCompleto: nombreCompleto.trim(),
       rol: rolNuevo,
       idProfesor: idProfesor || "",
+      ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
     });
-
     await nuevoUsuario.save();
 
     const usuarioRespuesta = nuevoUsuario.toObject();
     delete usuarioRespuesta.password;
     delete usuarioRespuesta.resetPasswordToken;
     delete usuarioRespuesta.resetPasswordExpires;
-
-    res.status(201).json(usuarioRespuesta);
+    return res.status(201).json({ ...usuarioRespuesta, replayed: false });
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await Usuario.findOne({ idempotencyScope, idempotencyKey })
+        .select("-password -resetPasswordToken -resetPasswordExpires").lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return res.status(200).json({ ...existente, replayed: true });
+      }
+    }
+    if (error?.code === 11000) return res.status(409).json({ error: "El usuario ya existe" });
     console.error("Error POST /usuarios:", error);
     res.status(500).json({ error: error.message });
   }
