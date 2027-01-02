@@ -279,7 +279,7 @@ export function ReporteCobranza() {
                 Reporte de Cobranza
               </span>
             </h1>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="gl-filter-toolbar flex-wrap gap-2">
               <div className="flex items-center gap-1 bg-white/20 backdrop-blur-sm rounded-full px-3 py-1 border border-white/20">
                 <span className="text-white text-xs font-medium">📅</span>
                 <input
