@@ -119,6 +119,12 @@ jobs:
       - name: Run enrollment date filter tests
         run: node --test server/utils/filtroInscripcionVigenteEnFecha.test.js
 
+      - name: Run closed enrollment status tests
+        run: node --test server/utils/estadosInscripcion.test.js
+
+      - name: Run legacy advance protection tests
+        run: node --test server/utils/creditosPendientesRevision.test.js
+
       - name: Run authentication tests
         run: node --test server/middleware/auth.test.js
 

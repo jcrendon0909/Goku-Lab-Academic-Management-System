@@ -9,6 +9,8 @@ import cache from "../utils/cache.js";
 import { parseFechaCalendario, fechaCalendarioConDia, fechaHoyCalendarioMexico } from "../utils/fechasCalendario.js";
 import { calcularResumenCargo } from "../utils/resumenCargo.js";
 import { calcularTotalesCobranza } from "../utils/totalesCobranza.js";
+import { ESTADOS_INSCRIPCION_CERRADA } from "../utils/estadosInscripcion.js";
+import { obtenerInscripcionesConCreditoNoDistribuido } from "../utils/creditosPendientesRevision.js";
 
 const router = express.Router();
 
@@ -26,7 +28,7 @@ export async function sincronizarPagosDesdeInscripciones({ session = null } = {}
     estatus: { $in: ["Activa", "activa", "ACTIVA"] },
   }).session(session).lean();
   const inscripcionesCerradas = await Inscripcion.find({
-    estatus: { $in: ["Baja", "baja", "Finalizada", "finalizada"] },
+    estatus: { $in: ESTADOS_INSCRIPCION_CERRADA },
   }).session(session).lean();
 
   // Reconciliar cargos futuros de inscripciones cerradas, sin tocar movimientos con abonos.
@@ -37,8 +39,25 @@ export async function sincronizarPagosDesdeInscripciones({ session = null } = {}
     ? await Abono.find({
         idAlumno: { $in: idsAlumnosCerrados },
         activo: { $ne: false },
-      }).select("idAlumno grupoId pagoId aplicaciones").session(session).lean()
+      }).select("idAlumno grupoId pagoId aplicaciones esquemaAplicacion montoAbono saldoNoAplicado activo").session(session).lean()
     : [];
+
+  // Los excedentes históricos sin aplicaciones explícitas pueden representar anticipos.
+  // No cancelar cargos futuros de esa inscripción hasta distribuir/conciliar ese crédito.
+  const filtrosPagosCerrados = inscripcionesCerradas.map((inscripcion) => ({
+    idAlumno: String(inscripcion.idAlumno || "").trim(),
+    grupoId: String(inscripcion.grupoId || inscripcion.GrupoId || "").trim(),
+  })).filter((filtro) => filtro.idAlumno && filtro.grupoId);
+  const pagosCerrados = filtrosPagosCerrados.length
+    ? await Pago.find({ $or: filtrosPagosCerrados })
+        .select("pagoId idAlumno grupoId montoPago descuentoAplicado tipoPago saldoAFavor")
+        .session(session).lean()
+    : [];
+  const inscripcionesConCreditoNoDistribuido = obtenerInscripcionesConCreditoNoDistribuido({
+    abonos: abonosCerrados,
+    pagos: pagosCerrados,
+  });
+
   const abonosPorInscripcion = new Map();
   for (const abono of abonosCerrados) {
     const clave = String(abono.idAlumno) + "|" + String(abono.grupoId);
@@ -60,6 +79,10 @@ export async function sincronizarPagosDesdeInscripciones({ session = null } = {}
     if (!fechaCorte || !idAlumno || !grupoId) continue;
 
     const clave = idAlumno + "|" + grupoId;
+    if (inscripcionesConCreditoNoDistribuido.has(clave)) {
+      console.warn("⚠️ Se conservan cargos futuros de " + clave + " para revisión: existe un anticipo histórico no distribuido.");
+      continue;
+    }
     const pagosConAbonos = [...(abonosPorInscripcion.get(clave) || new Set())];
     cancelaciones.push({
       updateMany: {
@@ -93,6 +116,7 @@ export async function sincronizarPagosDesdeInscripciones({ session = null } = {}
       inscripciones: 0,
       cargosNuevos: 0,
       cargosCancelados,
+      inscripcionesConCreditoPendienteRevision: inscripcionesConCreditoNoDistribuido.size,
     };
   }
 
@@ -198,6 +222,7 @@ export async function sincronizarPagosDesdeInscripciones({ session = null } = {}
     inscripciones: inscripcionesActivas.length,
     cargosNuevos,
     cargosCancelados,
+    inscripcionesConCreditoPendienteRevision: inscripcionesConCreditoNoDistribuido.size,
   };
 }
 
