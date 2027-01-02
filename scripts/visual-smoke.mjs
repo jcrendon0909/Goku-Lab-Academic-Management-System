@@ -49,6 +49,11 @@ try {
       if (url.hostname === "goku-lab-academic-management-system.onrender.com") {
         let payload = {};
         if (url.pathname.endsWith("/calendario")) payload = { clasesBase: [] };
+        if (url.pathname.endsWith("/profesores")) {
+          payload = [{ idProfesor: "PROF999", nombre: "Profesor Demo", estatus: "Activo", tipoPago: "por_hora", salarioPorHora: 150 }];
+        }
+        if (url.pathname.endsWith("/usuarios")) payload = [];
+        if (url.pathname.endsWith("/reportes/pagos")) payload = { abonos: [], totales: [] };
         if (url.pathname.includes("/pagos/lista-completa")) {
           payload = { data: [], pagination: { pages: 0, total: 0 }, totales: { totalPorRecolectar: 0, totalRecolectado: 0 } };
         }
@@ -110,8 +115,43 @@ try {
     assert.ok(pagos.scrollWidth <= pagos.width + 1, `Pagos desborda en ${viewport.name}`);
     assert.ok(!pagos.text.includes("Error al cargar pagos"), `Falló la carga simulada de Pagos en ${viewport.name}`);
     await page.screenshot({ path: `${outputDir}/pagos-${viewport.name}.png`, fullPage: true });
+
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes("/profesores") && response.status() === 200, { timeout: 15000 }),
+      page.goto(`${baseUrl}/maestros`, { waitUntil: "domcontentloaded" })
+    ]);
+    await page.waitForFunction(() => document.body.innerText.includes("Profesor Demo"), { timeout: 15000 });
+    const maestros = await page.evaluate(() => ({
+      hasSearch: [...document.querySelectorAll('input[type="text"], input[type="search"]')].some(input => input.getAttribute("placeholder")?.includes("Buscar")),
+      hasStatusFilter: [...document.querySelectorAll("select")].some(select => [...select.options].some(option => option.textContent?.includes("Activos"))),
+      hasSharedTable: Boolean(document.querySelector("table.gl-data-table")),
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    assert.ok(maestros.hasSearch, `No aparece búsqueda en Maestros/${viewport.name}`);
+    assert.ok(maestros.hasStatusFilter, `No aparece filtro de estatus en Maestros/${viewport.name}`);
+    assert.ok(maestros.hasSharedTable, `No aparece tabla estandarizada en Maestros/${viewport.name}`);
+    assert.ok(maestros.scrollWidth <= maestros.width + 1, `Maestros desborda en ${viewport.name}`);
+    await page.screenshot({ path: `${outputDir}/maestros-${viewport.name}.png`, fullPage: true });
+
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes("/reportes/pagos") && response.status() === 200, { timeout: 15000 }),
+      page.goto(`${baseUrl}/reportes/cobranza`, { waitUntil: "domcontentloaded" })
+    ]);
+    await page.waitForFunction(() => document.body.innerText.includes("Reporte de Cobranza"), { timeout: 15000 });
+    const cobranza = await page.evaluate(() => ({
+      hasSharedFilters: Boolean(document.querySelector(".gl-filter-toolbar")),
+      hasSharedTable: Boolean(document.querySelector("table.gl-data-table")),
+      width: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    assert.ok(cobranza.hasSharedFilters, `No aparece barra de filtros común en Cobranza/${viewport.name}`);
+    assert.ok(cobranza.hasSharedTable, `No aparece tabla estandarizada en Cobranza/${viewport.name}`);
+    assert.ok(cobranza.scrollWidth <= cobranza.width + 1, `Cobranza desborda en ${viewport.name}`);
+    await page.screenshot({ path: `${outputDir}/cobranza-${viewport.name}.png`, fullPage: true });
+
     assert.deepEqual(pageErrors, [], `Errores JavaScript en rutas autenticadas ${viewport.name}`);
-    console.log(`Visual smoke OK ${viewport.name}: login, dashboard y pagos ${JSON.stringify({ dashboard, pagos: { hasNavigation: pagos.hasNavigation, width: pagos.width, scrollWidth: pagos.scrollWidth } })}`);
+    console.log(`Visual smoke OK ${viewport.name}: login, dashboard, pagos, maestros y cobranza ${JSON.stringify({ dashboard, pagos: { hasNavigation: pagos.hasNavigation, width: pagos.width, scrollWidth: pagos.scrollWidth }, maestros, cobranza })}`);
     await page.close();
   }
 } finally {
