@@ -19,13 +19,13 @@ try {
     assert.ok(response && response.status() < 400, `HTTP inválido en ${viewport.name}`);
     await page.waitForSelector('input[type="text"]', { timeout: 15000 });
     await page.waitForSelector('input[type="password"]', { timeout: 15000 });
-    await page.waitForSelector('button[type="submit"]', { timeout: 15000 });
+    await page.waitForSelector('form button', { timeout: 15000 });
     const layout = await page.evaluate(() => ({
       title: document.title,
       width: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
       heading: document.querySelector("h1")?.textContent?.trim(),
-      loginButton: [...document.querySelectorAll("button")].some(button => button.textContent?.includes("Iniciar sesión")),
+      loginButton: [...document.querySelectorAll("form button")].some(button => button.type === "submit" && button.textContent?.includes("Iniciar sesión")),
     }));
     assert.ok(layout.heading?.includes("GōkuLab"), `No aparece la marca en ${viewport.name}`);
     assert.ok(layout.loginButton, `No aparece el botón de acceso en ${viewport.name}`);
