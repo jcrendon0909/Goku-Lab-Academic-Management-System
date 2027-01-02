@@ -113,7 +113,7 @@ console.log("  ✅ URL-encoded parser configurado");
 // CONEXIÓN A MONGODB
 // ============================================================
 console.log("🔍 [7] Conectando a MongoDB...");
-connectDB();
+const databaseReady = connectDB();
 console.log("  ✅ Conexión a MongoDB iniciada (esperando callback)");
 
 // ============================================================
@@ -332,10 +332,15 @@ console.log("⏰ Cron job de recordatorios programado para las 8:00 AM, hora de 
 // INICIAR SERVIDOR
 // ============================================================
 console.log("🔍 [13] Iniciando servidor HTTP...");
-app.listen(PORT, () => {
-  console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
+databaseReady.then(() => {
+  app.listen(PORT, () => {
+    console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
+  });
+}).catch((error) => {
+  console.error("❌ No se inició HTTP porque MongoDB/índice no quedó listo:", error);
+  process.exit(1);
 });
-console.log("🔍 [14] app.listen() ejecutado (el servidor debería estar escuchando)");
+console.log("🔍 [14] Servidor HTTP pendiente de conexión e índice de MongoDB.");
 // ============================================================
 // SINCRONIZACIÓN DE PAGOS (EJECUCIÓN PERIÓDICA)
 // ============================================================
