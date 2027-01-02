@@ -151,6 +151,25 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Install Chromium for visual smoke tests
+        run: npx puppeteer browsers install chrome
+
+      - name: Run responsive login visual smoke tests
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/gokulab-vite-preview.log 2>&1 &
+          echo $! > /tmp/gokulab-vite-preview.pid
+          node scripts/visual-smoke.mjs
+        env:
+          VISUAL_SMOKE_OUTPUT: artifacts/visual-smoke
+
+      - name: Upload visual smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-smoke-screenshots
+          path: artifacts/visual-smoke/
+          if-no-files-found: ignore
+
       - name: Audit all dependencies
         run: npm audit --audit-level=moderate
 
