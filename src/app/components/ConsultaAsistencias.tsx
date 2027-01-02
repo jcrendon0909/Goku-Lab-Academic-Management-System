@@ -195,14 +195,14 @@ export function ConsultaAsistencias() {
           {tab === 'fecha' ? (
             // Pestaña: Por fecha
             <div className="flex flex-col h-full">
-              <div className="flex flex-wrap items-center gap-3 mb-4">
+              <div className="gl-filter-toolbar flex flex-wrap items-center gap-3 mb-4">
                 <div>
                   <label className="block text-xs text-white/80 font-medium mb-1">Fecha</label>
                   <input
                     type="date"
                     value={fecha}
                     onChange={(e) => setFecha(e.target.value)}
-                    className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                    className="gl-filter-control gl-filter-control--dark w-auto"
                   />
                 </div>
                 {isAdmin && (
@@ -211,7 +211,7 @@ export function ConsultaAsistencias() {
                     <select
                       value={profesorSeleccionado}
                       onChange={(e) => setProfesorSeleccionado(e.target.value)}
-                      className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                      className="gl-filter-control gl-filter-control--dark w-auto"
                     >
                       <option value="">Seleccionar...</option>
                       {profesores.map((p) => (
@@ -265,7 +265,7 @@ export function ConsultaAsistencias() {
           ) : (
             // Pestaña: Por alumno
             <div className="flex flex-col h-full">
-              <div className="flex flex-wrap items-center gap-3 mb-4">
+              <div className="gl-filter-toolbar flex flex-wrap items-center gap-3 mb-4">
                 <div className="flex-1 min-w-[200px]">
                   <label className="block text-xs text-white/80 font-medium mb-1">Buscar alumno</label>
                   <div className="relative">
@@ -275,7 +275,7 @@ export function ConsultaAsistencias() {
                       placeholder="Nombre o ID..."
                       value={busquedaAlumno}
                       onChange={(e) => setBusquedaAlumno(e.target.value)}
-                      className="w-full bg-white/10 border border-white/20 rounded-xl pl-10 pr-4 py-2 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                      className="gl-filter-control gl-filter-control--dark w-full pl-10 pr-4"
                     />
                   </div>
                   {busquedaAlumno && (
@@ -303,7 +303,7 @@ export function ConsultaAsistencias() {
                     type="date"
                     value={fechaDesde}
                     onChange={(e) => setFechaDesde(e.target.value)}
-                    className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                    className="gl-filter-control gl-filter-control--dark w-auto"
                   />
                 </div>
                 <div>
@@ -312,7 +312,7 @@ export function ConsultaAsistencias() {
                     type="date"
                     value={fechaHasta}
                     onChange={(e) => setFechaHasta(e.target.value)}
-                    className="bg-white/10 border border-white/20 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[#26AAA3]"
+                    className="gl-filter-control gl-filter-control--dark w-auto"
                   />
                 </div>
                 <button
