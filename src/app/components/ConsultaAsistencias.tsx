@@ -342,7 +342,7 @@ export function ConsultaAsistencias() {
                   {alumnoSeleccionado ? 'No hay asistencias registradas para este alumno.' : 'Selecciona un alumno para ver su historial.'}
                 </div>
               ) : (
-                <div className="gl-table-scroll  overflow-y-auto flex-1">
+                <div className="gl-table-scroll gl-table-scroll--contained flex-1">
                   <table className="gl-data-table w-full table-auto divide-y divide-white/10 text-sm">
                     <thead className="sticky top-0 z-10">
                       <tr className="bg-gradient-to-r from-[#26AAA3] to-[#67A934] text-white">
