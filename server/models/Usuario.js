@@ -23,5 +23,7 @@ const usuarioSchema = new mongoose.Schema(
   }
 );
 
+usuarioSchema.index({ idempotencyScope: 1, idempotencyKey: 1 }, { unique: true, sparse: true, name: "uniq_usuario_idempotency_scope_key" });
+
 const Usuario = mongoose.model("Usuario", usuarioSchema);
 export default Usuario;
