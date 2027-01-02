@@ -250,10 +250,17 @@ router.get("/:id/inscripciones", async (req, res) => {
 router.post("/:id/inscripciones", async (req, res) => {
   const session = await mongoose.startSession();
   let respuesta;
+  let idempotencyKey = "";
+  let idempotencyScope = "";
+  let requestFingerprint = "";
   try {
     const { id } = req.params;
     const { idAlumno, nombreAlumno, montoPago, montoTotal, semanasPagadas, fechaInicio, fechaFin, fechaPago, notas } = req.body || {};
 
+    idempotencyKey = String(req.get("Idempotency-Key") || req.body?.idempotencyKey || "").trim();
+    if (idempotencyKey && !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      return res.status(400).json({ error: "La clave Idempotency-Key no tiene un formato válido." });
+    }
     if (!idAlumno || typeof nombreAlumno !== "string" || !nombreAlumno.trim() ||
         montoPago === undefined || !fechaInicio || !fechaFin) {
       return res.status(400).json({ error: "Faltan campos obligatorios" });
@@ -271,9 +278,6 @@ router.post("/:id/inscripciones", async (req, res) => {
       return res.status(400).json({ error: "El monto total acordado es inválido." });
     }
 
-    const curso = await CursoVerano.findOne({ idCursoVerano: id }).session(session);
-    if (!curso) return res.status(404).json({ error: "Curso no encontrado" });
-
     const fechaInicioObj = parseFechaCalendario(fechaInicio);
     const fechaFinObj = parseFechaCalendario(fechaFin);
     if (!fechaInicioObj || !fechaFinObj || fechaFinObj < fechaInicioObj) {
@@ -282,8 +286,50 @@ router.post("/:id/inscripciones", async (req, res) => {
     const fechaPagoObj = parseFechaCalendario(fechaPago);
     if (!fechaPagoObj) return res.status(400).json({ error: "La fecha de cobro es obligatoria y debe ser válida" });
 
+    const fingerprintData = {
+      cursoId: String(id),
+      idAlumno: String(idAlumno).trim(),
+      nombreAlumno: nombreAlumno.trim(),
+      montoPago: montoPagoNumero,
+      montoTotal: montoTotalNumero ?? null,
+      semanasPagadas: semanasNumero,
+      fechaInicio: fechaInicioObj.toISOString(),
+      fechaFin: fechaFinObj.toISOString(),
+      fechaPago: fechaPagoObj.toISOString(),
+      notas: String(notas || ""),
+    };
+    requestFingerprint = createHash("sha256").update(JSON.stringify(fingerprintData)).digest("hex");
+    idempotencyScope = idempotencyKey
+      ? `${String(req.user?.id || req.user?.usuario || "admin")}:POST:/cursos-verano/${id}/inscripciones`
+      : "";
+
+    const responderReplay = async (inscripcion) => {
+      const pagoInicial = await PagoExperience.findOne({ inscripcionId: inscripcion._id })
+        .sort({ createdAt: 1 }).lean();
+      return res.status(200).json({
+        ...inscripcion,
+        pagos: pagoInicial ? [pagoInicial] : [],
+        totalPagado: Number(pagoInicial?.montoPago) || 0,
+        replayed: true,
+      });
+    };
+
+    if (idempotencyKey) {
+      const existente = await InscripcionVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        return await responderReplay(existente);
+      }
+    }
+
+    const curso = await CursoVerano.findOne({ idCursoVerano: id }).session(session);
+    if (!curso) return res.status(404).json({ error: "Curso no encontrado" });
+
     await session.withTransaction(async () => {
       const nuevaInscripcion = new InscripcionVerano({
+        ...(idempotencyKey ? { idempotencyScope, idempotencyKey, requestFingerprint } : {}),
         idCursoVerano: id,
         idAlumno,
         nombreAlumno: nombreAlumno.trim(),
@@ -317,14 +363,30 @@ router.post("/:id/inscripciones", async (req, res) => {
       };
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       ...respuesta.inscripcion,
       pagos: [respuesta.pagoInicial],
       totalPagado: respuesta.pagoInicial.montoPago,
+      replayed: false,
     });
   } catch (error) {
+    if (error?.code === 11000 && idempotencyKey) {
+      const existente = await InscripcionVerano.findOne({ idempotencyScope, idempotencyKey }).lean();
+      if (existente) {
+        if (existente.requestFingerprint !== requestFingerprint) {
+          return res.status(409).json({ error: "La clave ya se utilizó con datos diferentes.", code: "IDEMPOTENCY_KEY_REUSED" });
+        }
+        const pagoInicial = await PagoExperience.findOne({ inscripcionId: existente._id }).sort({ createdAt: 1 }).lean();
+        return res.status(200).json({
+          ...existente,
+          pagos: pagoInicial ? [pagoInicial] : [],
+          totalPagado: Number(pagoInicial?.montoPago) || 0,
+          replayed: true,
+        });
+      }
+    }
     console.error("❌ POST /cursosVerano/:id/inscripciones:", error);
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   } finally {
     await session.endSession();
   }
